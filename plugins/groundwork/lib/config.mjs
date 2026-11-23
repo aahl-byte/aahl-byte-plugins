@@ -1,0 +1,60 @@
+// Reads a repo's groundwork config, .groundwork/config.jsonc: JSON with comments and trailing commas.
+import fs from "node:fs";
+import path from "node:path";
+
+export const CONFIG_FILE = ".groundwork/config.jsonc";
+
+/** Scans `text` outside JSON strings, calling `step(i)` for each position; `step` returns the next index to look at. */
+function outsideStrings(text, step) {
+  let out = "";
+  for (let i = 0; i < text.length; ) {
+    if (text[i] === '"') {
+      let j = i + 1;
+      while (j < text.length && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+      out += text.slice(i, j + 1);
+      i = j + 1;
+      continue;
+    }
+    const [emit, next] = step(i);
+    out += emit;
+    i = next;
+  }
+  return out;
+}
+
+/** Parses JSONC: `//` and block comments are dropped, and so is a comma before a closing bracket. */
+export function parseJsonc(text) {
+  const bare = outsideStrings(text, (i) => {
+    if (text.startsWith("//", i)) {
+      const end = text.indexOf("\n", i);
+      return ["", end === -1 ? text.length : end];
+    }
+    if (text.startsWith("/*", i)) {
+      const end = text.indexOf("*/", i + 2);
+      return [" ", end === -1 ? text.length : end + 2];
+    }
+    return [text[i], i + 1];
+  });
+  const noTrailing = outsideStrings(bare, (i) => {
+    if (bare[i] === ",") {
+      const rest = bare.slice(i + 1).trimStart();
+      if (rest.startsWith("}") || rest.startsWith("]")) return ["", i + 1];
+    }
+    return [bare[i], i + 1];
+  });
+  return JSON.parse(noTrailing);
+}
+
+/** The config in a checkout's working tree. */
+export function readConfig(repo) {
+  const file = path.join(repo, CONFIG_FILE);
+  if (!fs.existsSync(file)) throw new Error(`${file} is missing; run groundwork adopt`);
+  return parseJsonc(fs.readFileSync(file, "utf8"));
+}
+
+/** The config as committed at `ref`, so a round runs on the settings its base was merged with. */
+export async function readConfigAt(io, repo, ref) {
+  const r = await io.run("git", ["show", `${ref}:${CONFIG_FILE}`], { cwd: repo });
+  if (r.exit !== 0) throw new Error(`${CONFIG_FILE} is not committed at ${ref}; commit it there first`);
+  return parseJsonc(r.stdout);
+}
