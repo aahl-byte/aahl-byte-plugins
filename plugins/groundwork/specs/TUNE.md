@@ -13,14 +13,16 @@ tags: [tune]
 ---
 # Tune
 
-```
- gate failures ─┐
- review findings┤                      mistake class seen twice
- QA rejections ─┼──▶ observe ──▶ convert ─────────────────────▶ rule / tool / door / type
- missing tools ─┤                                                proven on the real violation
- corrections ───┘                                                          │
-        ▲                                                                  │
-        └──────────────────────── the next agent can't repeat it ◀─────────┘
+```mermaid
+flowchart LR
+  gate[gate failures] --> observe
+  reviews[review findings] --> observe
+  qa[QA rejections] --> observe
+  requests[missing-tool requests] --> observe
+  corrections[corrections in transcripts] --> observe
+  observe --> convert
+  convert -->|mistake class seen twice| enforcer["rule · tool · door · type<br/>proven on the real violation"]
+  enforcer -->|the next agent can't repeat it| gate
 ```
 
 `/groundwork:tune` runs observe, then the convert workflow, and opens one PR per converted class.

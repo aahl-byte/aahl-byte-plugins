@@ -7,12 +7,11 @@ agent's work comes out small, proven and safe to run beside other agents, becaus
 holds those properties rather than the agent's habits. When an agent makes the same mistake twice,
 groundwork turns that mistake into a check.
 
-```
-  ADOPT ───────────────▶ RUN ────────────────────▶ TUNE ──┐
-  fit the repo once      every session stands on    learn from what went wrong
-                         these                      and change the environment
-         ▲                                                  │
-         └─────────── new checks, tools, doors ─────────────┘
+```mermaid
+flowchart LR
+  adopt["Adopt<br/>fit the repo once"] --> run["Run<br/>every session stands on these"]
+  run -->|misses| tune["Tune<br/>learn from what went wrong"]
+  tune -->|new checks, tools, doors| run
 ```
 
 Start at [`specs/ARCHITECTURE.md`](specs/ARCHITECTURE.md).

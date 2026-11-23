@@ -16,21 +16,24 @@ tags: [architecture]
 ---
 # Architecture
 
-```
-  ADOPT ───────────────▶ RUN ────────────────────▶ TUNE ──┐
-  assess · init ·        isolation · gate ·          observe · convert ·
-  install · doctor       rules + ratchet · doors     cleanup
-         ▲                                                  │
-         └─────────── new checks, tools, doors ─────────────┘
+```mermaid
+flowchart LR
+  adopt["Adopt<br/>assess · init · install · doctor"] --> run["Run<br/>isolation · gate · rules + ratchet · doors"]
+  run -->|misses| tune["Tune<br/>observe · convert · cleanup"]
+  tune -->|new checks, tools, doors| run
 ```
 
 ## One engine, several surfaces
 
-```
- person ─────────────▶ CLI (bin/groundwork.mjs) ─┐
- session hooks ──────▶ CLI ──────────────────────┤
- git hooks ──────────▶ CLI ──────────────────────┼──▶ engine (lib/) ──▶ the repo's .groundwork/
- agent, no shell ────▶ MCP tools via agent-tools ┘
+```mermaid
+flowchart LR
+  person[person] --> cli["CLI<br/>bin/groundwork.mjs"]
+  hooks[session hooks] --> cli
+  git[git hooks] --> cli
+  agent["agent, no shell"] --> mcp["MCP tools<br/>via agent-tools"]
+  cli --> engine["engine<br/>lib/"]
+  mcp --> engine
+  engine -->|reads and writes| repo["the repo's .groundwork/"]
 ```
 
 Agents never call the CLI. See INTERFACES.md.
