@@ -11,6 +11,7 @@ sources:
   - lib/adopt/**
   - skills/adopt/**
   - templates/**
+  - examples/configs/**
 tags: [adopt]
 ---
 # Adopt
@@ -22,4 +23,5 @@ tags: [adopt]
 | Install | `groundwork install` | the parts the config turns on, from `templates/`; running it twice changes nothing |
 | Doctor | `groundwork doctor` | per part: on, off, or broken with the fix |
 
-`/groundwork:adopt` runs the four in order and settles each TODO with the person.
+`/groundwork:adopt` runs the four in order and settles each TODO with the person. Init starts
+from the closest config in `examples/configs/`.

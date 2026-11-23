@@ -11,6 +11,7 @@ sources:
   - workflows/convert.js
   - agents/**
   - lib/rules/prove.mjs
+  - examples/tune/**
 tags: [convert]
 ---
 # Convert
@@ -21,6 +22,8 @@ tags: [convert]
 | Choose | same agent | the highest enforcer level that can stop each class |
 | Build | `groundwork-convert-builder`, one per class, in its own worktree | the rule, tool, door or type, with the real violation as a fixture |
 | Prove | `groundwork rules prove` | the violation fails, the sanctioned code passes |
+
+`examples/tune/` walks two classes through: one that lands on a gate rule, one on a door.
 
 Gate: every built enforcer passes its proof, and the repo's gate stays green with the ratchet
 baseline unchanged or lower.

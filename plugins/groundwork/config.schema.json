@@ -145,11 +145,14 @@
               "ratchet",
               "typecheck",
               "lint",
+              "test",
               "testRelated",
+              "build",
+              "e2e",
               "doors"
             ]
           },
-          "description": "groundwork check and the Stop hook"
+          "description": "groundwork check and the Stop hook; e2e here runs only the specs for changed screens"
         },
         "preCommit": {
           "type": "array",
@@ -159,7 +162,10 @@
               "ratchet",
               "typecheck",
               "lint",
+              "test",
               "testRelated",
+              "build",
+              "e2e",
               "doors"
             ]
           },
@@ -173,7 +179,10 @@
               "ratchet",
               "typecheck",
               "lint",
+              "test",
               "testRelated",
+              "build",
+              "e2e",
               "doors"
             ]
           },

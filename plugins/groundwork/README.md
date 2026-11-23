@@ -26,6 +26,7 @@ Start at [`specs/ARCHITECTURE.md`](specs/ARCHITECTURE.md).
 | `workflows/`, `agents/` | the convert workflow and its agent types |
 | `skills/` | `adopt`, `tune` and `cleanup`, typed by a person |
 | `templates/` | what `groundwork install` writes into a repo |
+| `examples/` | configs by repo shape, rules by kind, and mistakes walked through to their enforcer |
 | `config.schema.json` | the per-repo config |
 
 The idea that agent mistakes should become checks, and the standard of small, proven work, come

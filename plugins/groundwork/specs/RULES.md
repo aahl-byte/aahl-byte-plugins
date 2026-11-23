@@ -10,12 +10,14 @@ children: []
 sources:
   - lib/rules/**
   - templates/rule.example.mjs
+  - examples/rules/**
 tags: [rules, ratchet]
 ---
 # Rules
 
-- **A rule** lives in `.groundwork/rules/`: its id, why, layer, the files it reads, its check,
-  and fixtures: the real violation that must fail and sanctioned code that must pass.
+- **A rule** lives in `.groundwork/rules/`: its id, why, layer, kind, what it reads, its fix, and
+  fixtures: the real violation that must fail and sanctioned code that must pass. Kinds:
+  `added-lines`, `unchanged`, `paths` and `command`; `examples/rules/` has one of each.
 - **`groundwork rules list`** shows each rule beside its enforcer, the table agents and people read.
 - **`groundwork rules prove <id>`** runs a rule against its fixtures.
 - **The ratchet** counts violations by fingerprint (rule id plus a hash of the offending code),
