@@ -1,0 +1,17 @@
+{
+  "name": "groundwork",
+  "description": "Tunes any repo into an environment agents can work in unattended: isolated workspaces, one gate they cannot skip, rules with enforcers and a ratchet, doors and flags, and a loop that turns a mistake seen twice into a check.",
+  "version": "0.0.0",
+  "author": {
+    "name": "aahl-byte"
+  },
+  "license": "MIT",
+  "keywords": [
+    "environment",
+    "guardrails",
+    "gate",
+    "ratchet",
+    "doors",
+    "agents"
+  ]
+}

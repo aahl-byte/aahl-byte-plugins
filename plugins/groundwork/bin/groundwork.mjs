@@ -1,0 +1,37 @@
+#!/usr/bin/env node
+// Skeleton: prints the interface below; every hook exits 0 until the engine exists.
+export const meta = {
+  why: "Gives people, session hooks and git hooks one entry into groundwork's engine.",
+  layer: "check",
+  takes: [],
+};
+
+export const HELP = `groundwork: tune a repo into an environment agents can work in unattended
+
+Adopt
+  groundwork assess [--json]               the repo's stack, commands, runners, hooks and existing rules
+  groundwork init                          write .groundwork/config.json from the assessment; gaps marked TODO
+  groundwork install [--part <name>]       scaffold the parts the config turns on; safe to rerun
+  groundwork doctor [--json]               each part: on, off, or broken with the fix
+
+Run
+  groundwork wt new|list|rm|gc|port        isolated, ready-to-run worktrees
+  groundwork check [--files <f,...>] [--hook]   the gate: rules, ratchet, types, lint, related tests, doors
+  groundwork rules list|prove <id>         rules beside their enforcers; prove one against its fixtures
+  groundwork ratchet [--update]            violations by fingerprint; --update only ever lowers a count
+  groundwork doors check|install           doors, flags and their authorities
+
+Tune
+  groundwork observe [--since <days>]      collect misses from the gate, todo, requests, reviews and transcripts
+  groundwork cleanup report|round          one scheduled cleanup round
+
+Hooks (from hooks/hooks.json)
+  groundwork hook session-start|pre-tool-use|stop
+
+Every command takes --help; read commands take --json.
+Exit 0 ok, 1 refused or failed (the message names the fix), 2 bad arguments.`;
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  if (process.argv[2] === "hook") process.exit(0);
+  console.log(HELP);
+}

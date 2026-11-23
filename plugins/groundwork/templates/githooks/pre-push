@@ -1,0 +1,3 @@
+#!/bin/sh
+# Skeleton. Installed into a repo's .githooks/: runs the whole-repo gate before a push.
+exit 0

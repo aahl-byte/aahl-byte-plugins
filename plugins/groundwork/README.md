@@ -1,0 +1,33 @@
+# groundwork
+
+> Skeleton. Every file states the job it will do; nothing runs yet. Working name.
+
+groundwork tunes a repo into an environment where an agent with no shell can work unattended. The
+agent's work comes out small, proven and safe to run beside other agents, because the environment
+holds those properties rather than the agent's habits. When an agent makes the same mistake twice,
+groundwork turns that mistake into a check.
+
+```
+  ADOPT ───────────────▶ RUN ────────────────────▶ TUNE ──┐
+  fit the repo once      every session stands on    learn from what went wrong
+                         these                      and change the environment
+         ▲                                                  │
+         └─────────── new checks, tools, doors ─────────────┘
+```
+
+Start at [`specs/ARCHITECTURE.md`](specs/ARCHITECTURE.md).
+
+| Path | Holds |
+|---|---|
+| `specs/` | the contract, in the manage-specs format |
+| `bin/groundwork.mjs` | the CLI: people, hooks and git hooks call it |
+| `lib/` | the engine, one folder per mechanic |
+| `mcp/` | the typed tools agents call in place of the CLI |
+| `hooks/` | session hooks; each does nothing in a repo without `.groundwork/config.json` |
+| `workflows/`, `agents/` | the convert workflow and its agent types |
+| `skills/` | `adopt`, `tune` and `cleanup`, typed by a person |
+| `templates/` | what `groundwork install` writes into a repo |
+| `config.schema.json` | the per-repo config |
+
+The idea that agent mistakes should become checks, and the standard of small, proven work, come
+from Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT).

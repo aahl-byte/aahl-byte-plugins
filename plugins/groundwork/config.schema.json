@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "groundwork config",
+  "description": "Skeleton. A repo's .groundwork/config.json: its own commands and the parts it turns on. `groundwork init` writes it from the assessment and marks each gap TODO.",
+  "type": "object",
+  "properties": {
+    "commands": {
+      "description": "The repo's own commands, each an argv array.",
+      "type": "object",
+      "properties": {
+        "install": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "build": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "typecheck": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "lint": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "test": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "testRelated": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "e2e": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "worktrees": {
+      "description": "Isolation: where workspaces live, the base they start from, ports and shared dependencies.",
+      "type": "object",
+      "properties": {
+        "dir": {
+          "type": "string"
+        },
+        "base": {
+          "type": "string"
+        },
+        "ports": {
+          "type": "object",
+          "properties": {
+            "env": {
+              "type": "string"
+            },
+            "from": {
+              "type": "integer"
+            },
+            "step": {
+              "type": "integer"
+            }
+          }
+        },
+        "sharedDeps": {
+          "type": "boolean"
+        },
+        "idleDays": {
+          "type": "integer"
+        }
+      }
+    },
+    "gate": {
+      "description": "Which commands the gate runs, and the hook block limit.",
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "rules",
+              "ratchet",
+              "typecheck",
+              "lint",
+              "testRelated",
+              "doors"
+            ]
+          }
+        },
+        "hookBlocks": {
+          "type": "integer"
+        }
+      }
+    },
+    "rules": {
+      "type": "object",
+      "properties": {
+        "dir": {
+          "type": "string"
+        },
+        "baselines": {
+          "type": "string"
+        }
+      }
+    },
+    "guard": {
+      "description": "Files agents may not edit (the enforcement itself), and the Bash refusals for people's sessions.",
+      "type": "object",
+      "properties": {
+        "protect": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "doors": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "folders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "cleanup": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "base": {
+          "type": "string"
+        }
+      }
+    },
+    "observe": {
+      "description": "Where misses are collected from.",
+      "type": "object",
+      "properties": {
+        "sources": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "gate",
+              "todo",
+              "requests",
+              "transcripts",
+              "reviews"
+            ]
+          }
+        },
+        "repeatsBeforeConvert": {
+          "type": "integer"
+        }
+      }
+    },
+    "questions": {
+      "description": "Where an agent's real decision is parked.",
+      "enum": [
+        "todo"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

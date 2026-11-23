@@ -1,0 +1,26 @@
+---
+title: Convert
+summary: Turn a repeated mistake class into the highest enforcer that works, built from and proven against the real violation.
+intent: >
+  A mistake fixed in prose comes back. The enforcer ladder (architecture, types,
+  lint, gate rule, test, then prose) puts each class at the highest level that
+  can stop it, and the real violation becomes the fixture that proves it does.
+parent: TUNE.md
+children: []
+sources:
+  - workflows/convert.js
+  - agents/**
+  - lib/rules/prove.mjs
+tags: [convert]
+---
+# Convert
+
+| Stage | Who | Output |
+|---|---|---|
+| Classify | `groundwork-convert-classifier` | mistake classes seen at least `observe.repeatsBeforeConvert` times, each with its observations |
+| Choose | same agent | the highest enforcer level that can stop each class |
+| Build | `groundwork-convert-builder`, one per class, in its own worktree | the rule, tool, door or type, with the real violation as a fixture |
+| Prove | `groundwork rules prove` | the violation fails, the sanctioned code passes |
+
+Gate: every built enforcer passes its proof, and the repo's gate stays green with the ratchet
+baseline unchanged or lower.
