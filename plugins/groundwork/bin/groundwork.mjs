@@ -10,7 +10,7 @@ export const HELP = `groundwork: tune a repo into an environment agents can work
 
 Adopt
   groundwork assess [--json]               the repo's stack, commands, runners, hooks and existing rules
-  groundwork init                          write .groundwork/config.json from the assessment; gaps marked TODO
+  groundwork init                          write .groundwork/config.jsonc from the assessment; gaps marked TODO
   groundwork install [--part <name>]       scaffold the parts the config turns on; safe to rerun
   groundwork doctor [--json]               each part: on, off, or broken with the fix
 

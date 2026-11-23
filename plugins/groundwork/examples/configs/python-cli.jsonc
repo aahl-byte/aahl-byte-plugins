@@ -1,0 +1,39 @@
+// groundwork config for db-request: a Python command-line tool built with uv and pytest.
+// Copy it to .groundwork/config.jsonc and change the commands to your own.
+// A CLI serves nothing on a port and has no e2e suite, so worktrees need no ports and the gate
+// runs the rules and tests only.
+{
+  // The repo's own commands, each an argv array run without a shell. Adopt fills these from the
+  // repo's scripts. The gate adds the changed files to typecheck, lint and testRelated.
+  "commands": {
+    "install": ["uv", "sync"],
+    "test": ["uv", "run", "pytest", "-q"]
+  },
+  // Isolation. `groundwork wt new <name>` makes each agent's worktree in `dir` from `base`, copies the
+  // `copy` files in, links node_modules when sharedDeps is on, and reserves `step` ports for it.
+  // `groundwork wt gc` removes a worktree once its work is in a merge target, or after idleDays idle.
+  "worktrees": {
+    "dir": ".claude/worktrees",
+    "base": "origin/main",
+    "mergeTargets": ["origin/main"],
+    "idleDays": 7
+  },
+  // What the gate runs. `steps` run on changed files in `groundwork check` and the Stop hook,
+  // `preCommit` on staged lines and `prePush` on the whole repo. After hookBlocks failed tries, the
+  // Stop hook lets the agent stop and report what still fails.
+  "gate": {
+    "base": "origin/main",
+    "steps": ["rules", "test"],
+    "preCommit": ["rules"],
+    "prePush": ["rules", "test"],
+    "hookBlocks": 3
+  },
+  // Where the repo's rule category files and the ratchet's baselines live.
+  "rules": { "dir": ".groundwork/rules", "baselines": ".groundwork/baselines" },
+  // Files agents may not edit, because they are the enforcement itself. editableBy names the
+  // agent-tools roles that may edit a file anyway; cleaner sessions tune flags.
+  "guard": { "protect": [".groundwork/**", ".githooks/**", "pyproject.toml"] },
+  // Observe and tune. Misses are collected from `sources`; the tune RH converts a mistake class
+  // once it has repeatsBeforeConvert misses in the last sinceDays days.
+  "observe": { "sources": ["gate", "requests"], "repeatsBeforeConvert": 2 }
+}

@@ -50,7 +50,7 @@ two, `rh/tune.rh.mjs` and `rh/cleanup.rh.mjs`, sharing `lib/sessions.mjs`.
 
 ```
 <repo>/
-  .groundwork/config.json     the repo's commands and the parts it turns on (schemas/config.schema.json)
+  .groundwork/config.jsonc    the repo's commands and the parts it turns on (schemas/config.schema.json)
   .groundwork/rules/          the repo's own rules in category files, each with the real violation it was built from
   .groundwork/baselines/      ratchet counts by fingerprint; only `groundwork ratchet` writes them
   .groundwork/observations/   misses collected for tuning, one file per source (git-ignored)
@@ -70,5 +70,5 @@ two, `rh/tune.rh.mjs` and `rh/cleanup.rh.mjs`, sharing `lib/sessions.mjs`.
 - **MCP hosting.** agent-tools loads tool files only from its own `servers/`. Either groundwork's
   `mcp/` files move there as a `groundwork` server, or agent-tools learns to load them from here.
 - **One config or several.** `.claude/agent-tools.json`, `doors/config.json`,
-  `cleanup/config.json` and `devpipe.config.json` overlap with `.groundwork/config.json`.
+  `cleanup/config.json` and `devpipe.config.json` overlap with `.groundwork/config.jsonc`.
 - **Generalize or re-derive.** `wt`, `check` and `guard` exist as scripts in inspection-app.

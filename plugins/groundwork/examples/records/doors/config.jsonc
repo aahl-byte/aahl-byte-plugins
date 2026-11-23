@@ -1,0 +1,23 @@
+// How a repo's doors work: the doors checker reads this on every gate run and in every cleanup round.
+// `groundwork doors install` writes it, and a person names the door folders. Real, from inspection-app.
+{
+  // The signing helper doors import; install writes it here.
+  "helper": "src/lib/doors.ts",
+  // The helper's functions: signOutput marks what a door renders, signRequest its fetches,
+  // signAction its server actions. Calling one makes a file a door.
+  "signers": ["signOutput", "signRequest", "signAction"],
+  // Folders whose files are doors without signing, each with why it exists. The discovery
+  // message an agent sees quotes the why.
+  "doorFolders": [
+    {
+      "path": "src/components/ui",
+      "why": "shadcn primitives (alert dialog, badge, button, card, input, select): the styled base other components build on"
+    }
+  ],
+  // Where the checker looks for code using a flagged pattern.
+  "sources": ["src"],
+  // Files the checker skips.
+  "ignore": ["**/*.test.ts", "**/*.test.tsx", "**/*.d.ts", "src/test/**"],
+  // Where e2e's request recorder writes, so endpoint flags can see unsigned requests.
+  "requestLog": "test-results/door-requests"
+}

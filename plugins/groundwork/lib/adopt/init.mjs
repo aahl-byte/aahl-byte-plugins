@@ -1,1 +1,1 @@
-// Skeleton. Writes .groundwork/config.json from an assessment, marking every gap TODO.
+// Skeleton. Writes .groundwork/config.jsonc from an assessment, marking every gap TODO.

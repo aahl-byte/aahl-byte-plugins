@@ -1,4 +1,7 @@
 // Rules that keep the app testable. Taken from rosm, whose lint:testids script this wraps.
+//
+// In a repo this file sits in .groundwork/rules/. The gate loads every rule in every category file
+// and runs it on each change; `groundwork rules prove <id>` checks one rule against its fixtures.
 export const rules = [
   {
     id: "interactive-testids",

@@ -1,40 +1,41 @@
+// Known leaks, written by a person before the first cleanup rounds, at the path in cleanup.seeds.
+// The cleanup RH's report lists each seed as an item, and triage judges it like any other.
+// Real seeds from inspection-app, trimmed to two. The first is annotated field by field.
 {
   "seeds": [
     {
+      // a short name; the report item becomes seed-<id>
       "id": "alert-dialog-unstyled",
+      // the leak, in one sentence
       "title": "Three dialogs import Radix directly because the alert-dialog door's AlertDialogAction forces buttonVariants()",
+      // every file the fix will touch
       "files": [
         "src/components/ui/alert-dialog.tsx",
         "src/components/flow/useLeaveGuard.tsx",
         "src/components/vin-orientation/ExistingDraftDialog.tsx",
         "src/components/vin-orientation/LookupChangesDialog.tsx"
       ],
+      // file:line facts that show the leak
       "evidence": [
         "src/components/flow/useLeaveGuard.tsx:5 imports @radix-ui/react-alert-dialog",
         "src/components/vin-orientation/LookupChangesDialog.tsx:3 imports @radix-ui/react-alert-dialog",
         "src/components/vin-orientation/ExistingDraftDialog.tsx:4 imports @radix-ui/react-alert-dialog"
       ],
+      // what the cleaner should do
       "fix": "Give the alert-dialog door an unstyled Action and Cancel, move the three dialogs onto the door, and flag @radix-ui/* imports outside src/components/ui.",
-      "size": {
-        "files": 4,
-        "lines": 3
-      }
+      // how big the fix is, used to order work
+      "size": { "files": 4, "lines": 3 }
     },
     {
       "id": "response-casts",
       "title": "Client code casts fetch responses to hand-copied types: (await res.json()) as T",
-      "files": [
-        "src/components/findings/FindingsScreen.tsx"
-      ],
+      "files": ["src/components/findings/FindingsScreen.tsx"],
       "evidence": [
         "35 (await x.json()) as T casts in 16 files outside tests",
         "FindingApiShape in FindingsScreen.tsx hand-copies the server's finding response"
       ],
       "fix": "Each route module exports its response type (or a zod response schema) and the client imports it instead of a local copy.",
-      "size": {
-        "files": 16,
-        "lines": 35
-      }
+      "size": { "files": 16, "lines": 35 }
     }
   ]
 }

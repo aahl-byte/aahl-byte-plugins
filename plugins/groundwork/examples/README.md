@@ -5,17 +5,17 @@ inspection-app, rosm or db-request.
 
 ## Pick a config
 
-Copy the config closest to your repo into `.groundwork/config.json`, then change the commands to
-your own. A part is on only when its section is in the file, so delete any section you don't want.
+Copy the config closest to your repo into `.groundwork/config.jsonc`, then change the commands to
+your own. Each config's comments say what each section turns on and how groundwork uses it. A part is on only when its section is in the file, so delete any section you don't want.
 
-- [`configs/minimal.json`](configs/minimal.json) suits any repo with a test command. It gives each
+- [`configs/minimal.jsonc`](configs/minimal.jsonc) suits any repo with a test command. It gives each
   agent its own worktree and runs the tests before the agent can stop.
-- [`configs/nextjs-doors.json`](configs/nextjs-doors.json) is inspection-app's, a Next.js app tested
+- [`configs/nextjs-doors.jsonc`](configs/nextjs-doors.jsonc) is inspection-app's, a Next.js app tested
   with Vitest and Playwright. It turns on every part, including doors (the app's approved components,
   which mark what they render) and the scheduled cleanup round.
-- [`configs/nextjs-e2e-gate.json`](configs/nextjs-e2e-gate.json) is rosm's, a Next.js app tested with
+- [`configs/nextjs-e2e-gate.jsonc`](configs/nextjs-e2e-gate.jsonc) is rosm's, a Next.js app tested with
   Jest. It runs the full unit suite on every commit and the full e2e suite before every push.
-- [`configs/python-cli.json`](configs/python-cli.json) is db-request's, a Python command-line tool
+- [`configs/python-cli.jsonc`](configs/python-cli.jsonc) is db-request's, a Python command-line tool
   built with uv and pytest. It needs no ports and has no e2e suite.
 
 ## Write a rule
@@ -52,6 +52,8 @@ nothing else can catch the mistake. The specs call this order the ladder.
 ## Records groundwork keeps
 
 These are samples of every file groundwork writes into a repo, in the folders they'd sit in. Files
+people edit are JSON with comments (`.jsonc`), and their comments explain each part. Files code
+writes stay strict JSON or JSON lines, and each folder's README explains them. Files
 marked *real* are copied from inspection-app or pstack and trimmed. The rest are illustrative: they
 follow the formats in `schemas/`, built around inspection-app's real rules and tools.
 
@@ -61,9 +63,9 @@ follow the formats in `schemas/`, built around inspection-app's real rules and t
 | [`records/baselines/testing.json`](records/baselines/testing.json) | `.groundwork/baselines/<category>.json` | `groundwork ratchet --update`, and nothing else | illustrative |
 | [`records/rounds/tune/`](records/rounds/tune/) | `.groundwork/rounds/tune/` | the tune RH: classify's classes, each builder's result, one run record per class | illustrative |
 | [`records/rounds/cleanup/`](records/rounds/cleanup/) | `.groundwork/rounds/cleanup/` | the cleanup RH: report, triage and one run record per item | real, from inspection-app's round 0 |
-| [`records/cleanup/seeds.json`](records/cleanup/seeds.json) | the path in `cleanup.seeds` | a person, listing known leaks for the first round | real, from inspection-app |
-| [`records/doors/config.json`](records/doors/config.json) | `doors/config.json` | `groundwork doors install`, then a person | real, from inspection-app |
-| [`records/doors/flags.json`](records/doors/flags.json) | `doors/flags.json` | cleanup and tune rounds | real, from pstack's doors tests; one flag of each kind |
+| [`records/cleanup/seeds.jsonc`](records/cleanup/seeds.jsonc) | the path in `cleanup.seeds` | a person, listing known leaks for the first round | real, from inspection-app |
+| [`records/doors/config.jsonc`](records/doors/config.jsonc) | `doors/config.json` | `groundwork doors install`, then a person | real, from inspection-app |
+| [`records/doors/flags.jsonc`](records/doors/flags.jsonc) | `doors/flags.json` | cleanup and tune rounds | real, from pstack's doors tests; one flag of each kind |
 
 The observation samples are built to be read together. Two `tsconfig.json` failures in `gate.jsonl`,
 two tool requests in `requests.jsonl` and two raw note inputs in `cleanup.jsonl` become the three

@@ -35,7 +35,7 @@
     {
       "part": "observe",
       "state": "off",
-      "fix": "add an observe section to .groundwork/config.json to turn it on"
+      "fix": "add an observe section to .groundwork/config.jsonc to turn it on"
     },
     {
       "part": "pre-push hook",

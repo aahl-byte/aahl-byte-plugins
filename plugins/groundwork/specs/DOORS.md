@@ -14,4 +14,6 @@ tags: [doors, flags]
 # Doors
 
 Moves here from `plugins/pstack/scripts/doors` with its behaviour unchanged: the signing helper,
-the flag registry, the checker and the installer.
+the flag registry, the checker and the installer. groundwork reads
+`doors/config.json` and `doors/flags.json` as JSON with comments, so people can explain a door or a flag
+in place.

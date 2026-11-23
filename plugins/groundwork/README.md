@@ -22,7 +22,7 @@ Start at [`specs/ARCHITECTURE.md`](specs/ARCHITECTURE.md).
 | `bin/groundwork.mjs` | the CLI: people, hooks and git hooks call it |
 | `lib/` | the engine, one folder per mechanic |
 | `mcp/` | the typed tools agents call in place of the CLI |
-| `hooks/` | session hooks; each does nothing in a repo without `.groundwork/config.json` |
+| `hooks/` | session hooks; each does nothing in a repo without `.groundwork/config.jsonc` |
 | `rh/` | runner harnesses (`*.rh.mjs`), which run AI steps as headless sessions with no shell: tune and cleanup |
 | `briefs/` | the brief each runner harness session starts from |
 | `skills/` | `adopt`, `tune` and `cleanup`, typed by a person |

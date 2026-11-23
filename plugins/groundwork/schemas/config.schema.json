@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "groundwork config",
-  "description": "Skeleton. A repo's .groundwork/config.json: its own commands and the parts it turns on. Adopt writes it from the assessment and marks each gap TODO. A part whose section is absent is off.",
+  "description": "Skeleton. A repo's .groundwork/config.jsonc, JSON with comments: its own commands and the parts it turns on. Adopt writes it from the assessment and marks each gap TODO. A part whose section is absent is off.",
   "type": "object",
   "properties": {
     "commands": {

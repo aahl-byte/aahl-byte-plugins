@@ -9,5 +9,5 @@ disable-model-invocation: true
 Skeleton. The contract is `specs/ADOPT.md`.
 
 1. `groundwork assess`, then `groundwork init`.
-2. Settle each TODO in `.groundwork/config.json` with the person.
+2. Settle each TODO in `.groundwork/config.jsonc` with the person.
 3. `groundwork install`, then `groundwork doctor`; report each part on, off or broken.
