@@ -26,7 +26,7 @@ help, because Next.js makes the rewrite, not the app. Types and lint rules don't
 gate rule can catch it: the rule compares `tsconfig.json` with the base branch and fails when they
 differ.
 
-**The rule.** [`../rules/tsconfig-untouched.mjs`](../rules/tsconfig-untouched.mjs). When it fails, it
+**The rule.** `tsconfig-untouched` in [`../rules/files.mjs`](../rules/files.mjs). When it fails, it
 tells the agent the exact command that restores the file: `git checkout <base> -- tsconfig.json`.
 
 **The proof.** Before the rule is kept, `groundwork rules prove` runs it on two samples. A change to

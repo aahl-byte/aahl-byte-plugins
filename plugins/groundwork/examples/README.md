@@ -21,18 +21,19 @@ your own. A part is on only when its section is in the file, so delete any secti
 ## Write a rule
 
 A rule tells the gate what counts as a mistake and what to do instead. Each rule carries two small
-samples: the mistake it was written for, which must fail, and correct code, which must pass. Rules
-come in four kinds, set by what the rule looks at:
+samples: the mistake it was written for, which must fail, and correct code, which must pass.
 
-- [`rules/no-ticket-ids-in-comments.mjs`](rules/no-ticket-ids-in-comments.mjs) reads the lines a
-  change adds (kind `added-lines`). It fails a comment that names a ticket such as SR-6126.
-- [`rules/tsconfig-untouched.mjs`](rules/tsconfig-untouched.mjs) checks that a file still matches the
-  base branch (kind `unchanged`).
-- [`rules/no-env-files.mjs`](rules/no-env-files.mjs) fails a change that adds a forbidden file, here
-  an env file (kind `paths`).
-- [`rules/interactive-testids.mjs`](rules/interactive-testids.mjs) runs a check script the repo
-  already has and turns each line it prints into a failure (kind `command`). It wraps rosm's
-  `lint:testids`.
+Rules live in category files, one file per subject, each holding a list of rules. Reading the file
+names in `.groundwork/rules/` tells you what a repo checks. Each rule also has a kind, set by what
+it looks at, and one category can mix kinds:
+
+- [`rules/comments.mjs`](rules/comments.mjs) holds `no-ticket-ids-in-comments`, which reads the
+  lines a change adds (kind `added-lines`) and fails a comment that names a ticket such as SR-6126.
+- [`rules/files.mjs`](rules/files.mjs) holds two rules. `tsconfig-untouched` checks that a file
+  still matches the base branch (kind `unchanged`), and `no-env-files` fails a change that adds an
+  env file (kind `paths`).
+- [`rules/testing.mjs`](rules/testing.mjs) holds `interactive-testids`, which runs rosm's own
+  `lint:testids` script and turns each line it prints into a failure (kind `command`).
 
 These four kinds are a proposal that `specs/RULES.md` will settle.
 

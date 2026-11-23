@@ -43,7 +43,7 @@ Agents never call the CLI. See INTERFACES.md.
 ```
 <repo>/
   .groundwork/config.json     the repo's commands and the parts it turns on (config.schema.json)
-  .groundwork/rules/          the repo's own rules, each with the real violation it was built from
+  .groundwork/rules/          the repo's own rules in category files, each with the real violation it was built from
   .groundwork/baselines/      ratchet counts by fingerprint; only `groundwork ratchet` writes them
   .groundwork/observations/   misses collected for tuning (git-ignored)
   doors/flags.json            flags and their probing questions, when doors are on

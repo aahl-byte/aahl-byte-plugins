@@ -20,7 +20,7 @@ tags: [convert]
 |---|---|---|
 | Classify | `groundwork-convert-classifier` | mistake classes seen at least `observe.repeatsBeforeConvert` times, each with its observations |
 | Choose | same agent | the highest enforcer level that can stop each class |
-| Build | `groundwork-convert-builder`, one per class, in its own worktree | the rule, tool, door or type, with the real violation as a fixture |
+| Build | `groundwork-convert-builder`, one per class, in its own worktree | the rule, tool, door or type, with the real violation as a fixture; a new rule joins the category file it belongs to |
 | Prove | `groundwork rules prove` | the violation fails, the sanctioned code passes |
 
 `examples/tune/` walks two classes through: one that lands on a gate rule, one on a door.

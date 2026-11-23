@@ -9,16 +9,22 @@ parent: RUN.md
 children: []
 sources:
   - lib/rules/**
-  - templates/rule.example.mjs
+  - templates/rules.example.mjs
   - examples/rules/**
 tags: [rules, ratchet]
 ---
 # Rules
 
-- **A rule** lives in `.groundwork/rules/`: its id, why, layer, kind, what it reads, its fix, and
-  fixtures: the real violation that must fail and sanctioned code that must pass. Kinds:
-  `added-lines`, `unchanged`, `paths` and `command`; `examples/rules/` has one of each.
-- **`groundwork rules list`** shows each rule beside its enforcer, the table agents and people read.
+- **Rules live in category files** in `.groundwork/rules/`, such as `comments.mjs` or
+  `files.mjs`. Each file exports a `rules` list, so the file names alone show what the repo
+  checks, and related rules share helpers.
+- **A rule** is one entry: its id, why, layer, kind, what it reads, its fix, and fixtures: the
+  real violation that must fail and sanctioned code that must pass. Kinds: `added-lines`,
+  `unchanged`, `paths` and `command`; `examples/rules/` covers all four.
+- **The id is the rule's identity.** Proving, ratcheting, listing and the guard all find a rule
+  by id, never by file, so a rule can move between categories without changing anything else.
+- **`groundwork rules list`** shows each rule beside its enforcer, grouped by category: the table
+  agents and people read.
 - **`groundwork rules prove <id>`** runs a rule against its fixtures.
 - **The ratchet** counts violations by fingerprint (rule id plus a hash of the offending code),
   so a fix may move code across files. New fingerprints fail; `groundwork ratchet --update` only
