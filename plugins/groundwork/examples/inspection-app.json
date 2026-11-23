@@ -1,0 +1,175 @@
+{
+  "commands": {
+    "install": [
+      "npm",
+      "ci"
+    ],
+    "build": [
+      "npm",
+      "run",
+      "build"
+    ],
+    "typecheck": [
+      "npx",
+      "tsc",
+      "--noEmit",
+      "--pretty",
+      "false"
+    ],
+    "lint": [
+      "npx",
+      "eslint",
+      "--max-warnings=-1"
+    ],
+    "test": [
+      "npx",
+      "vitest",
+      "run"
+    ],
+    "testRelated": [
+      "npx",
+      "vitest",
+      "related",
+      "--run",
+      "--passWithNoTests"
+    ],
+    "e2e": [
+      "npx",
+      "playwright",
+      "test",
+      "-c",
+      "e2e/playwright.config.ts"
+    ]
+  },
+  "e2e": {
+    "specDir": "e2e",
+    "projects": [
+      "phone",
+      "tablet",
+      "sso",
+      "mail-fail"
+    ]
+  },
+  "worktrees": {
+    "dir": ".claude/worktrees",
+    "base": "origin/staging",
+    "mergeTargets": [
+      "origin/staging",
+      "origin/main"
+    ],
+    "copy": [
+      ".env.local"
+    ],
+    "sharedDeps": true,
+    "idleDays": 7,
+    "ports": {
+      "env": "E2E_PORT",
+      "from": 3100,
+      "step": 10,
+      "blocks": 80
+    }
+  },
+  "gate": {
+    "base": "origin/staging",
+    "steps": [
+      "rules",
+      "ratchet",
+      "typecheck",
+      "lint",
+      "testRelated",
+      "doors"
+    ],
+    "preCommit": [
+      "rules"
+    ],
+    "prePush": [
+      "rules",
+      "ratchet",
+      "typecheck",
+      "lint",
+      "doors"
+    ],
+    "hookBlocks": 3
+  },
+  "rules": {
+    "dir": ".groundwork/rules",
+    "baselines": ".groundwork/baselines"
+  },
+  "guard": {
+    "protect": [
+      ".groundwork/**",
+      ".githooks/**",
+      "eslint.config.mjs",
+      "doors/config.json",
+      {
+        "path": "doors/flags.json",
+        "editableBy": [
+          "cleanup"
+        ]
+      }
+    ]
+  },
+  "doors": {
+    "helper": "src/lib/doors.ts",
+    "signers": [
+      "signOutput",
+      "signRequest",
+      "signAction"
+    ],
+    "folders": [
+      {
+        "path": "src/components/ui",
+        "why": "shadcn primitives (alert dialog, badge, button, card, input, select): the styled base other components build on"
+      }
+    ],
+    "sources": [
+      "src"
+    ],
+    "ignore": [
+      "**/*.test.ts",
+      "**/*.test.tsx",
+      "**/*.d.ts",
+      "src/test/**"
+    ],
+    "requestLog": "test-results/door-requests"
+  },
+  "cleanup": {
+    "base": "origin/cleanup",
+    "prBase": "cleanup",
+    "duplicates": {
+      "paths": [
+        "src"
+      ],
+      "formats": [
+        "typescript",
+        "tsx",
+        "scss"
+      ],
+      "ignore": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "src/test/**"
+      ],
+      "minTokens": 50
+    },
+    "requests": {
+      "ignore": [
+        "/api/auth/*"
+      ]
+    },
+    "seeds": "cleanup/seeds.json"
+  },
+  "observe": {
+    "sources": [
+      "gate",
+      "todo",
+      "requests",
+      "transcripts"
+    ],
+    "sinceDays": 14,
+    "repeatsBeforeConvert": 2
+  },
+  "questions": {
+    "via": "todo"
+  }
+}

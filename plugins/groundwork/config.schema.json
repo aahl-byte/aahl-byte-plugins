@@ -1,66 +1,111 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "groundwork config",
-  "description": "Skeleton. A repo's .groundwork/config.json: its own commands and the parts it turns on. `groundwork init` writes it from the assessment and marks each gap TODO.",
+  "description": "Skeleton. A repo's .groundwork/config.json: its own commands and the parts it turns on. Adopt writes it from the assessment and marks each gap TODO. A part whose section is absent is off.",
   "type": "object",
   "properties": {
     "commands": {
-      "description": "The repo's own commands, each an argv array.",
       "type": "object",
       "properties": {
         "install": {
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "minItems": 1
         },
         "build": {
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "minItems": 1
         },
         "typecheck": {
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "minItems": 1
         },
         "lint": {
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "minItems": 1
         },
         "test": {
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "minItems": 1
         },
         "testRelated": {
           "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "minItems": 1
         },
         "e2e": {
           "type": "array",
           "items": {
             "type": "string"
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "description": "The repo's own commands, each an argv array. The gate appends changed files to typecheck, lint and testRelated where they accept them."
+    },
+    "e2e": {
+      "type": "object",
+      "properties": {
+        "specDir": {
+          "type": "string"
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "type": "string"
           }
         }
-      }
+      },
+      "additionalProperties": false,
+      "description": "Where e2e specs live and which projects a run may name."
     },
     "worktrees": {
-      "description": "Isolation: where workspaces live, the base they start from, ports and shared dependencies.",
       "type": "object",
       "properties": {
         "dir": {
           "type": "string"
         },
         "base": {
-          "type": "string"
+          "type": "string",
+          "description": "the ref a new worktree starts from"
+        },
+        "mergeTargets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "a worktree whose work is merged into one of these is collected"
+        },
+        "copy": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "untracked files copied into each new worktree"
+        },
+        "sharedDeps": {
+          "type": "boolean",
+          "description": "hard-link node_modules from a shared cache; the guard then refuses installs inside a worktree"
+        },
+        "idleDays": {
+          "type": "number"
         },
         "ports": {
           "type": "object",
@@ -73,21 +118,25 @@
             },
             "step": {
               "type": "integer"
+            },
+            "blocks": {
+              "type": "integer"
             }
-          }
-        },
-        "sharedDeps": {
-          "type": "boolean"
-        },
-        "idleDays": {
-          "type": "integer"
+          },
+          "additionalProperties": false,
+          "description": "Each worktree gets `step` ports starting at its block; `env` names the variable e2e reads."
         }
-      }
+      },
+      "additionalProperties": false,
+      "description": "Isolation. Turns on wt, its session hooks and its guard refusals."
     },
     "gate": {
-      "description": "Which commands the gate runs, and the hook block limit.",
       "type": "object",
       "properties": {
+        "base": {
+          "type": "string",
+          "description": "what changed files are measured against"
+        },
         "steps": {
           "type": "array",
           "items": {
@@ -99,12 +148,43 @@
               "testRelated",
               "doors"
             ]
-          }
+          },
+          "description": "groundwork check and the Stop hook"
+        },
+        "preCommit": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "rules",
+              "ratchet",
+              "typecheck",
+              "lint",
+              "testRelated",
+              "doors"
+            ]
+          },
+          "description": "on staged lines"
+        },
+        "prePush": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "rules",
+              "ratchet",
+              "typecheck",
+              "lint",
+              "testRelated",
+              "doors"
+            ]
+          },
+          "description": "whole repo"
         },
         "hookBlocks": {
-          "type": "integer"
+          "type": "integer",
+          "description": "times the Stop hook blocks before letting the agent stop and report"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "rules": {
       "type": "object",
@@ -115,47 +195,151 @@
         "baselines": {
           "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "guard": {
-      "description": "Files agents may not edit (the enforcement itself), and the Bash refusals for people's sessions.",
       "type": "object",
       "properties": {
         "protect": {
           "type": "array",
           "items": {
-            "type": "string"
-          }
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "editableBy": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false,
+                "required": [
+                  "path",
+                  "editableBy"
+                ]
+              }
+            ]
+          },
+          "description": "Paths agents may not edit. `editableBy` names agent-tools roles that may."
         }
-      }
+      },
+      "additionalProperties": false,
+      "description": "The edit guard on enforcement files. Bash refusals for people's sessions come from the parts that are on, not from here."
     },
     "doors": {
       "type": "object",
       "properties": {
-        "enabled": {
-          "type": "boolean"
+        "helper": {
+          "type": "string"
         },
-        "folders": {
+        "signers": {
           "type": "array",
           "items": {
             "type": "string"
           }
+        },
+        "folders": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "why"
+            ]
+          }
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ignore": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "requestLog": {
+          "type": "string"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "cleanup": {
       "type": "object",
       "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
         "base": {
           "type": "string"
+        },
+        "prBase": {
+          "type": "string"
+        },
+        "duplicates": {
+          "type": "object",
+          "properties": {
+            "paths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "formats": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "ignore": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "minTokens": {
+              "type": "integer"
+            }
+          },
+          "additionalProperties": false
+        },
+        "requests": {
+          "type": "object",
+          "properties": {
+            "ignore": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "seeds": {
+          "type": "string"
         }
-      }
+      },
+      "additionalProperties": false,
+      "description": "The cleanup round. Its worktrees and gate are groundwork's own."
     },
     "observe": {
-      "description": "Where misses are collected from.",
       "type": "object",
       "properties": {
         "sources": {
@@ -165,22 +349,35 @@
               "gate",
               "todo",
               "requests",
-              "transcripts",
-              "reviews"
+              "reviews",
+              "transcripts"
             ]
           }
+        },
+        "sinceDays": {
+          "type": "integer"
         },
         "repeatsBeforeConvert": {
           "type": "integer"
         }
-      }
+      },
+      "additionalProperties": false
     },
     "questions": {
-      "description": "Where an agent's real decision is parked.",
-      "enum": [
-        "todo"
-      ]
+      "type": "object",
+      "properties": {
+        "via": {
+          "enum": [
+            "todo"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "description": "Where an agent's real decision is parked, holding only its own item."
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "required": [
+    "commands"
+  ]
 }
