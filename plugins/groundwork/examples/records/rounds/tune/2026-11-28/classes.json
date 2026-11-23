@@ -1,0 +1,58 @@
+{
+  "round": "2026-11-28",
+  "classes": [
+    {
+      "id": "tsconfig-rewrite",
+      "summary": "next dev rewrites tsconfig.json, and agents commit the rewrite with their work",
+      "observations": [
+        "gate:3f2a9c1:tsconfig-untouched:tsconfig.json",
+        "gate:8b41d07:tsconfig-untouched:tsconfig.json"
+      ],
+      "fix": {
+        "kind": "gate-rule",
+        "why": "Next.js makes the rewrite, so the app's structure can't prevent it, and types and lint don't read JSON",
+        "plan": "add tsconfig-untouched to .groundwork/rules/files.mjs, kind unchanged"
+      },
+      "fixture": "gate:3f2a9c1:tsconfig-untouched:tsconfig.json"
+    },
+    {
+      "id": "no-app-start",
+      "summary": "agents with no shell can't start or restart the app in their worktree",
+      "observations": [
+        "ledger:2026-11-21T19:02:33.418Z",
+        "ledger:2026-11-22T16:47:09.007Z"
+      ],
+      "fix": {
+        "kind": "tool",
+        "why": "a missing capability, so the answer is a tool and no rule applies",
+        "plan": "MCP tools to start, check and stop the app on the worktree's port"
+      },
+      "fixture": null
+    },
+    {
+      "id": "note-input-rebuilt",
+      "summary": "agents build note fields from a raw <input> because they don't know NoteComposer exists",
+      "observations": [
+        "cleanup:round-0:raw-review-note",
+        "cleanup:round-1:raw-history-note"
+      ],
+      "fix": {
+        "kind": "architecture",
+        "why": "the right component already exists; a lint ban on <input> would hit search boxes and filters that use it legitimately",
+        "plan": "NoteComposer marks its output, and the raw-input flag lists it with the question \"Does this value save on its own?\""
+      },
+      "fixture": "cleanup:round-0:raw-review-note"
+    }
+  ],
+  "skipped": [
+    {
+      "key": "gate:c09e5b2:no-focused-tests:e2e/report-buttons.spec.ts:42",
+      "why": "seen once"
+    },
+    {
+      "key": "todo:history-waiting:qa-rejected:1",
+      "why": "seen once"
+    }
+  ],
+  "questions": []
+}

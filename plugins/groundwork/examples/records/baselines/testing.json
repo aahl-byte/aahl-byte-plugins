@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "base": "d19133b",
+  "rules": {
+    "interactive-testids": {
+      "fp:9f1c2a07": {
+        "count": 2,
+        "seen": [
+          "src/components/filters/StatusFilter.tsx:31",
+          "src/components/filters/DateFilter.tsx:27"
+        ]
+      },
+      "fp:41b8e3d5": {
+        "count": 1,
+        "seen": [
+          "src/components/vin-orientation/LookupChangesDialog.tsx:58"
+        ]
+      }
+    }
+  }
+}

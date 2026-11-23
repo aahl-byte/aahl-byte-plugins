@@ -26,8 +26,8 @@ Start at [`specs/ARCHITECTURE.md`](specs/ARCHITECTURE.md).
 | `workflows/`, `agents/` | the convert workflow and its agent types |
 | `skills/` | `adopt`, `tune` and `cleanup`, typed by a person |
 | `templates/` | what `groundwork install` writes into a repo |
-| `examples/` | configs by repo shape, rules by kind, and mistakes walked through to their enforcer |
-| `config.schema.json` | the per-repo config |
+| `examples/` | configs, rules, a sample of every record groundwork keeps and every `--json` output, and mistakes walked through to their enforcer |
+| `schemas/` | the config, an observation, and what classify and build sessions return |
 
 The idea that agent mistakes should become checks, and the standard of small, proven work, come
 from Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT).

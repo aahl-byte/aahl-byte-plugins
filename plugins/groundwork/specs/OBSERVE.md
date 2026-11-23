@@ -10,12 +10,17 @@ children: []
 sources:
   - lib/observe/**
   - mcp/observations.mjs
+  - schemas/observation.schema.json
+  - examples/records/observations/**
 tags: [observe]
 ---
 # Observe
 
-`groundwork observe --since <days>` appends one line per miss to `.groundwork/observations/`:
-where it came from, the file and rule or tool involved, what the agent did, and what fixed it.
+`groundwork observe --since <days>` appends one line per miss to
+`.groundwork/observations/<source>.jsonl`: when it happened, a key that keeps a miss from being
+counted twice, the file and rule or tool involved, what went wrong, what fixed it, and where the
+original record is. `schemas/observation.schema.json` defines a line, and
+`examples/records/observations/` has a sample file per source.
 
 | Source | Read from |
 |---|---|
@@ -24,3 +29,7 @@ where it came from, the file and rule or tool involved, what the agent did, and 
 | requests | agent-tools' missing-tool ledger |
 | reviews | review findings recorded by a pipeline |
 | transcripts | corrections a person made in session transcripts |
+| cleanup | the cleanup evaluator's findings |
+
+Open: spotting a correction in a transcript takes judgement, so transcripts may need the classify
+session rather than code.

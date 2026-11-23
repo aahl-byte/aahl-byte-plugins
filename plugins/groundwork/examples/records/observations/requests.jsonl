@@ -1,0 +1,2 @@
+{"at": "2026-11-21T19:02:33Z", "source": "requests", "key": "ledger:2026-11-21T19:02:33.418Z", "tool": "Serve", "what": "need to restart the dev server after changing next.config.ts", "fix": null, "ref": {"ledger": "2026-11-21T19:02:33.418Z", "role": "dev"}}
+{"at": "2026-11-22T16:47:09Z", "source": "requests", "key": "ledger:2026-11-22T16:47:09.007Z", "tool": "AppStart", "what": "need the app running on this worktree's port to walk the review screen", "fix": null, "ref": {"ledger": "2026-11-22T16:47:09.007Z", "role": "verify"}}

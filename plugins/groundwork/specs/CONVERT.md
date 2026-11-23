@@ -12,6 +12,9 @@ sources:
   - agents/**
   - lib/rules/prove.mjs
   - examples/tune/**
+  - schemas/classes.schema.json
+  - schemas/build.schema.json
+  - examples/records/rounds/tune/**
 tags: [convert]
 ---
 # Convert
@@ -24,6 +27,11 @@ tags: [convert]
 | Prove | `groundwork rules prove` | the violation fails, the sanctioned code passes |
 
 `examples/tune/` walks two classes through: one that lands on a gate rule, one on a door.
+
+Classify returns `schemas/classes.schema.json`; each builder returns `schemas/build.schema.json`.
+A class's fix kind is one of architecture, type, lint, gate-rule, test or prose, in that order of
+strength, or `tool` when the miss is a capability agents lack. `examples/records/rounds/tune/` has
+a round's classes, one build result and its run record.
 
 Gate: every built enforcer passes its proof, and the repo's gate stays green with the ratchet
 baseline unchanged or lower.

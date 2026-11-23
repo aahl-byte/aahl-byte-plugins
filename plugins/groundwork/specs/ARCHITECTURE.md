@@ -10,7 +10,7 @@ parent: null
 children: [ADOPT.md, RUN.md, TUNE.md, INTERFACES.md]
 sources:
   - .claude-plugin/plugin.json
-  - config.schema.json
+  - schemas/**
   - bin/**
 tags: [architecture]
 ---
@@ -42,10 +42,11 @@ Agents never call the CLI. See INTERFACES.md.
 
 ```
 <repo>/
-  .groundwork/config.json     the repo's commands and the parts it turns on (config.schema.json)
+  .groundwork/config.json     the repo's commands and the parts it turns on (schemas/config.schema.json)
   .groundwork/rules/          the repo's own rules in category files, each with the real violation it was built from
   .groundwork/baselines/      ratchet counts by fingerprint; only `groundwork ratchet` writes them
-  .groundwork/observations/   misses collected for tuning (git-ignored)
+  .groundwork/observations/   misses collected for tuning, one file per source (git-ignored)
+  .groundwork/rounds/         each tune and cleanup round's records (git-ignored)
   doors/flags.json            flags and their probing questions, when doors are on
   .githooks/pre-push          the gate, run where an agent cannot reach it
 ```

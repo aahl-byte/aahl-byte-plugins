@@ -12,14 +12,9 @@ flowchart LR
   D --> E["the next agent is told<br/>to restore the file"]
 ```
 
-**What groundwork saw.** Observe recorded the same miss twice, once from a review and once from the
-gate. The two lines below show the shape of what observe records; they are illustrative, not copied
-from a real ledger.
-
-```json
-{"source":"reviews","file":"tsconfig.json","what":"PR changed tsconfig.json include paths","fix":"reverted to base"}
-{"source":"gate","file":"tsconfig.json","what":"typecheck passed locally, failed on the base","fix":"reverted to base"}
-```
+**What groundwork saw.** The gate failed on the same file for the same cause on two branches. The
+first two lines of [`../records/observations/gate.jsonl`](../records/observations/gate.jsonl) show
+them; like all the observation samples, they are illustrative.
 
 **Where the fix goes.** groundwork tries the strongest fix first. Changing the app's structure can't
 help, because Next.js makes the rewrite, not the app. Types and lint rules don't read JSON files. A

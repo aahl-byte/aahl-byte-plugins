@@ -1,0 +1,24 @@
+{
+  "helper": "src/lib/doors.ts",
+  "signers": [
+    "signOutput",
+    "signRequest",
+    "signAction"
+  ],
+  "doorFolders": [
+    {
+      "path": "src/components/ui",
+      "why": "shadcn primitives (alert dialog, badge, button, card, input, select): the styled base other components build on"
+    }
+  ],
+  "sources": [
+    "src"
+  ],
+  "ignore": [
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.d.ts",
+    "src/test/**"
+  ],
+  "requestLog": "test-results/door-requests"
+}

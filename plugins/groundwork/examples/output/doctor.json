@@ -1,0 +1,46 @@
+{
+  "ok": false,
+  "parts": [
+    {
+      "part": "worktrees",
+      "state": "on"
+    },
+    {
+      "part": "gate",
+      "state": "on"
+    },
+    {
+      "part": "rules",
+      "state": "on",
+      "detail": "4 rules in 3 categories"
+    },
+    {
+      "part": "ratchet",
+      "state": "broken",
+      "fix": "run groundwork ratchet --update once to write the first baselines"
+    },
+    {
+      "part": "guard",
+      "state": "on"
+    },
+    {
+      "part": "doors",
+      "state": "on",
+      "detail": "1 door folder, 0 flags"
+    },
+    {
+      "part": "cleanup",
+      "state": "on"
+    },
+    {
+      "part": "observe",
+      "state": "off",
+      "fix": "add an observe section to .groundwork/config.json to turn it on"
+    },
+    {
+      "part": "pre-push hook",
+      "state": "broken",
+      "fix": "run groundwork install --part gate to install .githooks/pre-push"
+    }
+  ]
+}

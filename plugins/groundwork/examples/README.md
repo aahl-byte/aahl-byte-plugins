@@ -48,3 +48,36 @@ nothing else can catch the mistake. The specs call this order the ladder.
   gate rule is the strongest fix that works.
 - [`tune/door.md`](tune/door.md) follows a mistake the code's structure can prevent: the app already
   has the right component, and the agent only needs to find it.
+
+## Records groundwork keeps
+
+These are samples of every file groundwork writes into a repo, in the folders they'd sit in. Files
+marked *real* are copied from inspection-app or pstack and trimmed. The rest are illustrative: they
+follow the formats in `schemas/`, built around inspection-app's real rules and tools.
+
+| Sample | Where it lives in a repo | Written by | Data |
+|---|---|---|---|
+| [`records/observations/`](records/observations/) | `.groundwork/observations/<source>.jsonl` | the gate, as it fails, and `groundwork observe` for the other sources | illustrative |
+| [`records/baselines/testing.json`](records/baselines/testing.json) | `.groundwork/baselines/<category>.json` | `groundwork ratchet --update`, and nothing else | illustrative |
+| [`records/rounds/tune/`](records/rounds/tune/) | `.groundwork/rounds/tune/` | the tune workflow: classify's classes, each builder's result, one run record per class | illustrative |
+| [`records/rounds/cleanup/`](records/rounds/cleanup/) | `.groundwork/rounds/cleanup/` | the cleanup workflow: report, triage and one run record per item | real, from inspection-app's round 0 |
+| [`records/cleanup/seeds.json`](records/cleanup/seeds.json) | the path in `cleanup.seeds` | a person, listing known leaks for the first round | real, from inspection-app |
+| [`records/doors/config.json`](records/doors/config.json) | `doors/config.json` | `groundwork doors install`, then a person | real, from inspection-app |
+| [`records/doors/flags.json`](records/doors/flags.json) | `doors/flags.json` | cleanup and tune rounds | real, from pstack's doors tests; one flag of each kind |
+
+The observation samples are built to be read together. Two `tsconfig.json` failures in `gate.jsonl`,
+two tool requests in `requests.jsonl` and two raw note inputs in `cleanup.jsonl` become the three
+classes in `records/rounds/tune/2026-11-28/classes.json`. The single misses in `gate.jsonl` and
+`todo.jsonl` show up there as skipped, because each was seen only once.
+
+## What commands print
+
+Every read command takes `--json`. These samples show what it prints, built from inspection-app's
+real setup.
+
+| Sample | Command |
+|---|---|
+| [`output/assess.json`](output/assess.json) | `groundwork assess --json`: what adopt found, and the TODOs it leaves for a person |
+| [`output/doctor.json`](output/doctor.json) | `groundwork doctor --json`: each part on, off, or broken with its fix |
+| [`output/check.json`](output/check.json) | `groundwork check --json`: each gate step, and each failure with its fix |
+| [`output/rules-prove.json`](output/rules-prove.json) | `groundwork rules prove <id> --json`: each sample and whether it failed or passed as it should |

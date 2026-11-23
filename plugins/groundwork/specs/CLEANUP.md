@@ -15,4 +15,5 @@ tags: [cleanup, doors]
 # Cleanup
 
 Moves here from `plugins/pstack/scripts/cleanup` and `skills/cleanup` with its behaviour
-unchanged: report, triage, clean, evaluate, tune.
+unchanged: report, triage, clean, evaluate, tune. `examples/records/rounds/cleanup/` has a real
+round's report, triage and run records, trimmed, and `examples/records/cleanup/seeds.json` real seeds.
