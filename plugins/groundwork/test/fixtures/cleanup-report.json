@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "head": "d19133bf7848b64f6a2a5cedf7eb7fcfe8e5d526",
+  "sections": {
+    "duplicates": { "title": "Duplicates", "count": 1 },
+    "raw-elements": { "title": "Raw interactive elements", "count": 1 },
+    "seeds": { "title": "Seeds", "count": 2 }
+  },
+  "flagCounts": {},
+  "errors": [],
+  "items": [
+    {
+      "id": "dup-route-params",
+      "section": "duplicates",
+      "kind": "duplicate",
+      "title": "2 similar blocks across 2 files: route.ts, route.ts",
+      "files": ["src/routes/findings.ts", "src/routes/inspections.ts"],
+      "evidence": ["src/routes/findings.ts:3-9", "src/routes/inspections.ts:4-10"],
+      "fragment": "const id = Number(params.id);\nif (!Number.isInteger(id)) return badRequest();",
+      "size": { "files": 2, "lines": 7 }
+    },
+    {
+      "id": "raw-components-screen",
+      "section": "raw-elements",
+      "kind": "raw-element",
+      "title": "5 raw interactive elements in Screen.tsx",
+      "files": ["src/components/Screen.tsx"],
+      "evidence": ["src/components/Screen.tsx:12 <button> with hand-rolled styles"],
+      "size": { "files": 1, "lines": 5 }
+    },
+    {
+      "id": "seed-alert-dialog-unstyled",
+      "section": "seeds",
+      "kind": "seed",
+      "title": "Three dialogs import Radix directly because the alert-dialog door forces buttonVariants()",
+      "files": ["src/components/ui/alert-dialog.tsx"],
+      "evidence": ["src/components/flow/useLeaveGuard.tsx:5 imports @radix-ui/react-alert-dialog"],
+      "fix": "Give the alert-dialog door an unstyled Action and Cancel",
+      "size": { "files": 4, "lines": 3 }
+    },
+    {
+      "id": "seed-logging",
+      "section": "seeds",
+      "kind": "seed",
+      "title": "Console output has no levels",
+      "files": ["src/lib/log.ts"],
+      "evidence": ["src/lib/log.ts:1 console.log"],
+      "size": { "files": 1, "lines": 10 }
+    }
+  ]
+}
