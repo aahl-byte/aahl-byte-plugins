@@ -1,4 +1,5 @@
-// Kind "added-lines": a pattern on the lines a change adds. From inspection-app's scripts/check.mjs.
+// Fails a change that adds a comment naming a ticket. It reads only the lines the change adds
+// (kind "added-lines"). Taken from inspection-app's scripts/check.mjs.
 export const rule = {
   id: "no-ticket-ids-in-comments",
   why: "Code says what it does now; tickets live in Jira and history lives in git.",

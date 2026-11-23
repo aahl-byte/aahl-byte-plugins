@@ -1,4 +1,5 @@
-// Kind "command": a repo's existing audit script, one finding per output line. From rosm's lint:testids.
+// Runs rosm's own lint:testids script and turns each line it prints into a failure
+// (kind "command"). Fails an interactive element that has no data-testid.
 export const rule = {
   id: "interactive-testids",
   why: "E2E specs select by data-testid; an interactive element without one gets selected by text and breaks on a copy change.",

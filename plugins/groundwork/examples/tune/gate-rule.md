@@ -1,26 +1,33 @@
-# Tune: a mistake that becomes a gate rule
+# A mistake that becomes a gate rule
 
-The class sits on the **gate rule** rung because nothing higher can stop it: the cause is a tool
-outside the repo's code.
+Agents working in inspection-app kept committing changes to `tsconfig.json` that nobody meant to
+make. The dev server caused them: when `next dev` runs with a custom build folder, it rewrites
+`tsconfig.json` by itself, and the agent then commits the rewrite along with its real work.
 
 ```mermaid
 flowchart LR
-  obs["2 observations<br/>tsconfig.json changed in a PR"] --> cls["class: dev server<br/>rewrites tsconfig.json"]
-  cls --> ladder{"highest rung<br/>that stops it?"}
-  ladder -->|"architecture: no, next dev owns the rewrite<br/>types, lint: no, it is JSON"| rule["gate rule<br/>tsconfig-untouched"]
-  rule --> proof["proof: the PR's change fails,<br/>an app-only change passes"]
+  A["next dev rewrites<br/>tsconfig.json"] --> B["agent commits it<br/>with its work"]
+  B --> C["observe records<br/>the same miss twice"]
+  C --> D["groundwork adds a gate rule:<br/>tsconfig.json must match the base"]
+  D --> E["the next agent is told<br/>to restore the file"]
 ```
 
-1. **Observe.** Two misses with the same file and cause, shaped like this (illustrative lines):
+**What groundwork saw.** Observe recorded the same miss twice, once from a review and once from the
+gate. The two lines below show the shape of what observe records; they are illustrative, not copied
+from a real ledger.
 
-   ```json
-   {"source":"reviews","file":"tsconfig.json","what":"PR changed tsconfig.json include paths","fix":"reverted to base"}
-   {"source":"gate","file":"tsconfig.json","what":"typecheck passed locally, failed on the base","fix":"reverted to base"}
-   ```
+```json
+{"source":"reviews","file":"tsconfig.json","what":"PR changed tsconfig.json include paths","fix":"reverted to base"}
+{"source":"gate","file":"tsconfig.json","what":"typecheck passed locally, failed on the base","fix":"reverted to base"}
+```
 
-2. **Classify.** One cause: `next dev` with a custom build folder rewrites `tsconfig.json`.
-3. **Choose a rung.** Architecture can't stop it, since Next.js does the rewrite. Types and lint don't
-   read JSON. A gate rule on the diff can.
-4. **Build.** [`../rules/tsconfig-untouched.mjs`](../rules/tsconfig-untouched.mjs), kind `unchanged`.
-5. **Prove.** `groundwork rules prove tsconfig-untouched`: the changed `tsconfig.json` fails, an app-only
-   change passes.
+**Where the fix goes.** groundwork tries the strongest fix first. Changing the app's structure can't
+help, because Next.js makes the rewrite, not the app. Types and lint rules don't read JSON files. A
+gate rule can catch it: the rule compares `tsconfig.json` with the base branch and fails when they
+differ.
+
+**The rule.** [`../rules/tsconfig-untouched.mjs`](../rules/tsconfig-untouched.mjs). When it fails, it
+tells the agent the exact command that restores the file: `git checkout <base> -- tsconfig.json`.
+
+**The proof.** Before the rule is kept, `groundwork rules prove` runs it on two samples. A change to
+`tsconfig.json` must fail, and a change to an app file alone must pass.

@@ -1,29 +1,49 @@
 # Examples
 
-Real cases from inspection-app and rosm, each showing one way to use groundwork. Start from the one
-closest to your repo. The rule shapes are the proposal `specs/RULES.md` will settle.
+Use these to set up groundwork in a repo and to write its rules. Each one comes from a real repo:
+inspection-app, rosm or db-request.
 
-## Configs: fitting a repo
+## Pick a config
 
-| Example | Repo shape | What it turns on |
-|---|---|---|
-| [`configs/minimal.json`](configs/minimal.json) | any repo with a test command | worktrees and a gate that runs the tests |
-| [`configs/nextjs-doors.json`](configs/nextjs-doors.json) | Next.js app with Vitest and Playwright (inspection-app) | every part: worktrees with ports, a diff gate, rules and ratchet, guard, doors, cleanup, observe |
-| [`configs/nextjs-e2e-gate.json`](configs/nextjs-e2e-gate.json) | Next.js app with Jest and a full e2e suite on push (rosm) | full unit suite on commit, build and e2e on push, no doors yet |
-| [`configs/python-cli.json`](configs/python-cli.json) | Python CLI on uv and pytest (db-request) | worktrees, rules and tests; no ports, no e2e |
+Copy the config closest to your repo into `.groundwork/config.json`, then change the commands to
+your own. A part is on only when its section is in the file, so delete any section you don't want.
 
-## Rules: one per kind
+- [`configs/minimal.json`](configs/minimal.json) suits any repo with a test command. It gives each
+  agent its own worktree and runs the tests before the agent can stop.
+- [`configs/nextjs-doors.json`](configs/nextjs-doors.json) is inspection-app's, a Next.js app tested
+  with Vitest and Playwright. It turns on every part, including doors (the app's approved components,
+  which mark what they render) and the scheduled cleanup round.
+- [`configs/nextjs-e2e-gate.json`](configs/nextjs-e2e-gate.json) is rosm's, a Next.js app tested with
+  Jest. It runs the full unit suite on every commit and the full e2e suite before every push.
+- [`configs/python-cli.json`](configs/python-cli.json) is db-request's, a Python command-line tool
+  built with uv and pytest. It needs no ports and has no e2e suite.
 
-| Example | Kind | Checks |
-|---|---|---|
-| [`rules/no-ticket-ids-in-comments.mjs`](rules/no-ticket-ids-in-comments.mjs) | `added-lines` | a pattern on the lines a change adds |
-| [`rules/tsconfig-untouched.mjs`](rules/tsconfig-untouched.mjs) | `unchanged` | a file that must match the base |
-| [`rules/no-env-files.mjs`](rules/no-env-files.mjs) | `paths` | files that must not be added |
-| [`rules/interactive-testids.mjs`](rules/interactive-testids.mjs) | `command` | a repo's existing audit script, one finding per line |
+## Write a rule
 
-## Tune: from a repeated mistake to an enforcer
+A rule tells the gate what counts as a mistake and what to do instead. Each rule carries two small
+samples: the mistake it was written for, which must fail, and correct code, which must pass. Rules
+come in four kinds, set by what the rule looks at:
 
-| Example | Rung on the ladder | Why that rung |
-|---|---|---|
-| [`tune/gate-rule.md`](tune/gate-rule.md) | gate rule | a tool outside the code causes it, so nothing higher can stop it |
-| [`tune/door.md`](tune/door.md) | architecture | a sanctioned component exists; the agent has to find it |
+- [`rules/no-ticket-ids-in-comments.mjs`](rules/no-ticket-ids-in-comments.mjs) reads the lines a
+  change adds (kind `added-lines`). It fails a comment that names a ticket such as SR-6126.
+- [`rules/tsconfig-untouched.mjs`](rules/tsconfig-untouched.mjs) checks that a file still matches the
+  base branch (kind `unchanged`).
+- [`rules/no-env-files.mjs`](rules/no-env-files.mjs) fails a change that adds a forbidden file, here
+  an env file (kind `paths`).
+- [`rules/interactive-testids.mjs`](rules/interactive-testids.mjs) runs a check script the repo
+  already has and turns each line it prints into a failure (kind `command`). It wraps rosm's
+  `lint:testids`.
+
+These four kinds are a proposal that `specs/RULES.md` will settle.
+
+## See a mistake become a check
+
+When agents make the same mistake twice, groundwork builds something that stops the next agent. It
+tries the strongest fix first: change the code's structure so the mistake can't be written, then add
+a type, then a lint rule, then a gate rule, then a test. A written instruction comes last, when
+nothing else can catch the mistake. The specs call this order the ladder.
+
+- [`tune/gate-rule.md`](tune/gate-rule.md) follows a mistake caused by a tool outside the code, so a
+  gate rule is the strongest fix that works.
+- [`tune/door.md`](tune/door.md) follows a mistake the code's structure can prevent: the app already
+  has the right component, and the agent only needs to find it.
