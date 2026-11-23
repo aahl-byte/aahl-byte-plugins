@@ -59,8 +59,8 @@ follow the formats in `schemas/`, built around inspection-app's real rules and t
 |---|---|---|---|
 | [`records/observations/`](records/observations/) | `.groundwork/observations/<source>.jsonl` | the gate, as it fails, and `groundwork observe` for the other sources | illustrative |
 | [`records/baselines/testing.json`](records/baselines/testing.json) | `.groundwork/baselines/<category>.json` | `groundwork ratchet --update`, and nothing else | illustrative |
-| [`records/rounds/tune/`](records/rounds/tune/) | `.groundwork/rounds/tune/` | the tune workflow: classify's classes, each builder's result, one run record per class | illustrative |
-| [`records/rounds/cleanup/`](records/rounds/cleanup/) | `.groundwork/rounds/cleanup/` | the cleanup workflow: report, triage and one run record per item | real, from inspection-app's round 0 |
+| [`records/rounds/tune/`](records/rounds/tune/) | `.groundwork/rounds/tune/` | the tune RH: classify's classes, each builder's result, one run record per class | illustrative |
+| [`records/rounds/cleanup/`](records/rounds/cleanup/) | `.groundwork/rounds/cleanup/` | the cleanup RH: report, triage and one run record per item | real, from inspection-app's round 0 |
 | [`records/cleanup/seeds.json`](records/cleanup/seeds.json) | the path in `cleanup.seeds` | a person, listing known leaks for the first round | real, from inspection-app |
 | [`records/doors/config.json`](records/doors/config.json) | `doors/config.json` | `groundwork doors install`, then a person | real, from inspection-app |
 | [`records/doors/flags.json`](records/doors/flags.json) | `doors/flags.json` | cleanup and tune rounds | real, from pstack's doors tests; one flag of each kind |

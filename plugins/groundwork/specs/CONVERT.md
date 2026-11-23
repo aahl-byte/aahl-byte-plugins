@@ -8,8 +8,8 @@ intent: >
 parent: TUNE.md
 children: []
 sources:
-  - workflows/convert.js
-  - agents/**
+  - rh/tune.rh.mjs
+  - briefs/tune-*.md
   - lib/rules/prove.mjs
   - examples/tune/**
   - schemas/classes.schema.json
@@ -21,9 +21,9 @@ tags: [convert]
 
 | Stage | Who | Output |
 |---|---|---|
-| Classify | `groundwork-convert-classifier` | mistake classes seen at least `observe.repeatsBeforeConvert` times, each with its observations |
+| Classify | a session from `briefs/tune-classify.md` | mistake classes seen at least `observe.repeatsBeforeConvert` times, each with its observations |
 | Choose | same agent | the highest enforcer level that can stop each class |
-| Build | `groundwork-convert-builder`, one per class, in its own worktree | the rule, tool, door or type, with the real violation as a fixture; a new rule joins the category file it belongs to |
+| Build | a session from `briefs/tune-build.md`, one per class, in its own worktree | the rule, tool, door or type, with the real violation as a fixture; a new rule joins the category file it belongs to |
 | Prove | `groundwork rules prove` | the violation fails, the sanctioned code passes |
 
 `examples/tune/` walks two classes through: one that lands on a gate rule, one on a door.

@@ -22,8 +22,9 @@ Run
   groundwork doors check|install           doors, flags and their authorities
 
 Tune
-  groundwork observe [--since <days>]      collect misses from the gate, todo, requests, reviews and transcripts
-  groundwork cleanup report|round          one scheduled cleanup round
+  groundwork observe [--since <days>]      collect misses from the gate, todo, requests, reviews, transcripts and cleanup
+  groundwork tune [--dry-run]              convert each mistake seen twice into a proven enforcer (rh/tune.rh.mjs)
+  groundwork cleanup report|round          one scheduled cleanup round (rh/cleanup.rh.mjs)
 
 Hooks (from hooks/hooks.json)
   groundwork hook session-start|pre-tool-use|stop

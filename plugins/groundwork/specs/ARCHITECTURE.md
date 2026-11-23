@@ -38,6 +38,14 @@ flowchart LR
 
 Agents never call the CLI. See INTERFACES.md.
 
+## Runner harnesses
+
+A runner harness (RH) is a Node script, named `*.rh.mjs`, that runs a multi-step job. Code runs
+every step and every git command, and each AI step is a fresh headless Claude session started from
+a brief, on an agent-tools role with no shell, returning JSON the harness checks against a schema.
+No AI decides which RH runs next: a person, a schedule or a count starts each one. groundwork has
+two, `rh/tune.rh.mjs` and `rh/cleanup.rh.mjs`, sharing `lib/sessions.mjs`.
+
 ## What a tuned repo holds
 
 ```
@@ -64,5 +72,3 @@ Agents never call the CLI. See INTERFACES.md.
 - **One config or several.** `.claude/agent-tools.json`, `doors/config.json`,
   `cleanup/config.json` and `devpipe.config.json` overlap with `.groundwork/config.json`.
 - **Generalize or re-derive.** `wt`, `check` and `guard` exist as scripts in inspection-app.
-- **Workflow agents and tool lists.** Whether a Workflow agent can be held to MCP-only tools
-  depends on the session that launches it having the role's servers.

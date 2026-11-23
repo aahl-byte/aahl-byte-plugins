@@ -23,7 +23,8 @@ Start at [`specs/ARCHITECTURE.md`](specs/ARCHITECTURE.md).
 | `lib/` | the engine, one folder per mechanic |
 | `mcp/` | the typed tools agents call in place of the CLI |
 | `hooks/` | session hooks; each does nothing in a repo without `.groundwork/config.json` |
-| `workflows/`, `agents/` | the convert workflow and its agent types |
+| `rh/` | runner harnesses (`*.rh.mjs`), which run AI steps as headless sessions with no shell: tune and cleanup |
+| `briefs/` | the brief each runner harness session starts from |
 | `skills/` | `adopt`, `tune` and `cleanup`, typed by a person |
 | `templates/` | what `groundwork install` writes into a repo |
 | `examples/` | configs, rules, a sample of every record groundwork keeps and every `--json` output, and mistakes walked through to their enforcer |

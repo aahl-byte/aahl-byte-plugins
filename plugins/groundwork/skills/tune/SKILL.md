@@ -8,7 +8,5 @@ disable-model-invocation: true
 
 Skeleton. The contract is `specs/TUNE.md`.
 
-1. `groundwork observe`.
-2. Run `workflows/convert.js` with the Workflow tool, passing the observations, the ladder and
-   `observe.repeatsBeforeConvert` from the config.
-3. One PR per converted class; report each class, its enforcer and its proof.
+1. Run `groundwork tune`. Its runner harness, `rh/tune.rh.mjs`, does every step.
+2. Report each class, its enforcer, its proof and its PR, and any question it filed.
