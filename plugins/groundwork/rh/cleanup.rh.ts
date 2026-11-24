@@ -35,6 +35,9 @@ export async function cleanup(rh: Rh, { repo, round, base, prBase, only }: Param
   const plan = await rh.step("plan", () => planItems({ triage, report, only }));
 
   const outcomes: CleanupLine[] = [];
+  // wt.record puts a value on the item's line in runs.jsonl, which inWorktree writes however the item ends. summary.md
+  // reads the lines for its outcome table, and a person reads one to see why an item failed. Nothing reads a line while
+  // its item runs.
   for (const entry of plan) {
     const outcome = await rh.inWorktree(`cleanup-${entry.id}`, line(entry), async (wt) => {
       const cleaned = wt.record("clean", await clean(rh, { entry, worktree: wt.path, base }));

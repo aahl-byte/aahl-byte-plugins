@@ -27,6 +27,9 @@ export async function tune(rh: Rh, { repo, base, prBase, only }: Params & { repo
   const classes = await rh.step("classes", () => classify(rh, { pending, repo }));
   const plan = await rh.step("plan", () => planClasses({ classes, only }));
 
+  // wt.record puts a value on the class's line in runs.jsonl, which inWorktree writes however the class ends. summary.md
+  // reads the lines for its outcome table, a person reads one to see why a class failed, and the next tune round reads
+  // them to skip misses a shipped fix already used. Nothing reads a line while its class runs.
   for (const cls of plan) {
     await rh.inWorktree(`tune-${cls.id}`, line(cls), async (wt) => {
       let failure: string | null = null;
