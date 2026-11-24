@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { runGate } from "../jobs/shared/gate.ts";
 import { ship } from "../jobs/shared/ship.ts";
 import { groundwork } from "../lib/rh.ts";
-import { fail, ok } from "./helpers.ts";
+import type { Config, JobMeta } from "../lib/types.ts";
+import { fakeIo, fail, ok, type FakeRun } from "./helpers.ts";
 
-function recorder(answer = () => ok()) {
-  const calls = [];
-  return { calls, io: { run: async (program, args, opts = {}) => (calls.push({ program, args, cwd: opts.cwd, env: opts.env }), answer(program, args)) } };
+function recorder(run: FakeRun = () => ok()) {
+  const { io, calls } = fakeIo({ run });
+  return { calls, io };
 }
-const cfg = { gate: { run: ["npm", "run", "check"], env: { CHECK_BASE: "{base}" } } };
+const cfg: Config = { gate: { run: ["npm", "run", "check"], env: { CHECK_BASE: "{base}" } } };
 
 test("the gate runs the repo's gate command in the worktree with its env, or groundwork check, and returns pass and the output's tail", async () => {
   const green = recorder(() => ok("check: pass"));
@@ -40,10 +41,10 @@ test("ship commits, pushes the branch and opens a PR into prBase from the change
 
 test("every session job that edits files or runs its role's tools declares it, and only read-only sessions declare nothing", async () => {
   const jobs = await Promise.all(
-    ["tune/classify", "tune/build", "cleanup/triage", "cleanup/clean", "cleanup/evaluate"].map(async (f) => (await import(`../jobs/${f}.ts`)).meta)
+    ["tune/classify", "tune/build", "cleanup/triage", "cleanup/clean", "cleanup/evaluate"].map(async (f) => (await import(`../jobs/${f}.ts`)).meta as JobMeta)
   );
   const byId = Object.fromEntries(jobs.map((j) => [j.id, j]));
-  for (const id of ["tune.classify", "cleanup.triage"]) assert.deepEqual([byId[id].session.tools, byId[id].effects], [["Read", "Grep", "Glob"], []]);
+  for (const id of ["tune.classify", "cleanup.triage"]) assert.deepEqual([byId[id].session?.tools, byId[id].effects], [["Read", "Grep", "Glob"], []]);
   for (const id of ["tune.build", "cleanup.clean", "cleanup.evaluate"]) assert.ok(byId[id].effects.includes("runs:role tools in <worktree>"), id);
   for (const id of ["tune.build", "cleanup.clean"]) assert.ok(byId[id].effects.includes("writes:<worktree>"), id);
 });

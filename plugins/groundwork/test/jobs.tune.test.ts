@@ -8,13 +8,16 @@ import { line, planClasses } from "../jobs/tune/plan.ts";
 import { build } from "../jobs/tune/build.ts";
 import { prove } from "../jobs/tune/prove.ts";
 import { describe } from "../jobs/tune/describe.ts";
+import type { Classes, MistakeClass, BuildAnswer } from "../lib/tune/types.ts";
 import { PLUGIN, fail, fakeRh, ok } from "./helpers.ts";
 
 const EXAMPLES = path.join(PLUGIN, "examples/records");
-const CLASSES = JSON.parse(fs.readFileSync(path.join(EXAMPLES, "rounds/tune/2026-11-28/classes.json"), "utf8"));
-const TSCONFIG = CLASSES.classes.find((c) => c.id === "tsconfig-rewrite");
+const CLASSES: Classes = JSON.parse(fs.readFileSync(path.join(EXAMPLES, "rounds/tune/2026-11-28/classes.json"), "utf8"));
+const TSCONFIG = CLASSES.classes.find((c) => c.id === "tsconfig-rewrite") as MistakeClass;
 
-async function withObservations(sources) {
+type ClassifySchema = { properties: { classes: { items: { properties: { observations: { items: { enum: string[] } } } } } } };
+
+async function withObservations(sources: string[]) {
   const w = await fakeRh({ rh: "tune" });
   fs.mkdirSync(path.join(w.repo, ".groundwork/observations"), { recursive: true });
   for (const s of sources) fs.copyFileSync(path.join(EXAMPLES, `observations/${s}.jsonl`), path.join(w.repo, `.groundwork/observations/${s}.jsonl`));
@@ -24,8 +27,8 @@ async function withObservations(sources) {
 test("collect returns every miss in the window once, minus the misses a shipped class used", async () => {
   const w = await withObservations(["gate", "requests", "todo", "cleanup"]);
   assert.equal((await collect(w.rh, { repo: w.repo })).length, 8);
-  w.rh.rec.append({ outcome: "pr-open", observations: TSCONFIG.observations });
-  w.rh.rec.append({ outcome: "gate-failed", observations: ["cleanup:2026-11-20:raw-components-screen:1"] });
+  w.rh.rec.append({ ts: "", round: "round-1", outcome: "pr-open", observations: TSCONFIG.observations });
+  w.rh.rec.append({ ts: "", round: "round-1", outcome: "gate-failed", observations: ["cleanup:2026-11-20:raw-components-screen:1"] });
   const after = await collect(w.rh, { repo: w.repo });
   assert.equal(after.length, 6);
   assert.ok(!after.some((o) => TSCONFIG.observations.includes(o.key)));
@@ -38,7 +41,7 @@ test("classify asks one read-only session with the keys pinned, and stamps the r
   const r = await classify(w.rh, { pending, repo: w.repo });
   assert.deepEqual([r.round, r.classes.length, r.session.costUsd], ["round-1", 3, 0.09]);
   const [s] = w.sessions;
-  assert.deepEqual([s.tools, s.model, s.cwd, s.schema.properties.classes.items.properties.observations.items.enum.length], [["Read", "Grep", "Glob"], "sonnet", w.repo, 8]);
+  assert.deepEqual([s.tools, s.model, s.cwd, (s.schema as ClassifySchema).properties.classes.items.properties.observations.items.enum.length], [["Read", "Grep", "Glob"], "sonnet", w.repo, 8]);
   assert.match(s.prompt, /pending\.json, 8 of them/);
 });
 
@@ -50,11 +53,12 @@ test("planClasses keeps every class, or only the ones asked for in that order, a
 });
 
 test("build runs one session in the worktree on the dev role, marks the fixture, passes on a failure, and says whether the worktree changed", async () => {
-  const pending = TSCONFIG.observations.map((key, n) => ({ key, at: `2026-11-1${n}T00:00:00Z`, what: "edited tsconfig" }));
-  const answer = { class: TSCONFIG.id, outcome: "built", subject: "chore(rules): x", changes: ["adding x"], rules: ["tsconfig-untouched"], proof: "proved" };
+  const pending = TSCONFIG.observations.map((key, n) => ({ key, at: `2026-11-1${n}T00:00:00Z`, source: "gate", what: "edited tsconfig" }));
+  const answer: BuildAnswer = { class: TSCONFIG.id, outcome: "built", subject: "chore(rules): x", changes: ["adding x"], rules: ["tsconfig-untouched"], proof: "proved" };
   const w = await fakeRh({ session: () => ({ exit: 0, structured: answer }), run: async () => ok(" M a\n"), cfg: { gate: { env: { CHECK_BASE: "{base}" } } } });
   const r = await build(w.rh, { cls: TSCONFIG, pending, worktree: "/wt/tune-x", base: "origin/staging", failure: "rule r let the violation pass", attempt: 2 });
   const [s] = w.sessions;
+  assert.ok(r.answer);
   assert.deepEqual([r.answer.outcome, r.changed, s.role, s.model, s.effort, s.cwd, s.env], ["built", true, "dev", "opus", "xhigh", "/wt/tune-x", { CHECK_BASE: "origin/staging" }]);
   assert.match(s.prompt, /\(the fixture\) [\s\S]*## The last attempt failed[\s\S]*rule r let the violation pass/);
   assert.match(s.logFile, /tune-x\.build-2\.jsonl$/);
@@ -73,12 +77,13 @@ test("prove runs groundwork rules prove per rule, passes with no rule, and retur
   const red = await fakeRh({ run: async (program, args) => (args[3] === "b" ? fail('{"ok":false}', "the violation passed") : ok()) });
   const r = await prove(red.rh, { worktree: "/wt", rules: ["a", "b"] });
   assert.deepEqual([r.pass, r.rules], [false, [{ id: "a", pass: true }, { id: "b", pass: false }]]);
+  assert.ok(r.detail);
   assert.match(r.detail, /^b:\n[\s\S]*the violation passed/);
   assert.deepEqual(red.calls.map((c) => [c.args.slice(1, 4), c.cwd]), [[["rules", "prove", "a"], "/wt"], [["rules", "prove", "b"], "/wt"]]);
 });
 
 test("describe writes a conventional subject and a body naming the class, its fix and the misses it drew on", () => {
-  const c = describe(TSCONFIG, { subject: "Fixed it", changes: ["adding the rule"], proof: "proved on 3f2a9c1" });
+  const c = describe(TSCONFIG, { subject: "Fixed it", changes: ["adding the rule"], proof: "proved on 3f2a9c1" } as BuildAnswer);
   assert.equal(c.subject, `chore(rules): ${TSCONFIG.summary}`.slice(0, 100));
   assert.deepEqual(c.bullets, ["adding the rule"]);
   assert.match(c.body, /^- converting `tsconfig-rewrite`[\s\S]*- proving: proved on 3f2a9c1\n- drawing on 2 observations/);

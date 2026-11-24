@@ -1,9 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { Report, Triage, Judgment } from "../lib/cleanup/types.ts";
 import { cleaningList, fromAnswer, triageSchema, validateTriage } from "../lib/cleanup/triage.ts";
 
-const report = { items: [{ id: "dup-1", size: { files: 2, lines: 20 } }, { id: "raw-x", size: { files: 1, lines: 3 } }, { id: "seed-logging", size: { files: 0, lines: 0 } }] };
-const good = () => ({
+const report = { items: [{ id: "dup-1", size: { files: 2, lines: 20 } }, { id: "raw-x", size: { files: 1, lines: 3 } }, { id: "seed-logging", size: { files: 0, lines: 0 } }] } as unknown as Report;
+
+interface TriageSchema {
+  properties: { items: { properties: Record<string, unknown>; required: string[]; additionalProperties: boolean } };
+  $defs: { verdict: { required: string[]; properties: Record<string, Record<string, unknown>>; additionalProperties: boolean } };
+}
+
+const good = (): Triage => ({
   items: [
     { id: "raw-x", verdict: "real", reason: "three raw buttons duplicate the Button door's styles", plan: "render the Button door in place of the raw buttons" },
     { id: "dup-1", verdict: "pedantic", reason: "two route files share four lines of Next boilerplate" },
@@ -24,7 +31,7 @@ test("a missing, unknown or repeated id is an error", () => {
 
 test("the verdict is real or pedantic, and every item gives its reason on one line", () => {
   const t = good();
-  t.items[0].verdict = "maybe";
+  t.items[0].verdict = "maybe" as Judgment["verdict"];
   t.items[1].reason = "";
   t.items[2].reason = "line one\nline two";
   assert.deepEqual(validateTriage(t, report), [
@@ -62,7 +69,7 @@ test("--items narrows the cleaning list and keeps the order asked for", () => {
 });
 
 test("the session answers one entry per report id, so no id can be repeated or left out, with the one-line limits in the schema", () => {
-  const schema = triageSchema(report);
+  const schema = triageSchema(report) as TriageSchema;
   const items = schema.properties.items;
   assert.deepEqual(Object.keys(items.properties), ["dup-1", "raw-x", "seed-logging"]);
   assert.deepEqual(items.required, ["dup-1", "raw-x", "seed-logging"]);
@@ -87,6 +94,7 @@ test("the session's answer becomes the triage file: one entry per item, ranked r
     },
   };
   const t = fromAnswer(answer, report);
+  assert.ok(t.items);
   assert.deepEqual(t.items.map((i) => i.id), ["dup-1", "raw-x", "seed-logging"]);
   assert.deepEqual(t.items[0], { id: "dup-1", verdict: "real", reason: "the same parse in two routes", plan: "fold into one helper", rank: 1 });
   assert.deepEqual(validateTriage(t, report), []);

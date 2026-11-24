@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { commitSubject, groundwork, nextRound, parseArgs, roundRecords, worktrees } from "../lib/rh.ts";
-import { fail, ok, tmpDir } from "./helpers.ts";
+import type { RunLine } from "../lib/types.ts";
+import { fakeIo, fail, ok, tmpDir, type FakeRun } from "./helpers.ts";
 
-function recorder(answer = () => ok()) {
-  const calls = [];
-  return { calls, io: { run: async (program, args, opts = {}) => (calls.push({ program, args, cwd: opts.cwd, env: opts.env }), answer(program, args)) } };
+function recorder(run?: FakeRun) {
+  const { io, calls } = fakeIo({ run });
+  return { calls, io };
 }
 
 test("worktrees go through groundwork wt by default, into worktrees.dir", async () => {
@@ -55,7 +56,7 @@ test("rounds are numbered past the highest taken, and their records sit under .g
   assert.equal(nextRound(root), "round-1");
   const rec = roundRecords(repo, "tune", "round-1");
   rec.write("classes.json", { a: 1 });
-  rec.append({ outcome: "pr-open" });
+  rec.append({ outcome: "pr-open" } as RunLine);
   fs.mkdirSync(path.join(root, "round-7"));
   assert.equal(nextRound(root), "round-8");
   assert.deepEqual(rec.runs(), [{ outcome: "pr-open" }]);
@@ -64,6 +65,6 @@ test("rounds are numbered past the highest taken, and their records sit under .g
 
 test("the command line takes the shared flags and a harness's own list", () => {
   const o = parseArgs(["--repo", ".", "--from", "build", "--until", "prove", "--classes", "a,b", "--round", "round-2", "--keep"], { lists: ["--classes"] });
-  assert.deepEqual([path.isAbsolute(o.repo), o.from, o.until, o.classes, o.round, o.keep], [true, "build", "prove", ["a", "b"], "round-2", true]);
+  assert.deepEqual([path.isAbsolute(o.repo as string), o.from, o.until, o.classes, o.round, o.keep], [true, "build", "prove", ["a", "b"], "round-2", true]);
   assert.throws(() => parseArgs(["--bogus"]), /unknown argument --bogus/);
 });

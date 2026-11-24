@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { parseJsonc, readConfig, readConfigAt } from "../lib/config.ts";
-import { PLUGIN, fail, ok, tmpDir } from "./helpers.ts";
+import { PLUGIN, fakeIo, fail, ok, tmpDir } from "./helpers.ts";
 
 test("comments and trailing commas are dropped; the same characters inside strings are kept", () => {
   const text = `// header
@@ -18,7 +18,7 @@ test("comments and trailing commas are dropped; the same characters inside strin
 test("every example config parses as JSONC", () => {
   for (const f of fs.readdirSync(path.join(PLUGIN, "examples/configs"))) {
     const cfg = parseJsonc(fs.readFileSync(path.join(PLUGIN, "examples/configs", f), "utf8"));
-    assert.ok(cfg.commands, f);
+    assert.ok((cfg as { commands?: unknown }).commands, f);
   }
 });
 
@@ -31,9 +31,8 @@ test("the working tree's config is read from .groundwork/config.jsonc, and a mis
 });
 
 test("a config at a ref comes from git show, and a ref without one is an error naming the ref", async () => {
-  const calls = [];
-  const io = { run: async (program, args) => (calls.push([program, ...args]), args[1] === "origin/cleanup:.groundwork/config.jsonc" ? ok('{"cleanup":{}}') : fail()) };
+  const { io, calls } = fakeIo({ run: (_program, args) => (args[1] === "origin/cleanup:.groundwork/config.jsonc" ? ok('{"cleanup":{}}') : fail()) });
   assert.deepEqual(await readConfigAt(io, "/repo", "origin/cleanup"), { cleanup: {} });
-  assert.deepEqual(calls[0], ["git", "show", "origin/cleanup:.groundwork/config.jsonc"]);
+  assert.deepEqual([calls[0].program, ...calls[0].args], ["git", "show", "origin/cleanup:.groundwork/config.jsonc"]);
   await assert.rejects(readConfigAt(io, "/repo", "origin/main"), /not committed at origin\/main/);
 });

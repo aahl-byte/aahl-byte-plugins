@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { checkedSession, runProgram, sessionCommand, sessionResult } from "../lib/sessions.ts";
-import { PLUGIN, tmpDir } from "./helpers.ts";
+import type { SessionSpec } from "../lib/types.ts";
+import { PLUGIN, fakeIo, tmpDir } from "./helpers.ts";
 
 const AGENT_TOOLS = path.resolve(PLUGIN, "../agent-tools");
 
 test("a role session runs through agent-tools with the role, model and effort, and the prompt goes on stdin", () => {
-  const { program, args } = sessionCommand({ role: "cleanup", cwd: "/wt", model: "opus", effort: "high", schema: { type: "object" }, addDirs: ["/round"] });
+  const { program, args } = sessionCommand({ role: "cleanup", cwd: "/wt", model: "opus", effort: "high", schema: { type: "object" }, addDirs: ["/round"] } as SessionSpec);
   assert.equal(program, process.execPath);
   assert.deepEqual(args, [
     path.join(AGENT_TOOLS, "bin/agent-tools.mjs"),
@@ -33,7 +34,7 @@ test("a role session runs through agent-tools with the role, model and effort, a
 });
 
 test("a session with no role gets only its listed built-in tools, no MCP servers and no shell", () => {
-  const { program, args } = sessionCommand({ tools: ["Read", "Grep", "Glob"], cwd: "/wt", model: "sonnet", effort: "high" });
+  const { program, args } = sessionCommand({ tools: ["Read", "Grep", "Glob"], cwd: "/wt", model: "sonnet", effort: "high" } as SessionSpec);
   assert.equal(program, "claude");
   assert.deepEqual(args.slice(0, 13), ["-p", "--tools", "Read,Grep,Glob", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--allowedTools", "Read,Grep,Glob", "--permission-mode", "dontAsk", "--model", "sonnet", "--effort"]);
   assert.ok(!args.join(" ").includes("Bash"));
@@ -59,16 +60,20 @@ test("a program past its timeout is killed by its process group id and reported"
   assert.notEqual(r.exit, 0);
 });
 
-function scripted(answers) {
-  const seen = [];
-  return { seen, io: { session: async (s) => (seen.push(s), { exit: 0, sessionId: `s${seen.length}`, structured: answers[seen.length - 1] }) } };
+function scripted(answers: unknown[]) {
+  const { io, sessions } = fakeIo({ session: (_s, n) => ({ sessionId: `s${n}`, structured: answers[n - 1] }) });
+  return { seen: sessions, io };
 }
-const spec = { kind: "classify", prompt: "Classify these.", logFile: "/round/sessions/classify.jsonl" };
-const accept = (a) => (a.ok ? { value: a.n } : { errors: [`answer ${a.n} is wrong`] });
+const spec = { kind: "classify", prompt: "Classify these.", logFile: "/round/sessions/classify.jsonl" } as SessionSpec;
+const accept = (answer: unknown) => {
+  const a = answer as { ok: boolean; n: number };
+  return a.ok ? { value: a.n } : { errors: [`answer ${a.n} is wrong`] };
+};
 
 test("an accepted answer comes back with the session that gave it, after one session", async () => {
   const { seen, io } = scripted([{ ok: true, n: 1 }]);
   const r = await checkedSession(io, spec, accept);
+  assert.ok(r.ok);
   assert.deepEqual([r.ok, r.value, r.session.sessionId, seen.length], [true, 1, "s1", 1]);
   assert.equal(seen[0].logFile, "/round/sessions/classify-1.jsonl");
 });
@@ -77,6 +82,7 @@ test("a rejected answer gets one fresh session, told what was wrong; a second re
   const { seen, io } = scripted([{ ok: false, n: 1 }, { ok: false, n: 2 }]);
   const r = await checkedSession(io, spec, accept);
   assert.equal(r.ok, false);
+  assert.ok(!r.ok);
   assert.deepEqual(r.errors, ["answer 2 is wrong"]);
   assert.equal(seen.length, 2);
   assert.match(seen[1].prompt, /^Classify these\.\n\nA previous answer to this was rejected for:\n- answer 1 is wrong$/);
@@ -86,6 +92,7 @@ test("a rejected answer gets one fresh session, told what was wrong; a second re
 test("a session that ends without structured output counts as a rejection", async () => {
   const { seen, io } = scripted([null, { ok: true, n: 2 }]);
   const r = await checkedSession(io, spec, accept);
+  assert.ok(r.ok);
   assert.equal(r.value, 2);
   assert.match(seen[1].prompt, /no structured output/);
 });

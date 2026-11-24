@@ -7,7 +7,9 @@ import { CLEANER_SCHEMA } from "../jobs/cleanup/clean.ts";
 import { VERDICT_SCHEMA } from "../jobs/cleanup/evaluate.ts";
 import { runHarness } from "../lib/harness.ts";
 import { triageSchema, validateTriage } from "../lib/cleanup/triage.ts";
-import { PLUGIN, fail, ok, readLines, tmpDir } from "./helpers.ts";
+import type { PlanEntry, Report } from "../lib/cleanup/types.ts";
+import type { HarnessOptions, Io } from "../lib/types.ts";
+import { PLUGIN, answered, fakeIo, fail, ok, readLines, tmpDir, type FakeRun, type FakeSession } from "./helpers.ts";
 
 const REPORT = path.join(PLUGIN, "test/fixtures/cleanup-report.json");
 const CONFIG = `// committed at origin/cleanup
@@ -25,14 +27,17 @@ const CONFIG = `// committed at origin/cleanup
 }`;
 
 /** A fake repo and world: the report step copies the fixture report, git and gh answer from a script. */
-function world({ status = " M src/routes/findings.ts\n", gateExit = 0, verdict, cleanOutcome = "changed", triage } = {}) {
+function world({
+  status = " M src/routes/findings.ts\n",
+  gateExit = 0,
+  verdict,
+  cleanOutcome = "changed",
+  triage,
+}: { status?: string; gateExit?: number; verdict?: unknown; cleanOutcome?: string; triage?: (report: Report) => unknown } = {}) {
   const repo = tmpDir();
   fs.mkdirSync(path.join(repo, ".groundwork"));
   fs.writeFileSync(path.join(repo, ".groundwork/config.jsonc"), CONFIG);
-  const calls = [];
-  const sessions = [];
-  const run = async (program, args, opts = {}) => {
-    calls.push({ program, args, cwd: opts.cwd, env: opts.env });
+  const run: FakeRun = (program, args) => {
     if (args[0] === "scripts/wt.mjs" && args[1] === "new") {
       fs.mkdirSync(path.join(repo, ".claude/worktrees", args[2]), { recursive: true });
       return ok();
@@ -55,12 +60,11 @@ function world({ status = " M src/routes/findings.ts\n", gateExit = 0, verdict, 
     if (program === "gh") return ok();
     throw new Error(`unexpected ${program} ${args.join(" ")}`);
   };
-  const session = async (s) => {
-    sessions.push(s);
+  const session: FakeSession = (s) => {
     const meta = { exit: 0, costUsd: 0.5, durationMs: 60_000, turns: 9, sessionId: `${s.kind}-1` };
     if (s.kind === "triage") {
-      const report = JSON.parse(fs.readFileSync(path.join(s.addDirs[0], "report.json"), "utf8"));
-      const verdicts = {
+      const report = JSON.parse(fs.readFileSync(path.join(s.addDirs?.[0] ?? "", "report.json"), "utf8")) as Report;
+      const verdicts: Record<string, unknown> = {
         "raw-components-screen": { verdict: "real", reason: "five raw controls with hand-rolled styles", plan: "render the ui doors", rank: 1 },
         "seed-alert-dialog-unstyled": { verdict: "real", reason: "three dialogs work around the door", plan: "add an unstyled option to the door", rank: 2 },
         "seed-logging": { verdict: "real", reason: "console output has no levels", plan: "adopt a logger", question: "Which logger?" },
@@ -73,20 +77,21 @@ function world({ status = " M src/routes/findings.ts\n", gateExit = 0, verdict, 
     if (s.kind === "clean") return { ...meta, structured: { outcome: cleanOutcome, subject: "refactor(screen): render the ui doors", changes: ["replacing raw controls with ui doors"], flags: [], behavior: "Screen tests pass unchanged" } };
     return { ...meta, costUsd: 1.25, structured: verdict ?? { verdict: "PASS", summary: "no behavior change", findings: [], checked: ["Test src/components: pass"] } };
   };
-  return { repo, calls, sessions, io: { run, session, now: () => new Date("2026-11-23T12:00:00Z"), log: () => {} } };
+  const { io, calls, sessions } = fakeIo({ run, session, now: "2026-11-23T12:00:00Z" });
+  return { repo, calls, sessions, io };
 }
 
-const runCleanup = (opts, io) => runHarness(cleanup, opts, io);
-const rounds = (repo) => path.join(repo, ".groundwork/rounds/cleanup");
-const read = (dir, f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
-const wtCalls = (w) => w.calls.filter((c) => c.args[0] === "scripts/wt.mjs").map((c) => c.args.slice(1).join(" "));
+const runCleanup = (opts: HarnessOptions, io: Io) => runHarness(cleanup, opts, io);
+const rounds = (repo: string) => path.join(repo, ".groundwork/rounds/cleanup");
+const read = (dir: string, f: string) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
+const wtCalls = (w: ReturnType<typeof world>) => w.calls.filter((c) => c.args[0] === "scripts/wt.mjs").map((c) => c.args.slice(1).join(" "));
 
 test("a run until plan makes the report and the triage at the base, plans the real items in rank order, and changes nothing", async () => {
   const w = world();
   const result = await runCleanup({ repo: w.repo, round: "round-0", until: "plan" }, w.io);
   const dir = path.join(rounds(w.repo), "round-0");
   assert.equal(result.roundDir, dir);
-  assert.deepEqual(result.plan.map((p) => p.id), ["raw-components-screen", "seed-alert-dialog-unstyled"]);
+  assert.deepEqual((result.plan as PlanEntry[]).map((p) => p.id), ["raw-components-screen", "seed-alert-dialog-unstyled"]);
   for (const f of ["report.json", "report.md", "triage.json", "plan.json", "summary.md"]) assert.ok(fs.existsSync(path.join(dir, f)), f);
   assert.deepEqual(validateTriage(read(dir, "triage.json"), read(dir, "report.json")), []);
   assert.deepEqual(w.sessions.map((s) => s.kind), ["triage"]);
@@ -116,7 +121,7 @@ test("a triage that fails validation gets one fresh session, told why, then the 
 test("--items narrows the plan to the ids asked for", async () => {
   const w = world();
   const result = await runCleanup({ repo: w.repo, round: "round-0", until: "plan", items: ["seed-alert-dialog-unstyled"] }, w.io);
-  assert.deepEqual(result.plan.map((p) => p.id), ["seed-alert-dialog-unstyled"]);
+  assert.deepEqual((result.plan as PlanEntry[]).map((p) => p.id), ["seed-alert-dialog-unstyled"]);
 });
 
 test("an item that passes: fresh worktree, cleaner, gate, commit, push, PR into cleanup, evaluator, merge, one run line", async () => {
@@ -129,9 +134,9 @@ test("an item that passes: fresh worktree, cleaner, gate, commit, push, PR into 
   ]);
   const wt = path.join(w.repo, ".claude/worktrees/cleanup-raw-components-screen");
   assert.ok(wtCalls(w).includes("new cleanup-raw-components-screen --base origin/cleanup"));
-  assert.deepEqual([w.calls.find((c) => c.program === "npm").cwd, w.calls.find((c) => c.program === "npm").env.CHECK_BASE], [wt, "origin/cleanup"]);
-  assert.deepEqual(w.calls.find((c) => c.program === "git" && c.args[0] === "push").args, ["push", "-u", "origin", "cleanup-raw-components-screen"]);
-  assert.deepEqual(w.calls.find((c) => c.program === "gh" && c.args[1] === "create").args.slice(0, 6), ["pr", "create", "--base", "cleanup", "--head", "cleanup-raw-components-screen"]);
+  assert.deepEqual([w.calls.find((c) => c.program === "npm")?.cwd, w.calls.find((c) => c.program === "npm")?.env?.CHECK_BASE], [wt, "origin/cleanup"]);
+  assert.deepEqual(w.calls.find((c) => c.program === "git" && c.args[0] === "push")?.args, ["push", "-u", "origin", "cleanup-raw-components-screen"]);
+  assert.deepEqual(w.calls.find((c) => c.program === "gh" && c.args[1] === "create")?.args.slice(0, 6), ["pr", "create", "--base", "cleanup", "--head", "cleanup-raw-components-screen"]);
   assert.ok(w.calls.some((c) => c.program === "gh" && c.args.join(" ") === "pr merge https://github.com/o/r/pull/7 --merge"));
   assert.match(w.sessions[2].prompt, /diff --git a\/src\/routes\/findings\.ts/);
   const [line] = readLines(path.join(rounds(w.repo), "runs.jsonl"));
@@ -177,7 +182,7 @@ test("no diff means no PR; a failing gate keeps the worktree and opens nothing",
 test("a cleaner session that ends with no answer is not committed: no gate, no PR, the worktree kept", async () => {
   const w = world();
   const session = w.io.session;
-  w.io.session = async (s) => (s.kind === "clean" ? { exit: 1, structured: null, costUsd: 0.2, durationMs: 1000, turns: 3, sessionId: "c", subtype: "error_max_turns" } : session(s));
+  w.io.session = async (s) => (s.kind === "clean" ? answered(null, { exit: 1, costUsd: 0.2, durationMs: 1000, turns: 3, sessionId: "c", subtype: "error_max_turns" }) : session(s));
   await runCleanup({ repo: w.repo, round: "round-1", items: ["raw-components-screen"] }, w.io);
   assert.equal(readLines(path.join(rounds(w.repo), "runs.jsonl"))[0].outcome, "clean-failed");
   assert.ok(!w.calls.some((c) => c.program === "npm" || c.program === "gh"));
