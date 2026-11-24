@@ -7,5 +7,9 @@
   },
   "scripts": {
     "test": "node --test"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "typescript": "5.9.3"
   }
 }

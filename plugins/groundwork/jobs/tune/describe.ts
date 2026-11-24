@@ -1,0 +1,24 @@
+// Writes the PR's subject and body for one class.
+import { commitSubject } from "../../lib/rh.ts";
+
+export const meta = {
+  id: "tune.describe",
+  why: "Tells the reviewer which misses a fix came from, which kind of fix it is and how it was proven.",
+  effects: [],
+};
+
+/** `{ subject, bullets, body }` for ship, from the class and the build session's answer. */
+export function describe(cls, built) {
+  const changes = built.changes ?? [];
+  return {
+    subject: commitSubject(built.subject, `chore(rules): ${cls.summary}`),
+    bullets: changes,
+    body: [
+      `- converting \`${cls.id}\`: ${cls.summary}`,
+      `- choosing ${cls.fix.kind}: ${cls.fix.why}`,
+      ...changes.map((c) => `- ${c}`),
+      `- proving: ${built.proof}`,
+      `- drawing on ${cls.observations.length} observations: ${cls.observations.map((k) => `\`${k}\``).join(", ")}`,
+    ].join("\n"),
+  };
+}

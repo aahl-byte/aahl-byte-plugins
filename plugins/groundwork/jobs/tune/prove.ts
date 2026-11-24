@@ -1,0 +1,25 @@
+// Proves each rule the build wrote against its fixtures.
+import { MINUTE, groundwork, tail } from "../../lib/rh.ts";
+
+export const meta = {
+  id: "tune.prove",
+  why: "Shows each new rule fails its violation and passes clean code, so a fix that proves nothing never ships.",
+  effects: ["runs:groundwork rules prove"],
+};
+
+/** Returns `{ pass, rules, detail }`; `detail` is the failing rules' output, for the next build attempt. */
+export async function prove(rh, { worktree, rules }) {
+  if (!rules.length) return { pass: true, rules: [], note: "no rule to prove; the gate is the check" };
+  const results = [];
+  for (const id of rules) {
+    const [program, ...args] = groundwork("rules", "prove", id, "--json");
+    const r = await rh.io.run(program, args, { cwd: worktree, timeoutMs: 10 * MINUTE });
+    results.push({ id, pass: r.exit === 0, tail: tail(`${r.stdout}\n${r.stderr}`, 20) });
+  }
+  const failed = results.filter((r) => !r.pass);
+  return {
+    pass: failed.length === 0,
+    rules: results.map(({ id, pass }) => ({ id, pass })),
+    ...(failed.length ? { detail: failed.map((r) => `${r.id}:\n${r.tail}`).join("\n\n") } : {}),
+  };
+}
