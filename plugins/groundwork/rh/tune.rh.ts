@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 // The tune runner harness: turns each mistake class seen twice into a fix proven on the real violation.
 import { harnessCli } from "../lib/harness.ts";
+import { pickIds } from "../lib/rh.ts";
 import { readConfig } from "../lib/config.ts";
 import { tuneSummary } from "../lib/tune/summary.ts";
 import { runGate } from "../jobs/shared/gate.ts";
 import { ship } from "../jobs/shared/ship.ts";
 import { collect } from "../jobs/tune/collect.ts";
 import { classify } from "../jobs/tune/classify.ts";
-import { line, planClasses } from "../jobs/tune/plan.ts";
+import { line } from "../jobs/tune/plan.ts";
 import { build } from "../jobs/tune/build.ts";
 import { prove } from "../jobs/tune/prove.ts";
 import { describe } from "../jobs/tune/describe.ts";
-import type { Harness, HarnessOptions, Io, Rh } from "../lib/types.ts";
+import type { Harness, HarnessOptions, Io, Rh, RunLine } from "../lib/types.ts";
 import type { Built, Proof, TuneCache } from "../lib/tune/types.ts";
 
 type Params = { base: string; prBase: string; only: string[] };
@@ -24,7 +25,7 @@ export const meta = {
 
 const BUILD_ATTEMPTS = 2;
 
-export async function tune(rh: Rh, { repo, base, prBase, only }: Params & { repo: string }): Promise<void> {
+export async function tune(rh: Rh, { repo, base, prBase, only }: Params & { repo: string }): Promise<RunLine[]> {
   const cache = rh.loadCache<TuneCache>({ items: {} });
 
   cache.pending ??= await collect(rh, { repo });
@@ -33,18 +34,19 @@ export async function tune(rh: Rh, { repo, base, prBase, only }: Params & { repo
   const repeats = rh.cfg.observe?.repeatsBeforeConvert ?? 2;
   if (pending.length < repeats) {
     rh.rec.write("summary.md", tuneSummary(rh, cache));
-    return rh.log(`${pending.length} observations pending and a class needs ${repeats}; nothing to convert`);
+    rh.log(`${pending.length} observations pending and a class needs ${repeats}; nothing to convert`);
+    return [];
   }
 
   cache.classes ??= await classify(rh, { pending, repo });
   rh.saveCache(cache);
-  cache.plan ??= planClasses({ classes: cache.classes, only });
-  rh.saveCache(cache);
   rh.rec.write("summary.md", tuneSummary(rh, cache));
 
-  for (const cls of cache.plan) {
+  for (const cls of pickIds(cache.classes.classes, only)) {
     const done = cache.items[cls.id];
-    if (done && done.outcome !== "error") continue;
+    const finished = done && done.outcome !== "error";
+    const shipped = done?.pr;
+    if (finished || shipped) continue;
 
     const log = line(cls);
 
@@ -82,6 +84,8 @@ export async function tune(rh: Rh, { repo, base, prBase, only }: Params & { repo
     rh.saveCache(cache);
     rh.rec.write("summary.md", tuneSummary(rh, cache));
   }
+
+  return Object.values(cache.items);
 }
 
 /** The config from the working tree; the base from --base, then worktrees.base, then gate.base. */

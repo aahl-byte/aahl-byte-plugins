@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { killActive, runProgram, runSession } from "./sessions.ts";
-import type { Config, HarnessOptions, Io, RunLine, Records, SessionSettings } from "./types.ts";
+import type { Config, HarnessOptions, Io, RunLine, Records, SessionSettings, Worktrees } from "./types.ts";
 
 export const MINUTE = 60_000;
 export const PLUGIN = path.resolve(import.meta.dirname, "..");
@@ -35,7 +35,7 @@ export const settingsSpec = (s: SessionSettings) => ({
 });
 
 /** The repo's worktrees, made and removed by `groundwork wt` or by the repo's own commands in worktrees.run. */
-export function worktrees(io: Io, repo: string, cfg: Config, base: string) {
+export function worktrees(io: Io, repo: string, cfg: Config, base: string): Worktrees {
   const dir = cfg.worktrees?.dir ?? ".claude/worktrees";
   const run: Record<"new" | "newDetached" | "rm", string[]> = {
     new: groundwork("wt", "new", "{name}", "--base", "{base}"),
@@ -55,7 +55,6 @@ export function worktrees(io: Io, repo: string, cfg: Config, base: string) {
     create: (name: string) => call("new", name),
     createDetached: (name: string) => call("newDetached", name),
     remove: (name: string) => call("rm", name),
-    /** `stem`, or stem-2, stem-3 ...: the first name with no worktree, local branch or remote branch yet. */
     async freshName(stem: string): Promise<string> {
       const short = stem.slice(0, 60);
       for (let n = 1; ; n++) {
@@ -67,6 +66,16 @@ export function worktrees(io: Io, repo: string, cfg: Config, base: string) {
       }
     },
   };
+}
+
+/** The entries named in `only`, in that order, or every entry when `only` is empty. */
+export function pickIds<T extends { id: string }>(list: T[], only: string[]): T[] {
+  if (!only.length) return list;
+  return only.map((id) => {
+    const found = list.find((e) => e.id === id);
+    if (!found) throw new Error(`${id} is not in this round's plan`);
+    return found;
+  });
 }
 
 /** The environment the gate runs with, and every session that may run it through a tool. */

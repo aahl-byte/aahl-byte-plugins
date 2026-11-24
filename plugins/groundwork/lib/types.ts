@@ -169,6 +169,16 @@ export interface Wt {
   end(outcome: string, opts?: { keep?: boolean; error?: string }): Ended;
 }
 
+/** The repo's worktrees; `create` and `createDetached` return the new worktree's path. */
+export interface Worktrees {
+  at(name: string): string;
+  create(name: string): Promise<string>;
+  createDetached(name: string): Promise<string>;
+  remove(name: string): Promise<string>;
+  /** `stem`, or stem-2, stem-3 ...: the first name with no worktree, local branch or remote branch yet. */
+  freshName(stem: string): Promise<string>;
+}
+
 /** What every job and step in a round shares. */
 export interface Rh {
   io: Io;
@@ -178,6 +188,7 @@ export interface Rh {
   round: string;
   base: string;
   keep: boolean;
+  worktrees: Worktrees;
   log(msg: string): void;
   /** The round's saved cache.json over `empty`, or `empty` when the round has none. */
   loadCache<C extends object>(empty: C): C;
@@ -205,5 +216,6 @@ export interface Harness<P extends { base: string }> {
   usage: string;
   list: { flag: string; does: string };
   prepare(opts: HarnessOptions, io: Io): Promise<P & { cfg: Config }>;
-  run(rh: Rh, params: P & { repo: string; round: string }): Promise<unknown>;
+  /** Runs the round and returns the latest line of every item. */
+  run(rh: Rh, params: P & { repo: string; round: string }): Promise<RunLine[]>;
 }

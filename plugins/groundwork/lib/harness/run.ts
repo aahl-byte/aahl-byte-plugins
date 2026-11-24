@@ -3,10 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { askSession } from "./session.ts";
 import { inWorktree } from "./worktree.ts";
-import { nextRound, realIo, roundRecords } from "../rh.ts";
+import { nextRound, realIo, roundRecords, worktrees } from "../rh.ts";
 import type { Harness, HarnessOptions, Io, Rh, RunLine } from "../types.ts";
 
-/** Runs `def.run(rh, params)` and returns the round folder and this round's run lines. */
+/** Runs `def.run(rh, params)` and returns the round folder and the latest line of every item. */
 export async function runHarness<P extends { base: string }>(
   def: Harness<P>,
   opts: HarnessOptions,
@@ -26,6 +26,7 @@ export async function runHarness<P extends { base: string }>(
     round,
     base: params.base,
     keep: Boolean(opts.keep),
+    worktrees: worktrees(io, repo, cfg, params.base),
     log: (msg) => io.log(`${round}: ${msg}`),
     loadCache: (empty) => (fs.existsSync(cacheFile) ? { ...empty, ...JSON.parse(fs.readFileSync(cacheFile, "utf8")) } : empty),
     saveCache: (cache) => rec.write("cache.json", cache),
@@ -33,6 +34,6 @@ export async function runHarness<P extends { base: string }>(
     session: (meta, spec) => askSession(rh, meta, spec),
   };
 
-  await def.run(rh, { ...(params as unknown as P), repo, round });
-  return { roundDir: rec.dir, lines: rec.runs().filter((l) => l.round === round) };
+  const lines = await def.run(rh, { ...(params as unknown as P), repo, round });
+  return { roundDir: rec.dir, lines };
 }

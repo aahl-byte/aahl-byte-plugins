@@ -40,6 +40,7 @@ test("loadCache returns the round's saved cache.json over the empty cache, and s
     seen.push(structuredClone(cache));
     cache.plan ??= ["a"];
     rh.saveCache(cache);
+    return [];
   });
   const r = await runHarness(h, { repo: w.repo, round: "round-1" }, w.io);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r.roundDir, "cache.json"), "utf8")), { items: {}, plan: ["a"] });
@@ -50,8 +51,10 @@ test("loadCache returns the round's saved cache.json over the empty cache, and s
 test("inWorktree runs an item in a fresh worktree, writes the log the harness filled, and keeps the worktree only on keep or an error", async () => {
   const w = world();
   const h = w.harness(async (rh) => {
+    const lines: RunLine[] = [];
     for (const id of ["a", "b", "c", "d"]) {
       const log: RunLine & { item: string; seen?: string } = { item: id };
+      lines.push(log);
       await rh.inWorktree(`t-${id}`, log, async (wt) => {
         log.seen = path.basename(wt.path);
         if (id === "b") return wt.end("red", { keep: true });
@@ -60,6 +63,7 @@ test("inWorktree runs an item in a fresh worktree, writes the log the harness fi
         return wt.end("shipped");
       });
     }
+    return lines;
   });
   const r = await runHarness(h, { repo: w.repo }, w.io);
   const lines = readLines(path.join(w.repo, ".groundwork/rounds/t/runs.jsonl"));
@@ -75,7 +79,7 @@ test("inWorktree runs an item in a fresh worktree, writes the log the harness fi
 
 test("--keep keeps every worktree", async () => {
   const w = world();
-  const h = w.harness((rh) => rh.inWorktree("t-a", {}, async (wt) => wt.end("shipped")));
+  const h = w.harness(async (rh) => [await rh.inWorktree("t-a", {}, async (wt) => wt.end("shipped"))]);
   await runHarness(h, { repo: w.repo, keep: true }, w.io);
   assert.ok(!w.calls.some((c) => c.startsWith("git wt rm")));
 });
@@ -89,6 +93,7 @@ test("a session takes the job's settings, overridden by sessions[<id>], and gets
   const h = w.harness(
     async (rh) => {
       asked = await rh.session(meta, { cwd: "/x", schema: {}, accept: (a) => ((a as { n: number }).n === 1 ? { errors: ["n must be 2"] } : { value: a }) });
+      return [];
     },
     { prepare: async () => ({ cfg: { sessions: { "t.ask": { effort: "low" } } }, base: "origin/main" }) }
   );

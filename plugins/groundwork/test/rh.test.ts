@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { commitSubject, groundwork, nextRound, parseArgs, roundRecords, worktrees } from "../lib/rh.ts";
+import { commitSubject, groundwork, nextRound, parseArgs, pickIds, roundRecords, worktrees } from "../lib/rh.ts";
 import type { RunLine } from "../lib/types.ts";
 import { fakeIo, fail, ok, tmpDir, type FakeRun } from "./helpers.ts";
 
@@ -67,4 +67,11 @@ test("the command line takes the shared flags and a harness's own list", () => {
   const o = parseArgs(["--repo", ".", "--classes", "a,b", "--round", "round-2", "--keep"], { lists: ["--classes"] });
   assert.deepEqual([path.isAbsolute(o.repo as string), o.classes, o.round, o.keep], [true, ["a", "b"], "round-2", true]);
   assert.throws(() => parseArgs(["--bogus"]), /unknown argument --bogus/);
+});
+
+test("pickIds keeps every entry, or only the ids asked for in that order, and refuses an id not in the list", () => {
+  const list = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  assert.equal(pickIds(list, []), list);
+  assert.deepEqual(pickIds(list, ["c", "a"]).map((e) => e.id), ["c", "a"]);
+  assert.throws(() => pickIds(list, ["nope"]), /nope is not in this round's plan/);
 });

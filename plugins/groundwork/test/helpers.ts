@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { askSession } from "../lib/harness/session.ts";
-import { roundRecords } from "../lib/rh.ts";
+import { roundRecords, worktrees } from "../lib/rh.ts";
 import type { Config, Io, Rh, RunOptions, RunResult, SessionResult, SessionSpec } from "../lib/types.ts";
 
 export const PLUGIN = path.resolve(import.meta.dirname, "..");
@@ -64,6 +64,7 @@ export function fakeRh({ run, session, cfg = {}, rh: name = "test" }: { run?: Fa
     round: "round-1",
     base: "origin/main",
     keep: false,
+    worktrees: worktrees(io, repo, cfg, "origin/main"),
     rec: roundRecords(repo, name, "round-1"),
     log: () => {},
     loadCache: (empty) => empty,

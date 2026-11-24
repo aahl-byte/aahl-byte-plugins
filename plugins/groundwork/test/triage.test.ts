@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Report, Triage, Judgment } from "../lib/cleanup/types.ts";
-import { cleaningList, fromAnswer, triageSchema, validateTriage } from "../lib/cleanup/triage.ts";
+import { fromAnswer, triageSchema, validateTriage } from "../lib/cleanup/triage.ts";
+import { planItems } from "../jobs/cleanup/plan.ts";
 
 const report = { items: [{ id: "dup-1", size: { files: 2, lines: 20 } }, { id: "raw-x", size: { files: 1, lines: 3 } }, { id: "seed-logging", size: { files: 0, lines: 0 } }] } as unknown as Report;
 
@@ -47,25 +48,18 @@ test("a real item says in one line what the cleaner will do", () => {
   assert.deepEqual(validateTriage(t, report), ["items[0] (raw-x): a real item needs a one-line plan"]);
 });
 
-test("the cleaning list is the real items with no open question, in triage order, joined to their report item", () => {
-  const list = cleaningList(good(), report);
+test("the plan is the real items with no open question, in triage order, joined to their report item", () => {
+  const list = planItems({ triage: good(), report });
   assert.deepEqual(list.map((i) => [i.id, i.item.size.lines]), [["raw-x", 3]]);
 });
 
-test("a rank orders the cleaning list, 1 first; unranked real items follow in triage order", () => {
+test("a rank orders the plan, 1 first; unranked real items follow in triage order", () => {
   const t = good();
   t.items[1] = { id: "dup-1", verdict: "real", reason: "the same parse in two routes", plan: "fold into one helper", rank: 1 };
   t.items[0].rank = 2;
-  assert.deepEqual(cleaningList(t, report).map((i) => i.id), ["dup-1", "raw-x"]);
+  assert.deepEqual(planItems({ triage: t, report }).map((i) => i.id), ["dup-1", "raw-x"]);
   t.items[0].rank = 0;
   assert.deepEqual(validateTriage(t, report), ["items[0] (raw-x): rank must be a whole number from 1"]);
-});
-
-test("--items narrows the cleaning list and keeps the order asked for", () => {
-  const t = good();
-  t.items[1] = { id: "dup-1", verdict: "real", reason: "the same parse in two routes", plan: "fold into one helper" };
-  assert.deepEqual(cleaningList(t, report, ["dup-1", "raw-x"]).map((i) => i.id), ["dup-1", "raw-x"]);
-  assert.throws(() => cleaningList(t, report, ["seed-logging"]), /seed-logging is not on the cleaning list/);
 });
 
 test("the session answers one entry per report id, so no id can be repeated or left out, with the one-line limits in the schema", () => {

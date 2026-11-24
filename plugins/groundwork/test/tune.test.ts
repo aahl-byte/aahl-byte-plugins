@@ -108,15 +108,16 @@ test("every pending miss goes to one read-only classify session, keys pinned, an
   assert.equal(classes.round, "round-1");
 });
 
-test("a rerun of a round skips the jobs and classes its cache holds and retries a class that errored", async () => {
+test("a rerun of a round skips the jobs and classes its cache holds and retries a class that errored before its PR", async () => {
   const w = world();
   await runTune({ repo: w.repo, round: "round-1", classes: ["tsconfig-rewrite", "note-input-rebuilt"] }, w.io);
   const cacheFile = path.join(tuneDir(w.repo), "round-1/cache.json");
   const cache: TuneCache = JSON.parse(fs.readFileSync(cacheFile, "utf8"));
   cache.items["note-input-rebuilt"].outcome = "error";
+  delete cache.items["note-input-rebuilt"].pr;
   fs.writeFileSync(cacheFile, JSON.stringify(cache));
   w.sessions.length = 0;
-  await runTune({ repo: w.repo, round: "round-1" }, w.io);
+  await runTune({ repo: w.repo, round: "round-1", classes: ["tsconfig-rewrite", "note-input-rebuilt"] }, w.io);
   assert.deepEqual(w.sessions.map((s) => s.kind), ["build"]);
   assert.match(w.sessions[0].prompt, /note-input-rebuilt/);
 });

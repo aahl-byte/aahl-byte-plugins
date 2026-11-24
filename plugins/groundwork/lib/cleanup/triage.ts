@@ -1,5 +1,5 @@
-// The triage file: each report item judged real or pedantic with a one-line reason, and the cleaning list it yields.
-import type { Judgment, PlanEntry, Report, ReportItem, Triage } from "./types.ts";
+// The triage file: each report item judged real or pedantic with a one-line reason.
+import type { Judgment, Report, Triage } from "./types.ts";
 
 const ONE_LINE = 240;
 const line = (max: number, description: string) => ({ type: "string", minLength: 1, maxLength: max, pattern: "^[^\\n]+$", description });
@@ -40,7 +40,7 @@ export function triageSchema(report: Report): object {
   };
 }
 
-const order = (t: Judgment): number => (t.verdict === "real" && !t.question ? (t.rank ?? Number.MAX_SAFE_INTEGER) : Infinity);
+export const order = (t: Judgment): number => (t.verdict === "real" && !t.question ? (t.rank ?? Number.MAX_SAFE_INTEGER) : Infinity);
 
 /** The session's id-keyed answer as the triage file's list: ranked real items first, then the rest in report order. */
 export function fromAnswer(answer: unknown, report: Report): { items: Triage["items"] | null } {
@@ -79,20 +79,4 @@ export function validateTriage(candidate: unknown, report: Report): string[] {
   });
   for (const id of known) if (!seen.has(id)) errors.push(`${id} is not triaged`);
   return errors;
-}
-
-/** The real items with no open question, ranked first and then in triage order, each with its report item; `only` picks and orders a subset. */
-export function cleaningList(triage: Triage, report: Report, only?: string[]): PlanEntry[] {
-  const byId = new Map<string, ReportItem>(report.items.map((i) => [i.id, i]));
-  const list = triage.items
-    .map((t, n) => ({ ...t, n }))
-    .filter((t) => t.verdict === "real" && !t.question)
-    .sort((a, b) => order(a) - order(b) || a.n - b.n)
-    .map(({ n, ...t }) => ({ ...t, item: byId.get(t.id) as ReportItem }));
-  if (!only?.length) return list;
-  return only.map((id) => {
-    const found = list.find((t) => t.id === id);
-    if (!found) throw new Error(`${id} is not on the cleaning list (it is pedantic, waits on a question, or is not in the report)`);
-    return found;
-  });
 }

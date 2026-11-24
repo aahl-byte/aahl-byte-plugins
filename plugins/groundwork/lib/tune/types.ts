@@ -75,6 +75,5 @@ export interface TuneLine extends RunLine {
 export interface TuneCache {
   pending?: Observation[];
   classes?: Classes;
-  plan?: MistakeClass[];
   items: Record<string, TuneLine>;
 }

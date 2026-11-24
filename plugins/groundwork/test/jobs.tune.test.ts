@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { collect } from "../jobs/tune/collect.ts";
 import { classify } from "../jobs/tune/classify.ts";
-import { line, planClasses } from "../jobs/tune/plan.ts";
+import { line } from "../jobs/tune/plan.ts";
 import { build } from "../jobs/tune/build.ts";
 import { prove } from "../jobs/tune/prove.ts";
 import { describe } from "../jobs/tune/describe.ts";
@@ -47,10 +47,7 @@ test("classify asks one read-only session with the keys pinned, and stamps the r
   assert.match(s.prompt, /pending\.json, 8 of them/);
 });
 
-test("planClasses keeps every class, or only the ones asked for in that order, and refuses an unknown one", () => {
-  assert.equal(planClasses({ classes: CLASSES, only: [] }).length, 3);
-  assert.deepEqual(planClasses({ classes: CLASSES, only: ["no-app-start", "tsconfig-rewrite"] }).map((c) => c.id), ["no-app-start", "tsconfig-rewrite"]);
-  assert.throws(() => planClasses({ classes: CLASSES, only: ["nope"] }), /nope is not a class/);
+test("line names the class, its fix and the misses it used", () => {
   assert.deepEqual(line(TSCONFIG), { class: "tsconfig-rewrite", fix: "gate-rule", observations: TSCONFIG.observations });
 });
 

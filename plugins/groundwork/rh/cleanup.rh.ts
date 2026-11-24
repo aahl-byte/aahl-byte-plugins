@@ -2,11 +2,11 @@
 // The cleanup runner harness: reports what got past the doors, cleans each real item in a fresh no-shell session,
 // has an independent evaluator judge each PR, and turns evidenced findings into observations.
 import { harnessCli } from "../lib/harness.ts";
+import { pickIds } from "../lib/rh.ts";
 import { readConfig, readConfigAt } from "../lib/config.ts";
 import { cleanupSummary } from "../lib/cleanup/summary.ts";
 import { runGate } from "../jobs/shared/gate.ts";
 import { ship } from "../jobs/shared/ship.ts";
-import { createCheckout, removeCheckout } from "../jobs/cleanup/checkout.ts";
 import { makeReport } from "../jobs/cleanup/report.ts";
 import { triageReport } from "../jobs/cleanup/triage.ts";
 import { line, planItems } from "../jobs/cleanup/plan.ts";
@@ -15,7 +15,7 @@ import { describe } from "../jobs/cleanup/describe.ts";
 import { evaluate } from "../jobs/cleanup/evaluate.ts";
 import { merge } from "../jobs/cleanup/merge.ts";
 import { observeFindings } from "../jobs/cleanup/observe-findings.ts";
-import type { Harness, HarnessOptions, Io, Rh } from "../lib/types.ts";
+import type { Harness, HarnessOptions, Io, Rh, RunLine } from "../lib/types.ts";
 import type { CleanupCache } from "../lib/cleanup/types.ts";
 
 type Params = { base: string; prBase: string; only: string[] };
@@ -29,26 +29,31 @@ export const meta = {
 export async function cleanup(
   rh: Rh,
   { repo, round, base, prBase, only }: Params & { repo: string; round: string }
-): Promise<void> {
+): Promise<RunLine[]> {
   const cache = rh.loadCache<CleanupCache>({ items: {} });
 
-  const checkout = await createCheckout(rh, { repo, base, round });
-  try {
-    cache.report ??= await makeReport(rh, { checkout });
-    rh.saveCache(cache);
-    cache.triage ??= await triageReport(rh, { report: cache.report, checkout, base });
-    rh.saveCache(cache);
-  } finally {
-    await removeCheckout(rh, { repo, base, round });
+  if (!cache.report || !cache.triage) {
+    const name = await rh.worktrees.freshName(`cleanup-${round}`);
+    const checkout = await rh.worktrees.createDetached(name);
+    try {
+      cache.report ??= await makeReport(rh, { checkout });
+      rh.saveCache(cache);
+      cache.triage ??= await triageReport(rh, { report: cache.report, checkout, base });
+      rh.saveCache(cache);
+    } finally {
+      if (!rh.keep) await rh.worktrees.remove(name);
+    }
   }
 
-  cache.plan ??= planItems({ triage: cache.triage, report: cache.report, only });
+  cache.plan ??= planItems({ triage: cache.triage, report: cache.report });
   rh.saveCache(cache);
   rh.rec.write("summary.md", cleanupSummary(rh, cache));
 
-  for (const entry of cache.plan) {
+  for (const entry of pickIds(cache.plan, only)) {
     const done = cache.items[entry.id];
-    if (done && done.outcome !== "error") continue;
+    const finished = done && done.outcome !== "error";
+    const shipped = done?.pr;
+    if (finished || shipped) continue;
 
     const log = line(entry);
 
@@ -86,6 +91,7 @@ export async function cleanup(
   }
 
   await observeFindings({ logs: Object.values(cache.items), plan: cache.plan, repo });
+  return Object.values(cache.items);
 }
 
 /** The base from --base or the working tree's cleanup.base; the config as committed at that base. */

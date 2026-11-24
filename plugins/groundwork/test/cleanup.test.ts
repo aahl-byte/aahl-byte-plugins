@@ -7,7 +7,7 @@ import { CLEANER_SCHEMA } from "../jobs/cleanup/clean.ts";
 import { VERDICT_SCHEMA } from "../jobs/cleanup/evaluate.ts";
 import { runHarness } from "../lib/harness.ts";
 import { triageSchema, validateTriage } from "../lib/cleanup/triage.ts";
-import type { CleanupCache, Report } from "../lib/cleanup/types.ts";
+import type { CleanupCache, CleanupLine, Report } from "../lib/cleanup/types.ts";
 import type { HarnessOptions, Io } from "../lib/types.ts";
 import { PLUGIN, answered, fakeIo, fail, ok, readLines, tmpDir, type FakeRun, type FakeSession } from "./helpers.ts";
 
@@ -100,17 +100,43 @@ test("a round makes the report and the triage in a checkout of the base, caches 
   assert.deepEqual(wtCalls(w).slice(0, 2), ["new cleanup-round-0 --base origin/cleanup --detach", "rm cleanup-round-0"]);
 });
 
-test("a rerun of a round skips the jobs and items its cache holds and retries an item that errored", async () => {
+test("a rerun of a round skips the jobs and items its cache holds and retries an item that errored before its PR", async () => {
   const w = world();
   await runCleanup({ repo: w.repo, round: "round-1" }, w.io);
   const dir = path.join(rounds(w.repo), "round-1");
   const cache = cached(dir);
   cache.items["seed-alert-dialog-unstyled"].outcome = "error";
+  delete cache.items["seed-alert-dialog-unstyled"].pr;
   fs.writeFileSync(path.join(dir, "cache.json"), JSON.stringify(cache));
   w.sessions.length = 0;
-  await runCleanup({ repo: w.repo, round: "round-1" }, w.io);
+  w.calls.length = 0;
+  const rerun = await runCleanup({ repo: w.repo, round: "round-1" }, w.io);
   assert.deepEqual(w.sessions.map((s) => s.kind), ["clean", "evaluate"]);
   assert.match(w.sessions[0].prompt, /id: seed-alert-dialog-unstyled/);
+  assert.deepEqual(rerun.lines.map((l) => l.outcome), ["merged", "merged"], "the run reports each item's latest line");
+  assert.ok(!wtCalls(w).some((c) => c.includes("--detach")), "with the report and triage cached, no checkout is made");
+});
+
+test("a rerun skips an item that errored after its PR opened, and honours --items", async () => {
+  const w = world();
+  await runCleanup({ repo: w.repo, round: "round-1" }, w.io);
+  const dir = path.join(rounds(w.repo), "round-1");
+  const cache = cached(dir);
+  for (const id of Object.keys(cache.items)) cache.items[id].outcome = "error";
+  delete cache.items["seed-alert-dialog-unstyled"].pr;
+  fs.writeFileSync(path.join(dir, "cache.json"), JSON.stringify(cache));
+  w.sessions.length = 0;
+  await runCleanup({ repo: w.repo, round: "round-1", items: ["raw-components-screen"] }, w.io);
+  assert.equal(w.sessions.length, 0, "raw-components-screen has a PR, and --items leaves out the other");
+  await runCleanup({ repo: w.repo, round: "round-1" }, w.io);
+  assert.match(w.sessions[0].prompt, /id: seed-alert-dialog-unstyled/);
+});
+
+test("a checkout left behind by an earlier run does not stop the round", async () => {
+  const w = world();
+  fs.mkdirSync(path.join(w.repo, ".claude/worktrees/cleanup-round-1"), { recursive: true });
+  await runCleanup({ repo: w.repo, round: "round-1" }, w.io);
+  assert.deepEqual(wtCalls(w).slice(0, 2), ["new cleanup-round-1-2 --base origin/cleanup --detach", "rm cleanup-round-1-2"]);
 });
 
 test("the triage session is read-only, on the configured model, and asked for the report's own schema", async () => {
@@ -131,10 +157,11 @@ test("a triage that fails validation gets one fresh session, told why, then the 
   assert.match(w.sessions[1].prompt, /not triaged/);
 });
 
-test("--items narrows the plan to the ids asked for", async () => {
+test("--items runs only the ids asked for; the cache keeps the whole plan", async () => {
   const w = world();
   const result = await runCleanup({ repo: w.repo, round: "round-0", items: ["seed-alert-dialog-unstyled"] }, w.io);
-  assert.deepEqual(cached(result.roundDir).plan?.map((p) => p.id), ["seed-alert-dialog-unstyled"]);
+  assert.deepEqual(result.lines.map((l) => (l as CleanupLine).item), ["seed-alert-dialog-unstyled"]);
+  assert.equal(cached(result.roundDir).plan?.length, 2);
 });
 
 test("an item that passes: fresh worktree, cleaner, gate, commit, push, PR into cleanup, evaluator, merge, one run line", async () => {

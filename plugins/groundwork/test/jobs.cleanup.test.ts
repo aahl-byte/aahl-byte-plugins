@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { createCheckout, removeCheckout } from "../jobs/cleanup/checkout.ts";
 import { makeReport } from "../jobs/cleanup/report.ts";
 import { triageReport } from "../jobs/cleanup/triage.ts";
 import { line, planItems } from "../jobs/cleanup/plan.ts";
@@ -21,18 +20,6 @@ const TRIAGE: Triage = {
 };
 const ENTRY: PlanEntry = { id: REPORT.items[0].id, item: REPORT.items[0], verdict: "real", reason: "five raw controls", plan: "render the ui doors" };
 const rh = (opts: Parameters<typeof fakeRh>[0] = {}) => fakeRh({ rh: "cleanup", ...opts });
-
-test("the checkout is a detached worktree of the base, removed afterwards unless the round keeps worktrees", async () => {
-  const w = await rh();
-  const dir = await createCheckout(w.rh, { repo: w.repo, base: "origin/cleanup", round: "round-1" });
-  assert.equal(dir, path.join(w.repo, ".claude/worktrees/cleanup-round-1"));
-  assert.deepEqual(w.calls[0].args.slice(-4), ["cleanup-round-1", "--base", "origin/cleanup", "--detach"]);
-  await removeCheckout(w.rh, { repo: w.repo, base: "origin/cleanup", round: "round-1" });
-  assert.deepEqual(w.calls[1].args.slice(-2), ["rm", "cleanup-round-1"]);
-  w.rh.keep = true;
-  await removeCheckout(w.rh, { repo: w.repo, base: "origin/cleanup", round: "round-1" });
-  assert.equal(w.calls.length, 2);
-});
 
 test("makeReport runs the report script on the checkout into the round folder and returns the parsed report", async () => {
   const w = await rh({
@@ -55,8 +42,8 @@ test("triageReport runs read-only in the checkout and gets one fresh session whe
   assert.equal(t.items.filter((i) => i.verdict === "real").length, 1);
 });
 
-test("planItems lists the real items, narrowed to the ids asked for, and line names each on its run line", () => {
-  assert.deepEqual(planItems({ triage: TRIAGE, report: REPORT, only: [] }).map((p) => p.id), [ENTRY.id]);
+test("planItems lists the real items, and line names each on its run line", () => {
+  assert.deepEqual(planItems({ triage: TRIAGE, report: REPORT }).map((p) => p.id), [ENTRY.id]);
   assert.deepEqual(line(ENTRY), { item: ENTRY.id, kind: ENTRY.item.kind, title: ENTRY.item.title, size: ENTRY.item.size, triage: { verdict: "real", reason: "five raw controls", plan: "render the ui doors" } });
 });
 

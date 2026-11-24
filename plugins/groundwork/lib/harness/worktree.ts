@@ -1,5 +1,4 @@
 // Runs one item in its own worktree and writes the item's runs.jsonl line.
-import { worktrees } from "../rh.ts";
 import type { Ended, Rh, RunLine, Wt } from "../types.ts";
 
 const ENDED = new WeakSet<Ended>();
@@ -11,7 +10,6 @@ const ENDED = new WeakSet<Ended>();
  * `keep`, throws, or the round runs with --keep.
  */
 export async function inWorktree<L extends RunLine>(rh: Rh, stem: string, log: L, fn: (wt: Wt) => Promise<Ended>): Promise<L> {
-  const wts = worktrees(rh.io, rh.repo, rh.cfg, rh.base);
   log.ts = rh.io.now().toISOString();
   log.round = rh.round;
   const wt: Wt = {
@@ -25,8 +23,8 @@ export async function inWorktree<L extends RunLine>(rh: Rh, stem: string, log: L
   };
   let keep = false;
   try {
-    wt.branch = log.branch = await wts.freshName(stem);
-    wt.path = log.worktree = await wts.create(wt.branch);
+    wt.branch = log.branch = await rh.worktrees.freshName(stem);
+    wt.path = log.worktree = await rh.worktrees.create(wt.branch);
     const ended = await fn(wt);
     if (!ENDED.has(ended)) throw new Error(`${stem}: the item finished without wt.end(outcome)`);
     log.outcome = ended.outcome;
@@ -38,7 +36,7 @@ export async function inWorktree<L extends RunLine>(rh: Rh, stem: string, log: L
     keep = true;
   }
   log.finished = rh.io.now().toISOString();
-  if (wt.path && !keep && !rh.keep) await wts.remove(wt.branch).catch((e: Error) => (log.cleanupError = e.message));
+  if (wt.path && !keep && !rh.keep) await rh.worktrees.remove(wt.branch).catch((e: Error) => (log.cleanupError = e.message));
   rh.rec.append({ ts: log.ts, round: log.round, ...log });
   rh.log(`${stem} ${log.outcome}${log.pr ? ` ${log.pr}` : ""}`);
   return log;
