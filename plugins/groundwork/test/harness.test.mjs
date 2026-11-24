@@ -120,8 +120,10 @@ test("--until stops after a job; --from reuses the records before it, and runs a
     prepare: w.prepare,
     stages: [stage("survey", [tree, track("t.report", "report", ["tree"]), track("t.triage", "triage", ["report", "tree"]), track("t.plan", "plan", ["triage"])]), stage("after", [track("t.last", "last", ["plan"])])],
   });
-  await runHarness(h, { repo: w.repo, round: "round-1", until: "triage" }, w.io);
+  const logs = [];
+  const until = await runHarness(h, { repo: w.repo, round: "round-1", until: "triage" }, { ...w.io, log: (l) => logs.push(l) });
   assert.deepEqual(ran, ["t.tree", "t.report", "t.triage", "tree removed"]);
+  assert.deepEqual([until.until, until.stopped, logs.at(-1)], ["t.triage", null, "round-1: stopping after t.triage"]);
 
   ran.length = 0;
   const r = await runHarness(h, { repo: w.repo, round: "round-1", from: "triage" }, w.io);

@@ -161,14 +161,15 @@ export async function runHarness(h, opts, io = realIo()) {
   for (const p of h.params) if (!(p in params)) throw new Error(`${h.name}: prepare gave no "${p}"`);
   const round = opts.round ?? nextRound(opts.out ?? path.join(repo, ".groundwork", "rounds", h.name));
   const rec = roundRecords(repo, h.name, round, opts.out);
-  const until = opts.until ? findTop(h, opts.until, "--until").id : null;
+  const untilId = opts.until ? findTop(h, opts.until, "--until").id : null;
   const { load, skip } = loadPlan(h, opts.from);
   const scope = { ...params, repo, round };
   const env = { io, cfg, rec, round, keep: Boolean(opts.keep) };
   let stopped = null;
+  let until = null;
   const save = (s, value) => fs.writeFileSync(rec.file(`${s.gives}.json`), JSON.stringify(value, null, 2) + "\n");
   const writeSummary = () => h.summary && rec.write("summary.md", h.summary(scope, env));
-  const result = () => ({ roundDir: rec.dir, stopped, ...scope });
+  const result = () => ({ roundDir: rec.dir, stopped, until, ...scope });
 
   async function runSteps(steps, sc, stepEnv, line) {
     for (const s of steps) {
@@ -206,7 +207,7 @@ export async function runHarness(h, opts, io = realIo()) {
       else {
         if (s.record) save(s, v);
         writeSummary();
-        if (s.id === until) return stop("until", { by: s.id });
+        if (s.id === untilId) return Object.assign(stop("until"), { by: s.id });
       }
     }
     return null;
@@ -248,7 +249,8 @@ export async function runHarness(h, opts, io = realIo()) {
       try {
         const r = await runSteps(st.steps, scope, { ...env, defer: (fn) => deferred.push(fn) }, null);
         if (isStop(r)) {
-          if (r.outcome !== "until") stopped = { by: r.by, outcome: r.outcome };
+          if (r.outcome === "until") until = r.by;
+          else stopped = { by: r.by, outcome: r.outcome };
           io.log(`${round}: stopping after ${r.by}${r.outcome === "until" ? "" : ` (${r.outcome})`}`);
           return result();
         }
@@ -295,7 +297,8 @@ export function harnessCli(moduleUrl, h, { usage, list }) {
     }
     opts.repo = mainCheckout(opts.repo ?? process.cwd());
     const r = await runHarness(h, opts);
-    console.log(`${h.name}: ${r.stopped ? `stopped at ${r.stopped.by} (${r.stopped.outcome})` : "done"}; summary ${path.join(r.roundDir, "summary.md")}`);
+    const ended = r.stopped ? `stopped at ${r.stopped.by} (${r.stopped.outcome})` : r.until ? `ran until ${r.until}` : "done";
+    console.log(`${h.name}: ${ended}; summary ${path.join(r.roundDir, "summary.md")}`);
     return (r.outcomes ?? []).some((o) => o.outcome === "error") ? 1 : 0;
   });
 }
