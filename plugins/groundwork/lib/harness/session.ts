@@ -36,7 +36,8 @@ export async function askSession<T>(rh: Rh, meta: JobMeta, { schema, prompt = ""
     const s = await rh.io.session(spec);
     return { answer: (s.structured as T) ?? null, session: pick(s) };
   }
-  const r = await checkedSession(rh.io, spec, accept);
-  if (!r.ok) throw new Error(`${meta.id} is invalid after ${r.sessions.length} sessions: ${r.errors.slice(0, 5).join("; ")}`);
+  const attempts = 2;
+  const r = await checkedSession(rh.io, spec, accept, attempts);
+  if (!r.ok) throw new Error(`${meta.id} is invalid after ${attempts} sessions: ${r.errors.slice(0, 5).join("; ")}`);
   return { answer: r.value, session: pick(r.session) };
 }

@@ -50,7 +50,7 @@ test("the session's result comes from the last result event of its stream-json l
       "",
     ].join("\n")
   );
-  assert.deepEqual(sessionResult(log), { structured: { verdict: "PASS" }, result: null, costUsd: 1.5, durationMs: 90000, turns: 12, sessionId: "abc", isError: false, subtype: "success" });
+  assert.deepEqual(sessionResult(log), { structured: { verdict: "PASS" }, costUsd: 1.5, durationMs: 90000, turns: 12, sessionId: "abc", subtype: "success" });
   assert.equal(sessionResult(path.join(tmpDir(), "missing.jsonl")).subtype, "no-result");
 });
 

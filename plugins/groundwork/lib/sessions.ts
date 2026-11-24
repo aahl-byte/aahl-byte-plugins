@@ -9,10 +9,10 @@ const PLUGINS = path.resolve(import.meta.dirname, "..", "..");
 const active = new Set<ChildProcess>();
 
 /** Kills every running child's process group by its PID; used on SIGINT and SIGTERM. */
-export function killActive(signal: NodeJS.Signals = "SIGTERM") {
+export function killActive() {
   for (const child of active) {
     try {
-      if (child.pid) process.kill(-child.pid, signal);
+      if (child.pid) process.kill(-child.pid, "SIGTERM");
     } catch {}
   }
 }
@@ -94,7 +94,7 @@ export function sessionCommand(s: SessionSpec): { program: string; args: string[
 }
 
 /** The last `result` event of a stream-json log: structured output, cost, time, turns and session id. */
-export function sessionResult(logFile: string): Omit<SessionResult, "exit"> & { result: unknown; isError: boolean } {
+export function sessionResult(logFile: string): Omit<SessionResult, "exit"> {
   const lines = fs.existsSync(logFile) ? fs.readFileSync(logFile, "utf8").split("\n") : [];
   for (let i = lines.length - 1; i >= 0; i--) {
     if (!lines[i].startsWith("{")) continue;
@@ -107,24 +107,22 @@ export function sessionResult(logFile: string): Omit<SessionResult, "exit"> & { 
     if (event.type !== "result") continue;
     return {
       structured: event.structured_output ?? null,
-      result: event.result ?? null,
       costUsd: event.total_cost_usd ?? null,
       durationMs: event.duration_ms ?? null,
       turns: event.num_turns ?? null,
       sessionId: event.session_id ?? null,
-      isError: Boolean(event.is_error),
       subtype: event.subtype ?? null,
     };
   }
-  return { structured: null, result: null, costUsd: null, durationMs: null, turns: null, sessionId: null, isError: true, subtype: "no-result" };
+  return { structured: null, costUsd: null, durationMs: null, turns: null, sessionId: null, subtype: "no-result" };
 }
 
 /** Runs one fresh session with its prompt on stdin, logging stream-json to s.logFile. */
-export async function runSession(s: SessionSpec): Promise<SessionResult & { stderr: string }> {
+export async function runSession(s: SessionSpec): Promise<SessionResult> {
   fs.mkdirSync(path.dirname(s.logFile), { recursive: true });
   const { program, args } = sessionCommand(s);
   const r = await runProgram(program, args, { cwd: s.cwd, env: s.env, stdin: s.prompt, timeoutMs: s.timeoutMs, logFile: s.logFile });
-  return { exit: r.exit, timedOut: r.timedOut, stderr: r.stderr.slice(-2000), ...sessionResult(s.logFile) };
+  return { exit: r.exit, timedOut: r.timedOut, ...sessionResult(s.logFile) };
 }
 
 /**
@@ -136,24 +134,22 @@ export async function checkedSession<T>(
   spec: SessionSpec,
   accept: (answer: unknown) => Verdict<T>,
   attempts = 2
-): Promise<{ ok: true; value: T; session: SessionResult; sessions: SessionResult[] } | { ok: false; errors: string[]; sessions: SessionResult[] }> {
-  const sessions: SessionResult[] = [];
+): Promise<{ ok: true; value: T; session: SessionResult } | { ok: false; errors: string[] }> {
   let errors: string[] = [];
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const prompt = errors.length
       ? [spec.prompt, "", "A previous answer to this was rejected for:", ...errors.slice(0, 40).map((e) => `- ${e}`)].join("\n")
       : spec.prompt;
     const s = await io.session({ ...spec, prompt, logFile: spec.logFile.replace(/\.jsonl$/, `-${attempt}.jsonl`) });
-    sessions.push(s);
     if (!s.structured) {
       errors = [`no structured output (exit ${s.exit}, ${s.subtype ?? "no result"})`];
       continue;
     }
     const verdict = accept(s.structured);
-    if (!verdict.errors?.length) return { ok: true, value: verdict.value as T, session: s, sessions };
+    if (!verdict.errors?.length) return { ok: true, value: verdict.value as T, session: s };
     errors = verdict.errors;
   }
-  return { ok: false, errors, sessions };
+  return { ok: false, errors };
 }
 
 /** The parts of a session worth keeping in a run record. */
