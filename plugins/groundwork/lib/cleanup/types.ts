@@ -80,9 +80,13 @@ export interface Evaluation extends Asked<VerdictAnswer> {
   verdict: "PASS" | "FAIL" | "INVALID";
 }
 
-/** An item's line in runs.jsonl: what cleanup.rh.ts recorded for it. */
+/** An item's line in .groundwork/rounds/cleanup/runs.jsonl: which item, then each job's result. */
 export interface CleanupLine extends RunLine {
   item: string;
+  kind: string;
+  title: string;
+  size: ReportItem["size"];
+  triage: Pick<Judgment, "verdict" | "reason" | "plan">;
   clean?: Cleaned;
   gate?: GateResult;
   change?: Change;

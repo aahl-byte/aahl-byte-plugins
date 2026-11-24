@@ -34,34 +34,6 @@ export async function tune(rh: Rh, { repo, base, prBase, only }: Params & { repo
   const classes = await rh.step("classes", () => classify(rh, { pending, repo }));
   const plan = await rh.step("plan", () => planClasses({ classes, only }));
 
-  // Each class's log becomes its line in .groundwork/rounds/tune/runs.jsonl. inWorktree adds the worktree,
-  // the outcome and the finish time, and writes it however the class ends. For example:
-  //
-  // {
-  //   "ts": "2026-11-28T10:14:52Z",
-  //   "round": "round-3",
-  //   "class": "tsconfig-rewrite",
-  //   "fix": "gate-rule",
-  //   "observations": [
-  //     "gate:3f2a9c1:tsconfig-untouched:tsconfig.json",
-  //     "gate:8b41d07:tsconfig-untouched:tsconfig.json"
-  //   ],
-  //   "branch": "tune-tsconfig-rewrite",
-  //   "worktree": ".claude/worktrees/tune-tsconfig-rewrite",
-  //   "build": {
-  //     "answer": { "outcome": "built", "rules": ["tsconfig-untouched"], ... },
-  //     "session": { "costUsd": 0.41, ... },
-  //     "changed": true
-  //   },
-  //   "prove": { "pass": true, "rules": [{ "id": "tsconfig-untouched", "pass": true }] },
-  //   "gate": { "pass": true, "ms": 41200, "tail": "check: pass" },
-  //   "change": { "subject": "chore(rules): fail a change that edits tsconfig.json", ... },
-  //   "pr": "https://github.com/example/app/pull/1",
-  //   "outcome": "pr-open",
-  //   "finished": "2026-11-28T10:19:07Z"
-  // }
-  //
-  // The whole line is in examples/records/rounds/tune/runs.jsonl.
   for (const cls of plan) {
     const log = line(cls);
 

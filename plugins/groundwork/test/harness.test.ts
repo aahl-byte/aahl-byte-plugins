@@ -48,7 +48,7 @@ test("inWorktree runs an item in a fresh worktree, writes the log the harness fi
   const w = world();
   const h = w.harness(async (rh) => {
     for (const id of ["a", "b", "c", "d"]) {
-      const log: RunLine = { item: id };
+      const log: RunLine & { item: string; seen?: string } = { item: id };
       await rh.inWorktree(`t-${id}`, log, async (wt) => {
         log.seen = path.basename(wt.path);
         if (id === "b") return wt.end("red", { keep: true });

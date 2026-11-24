@@ -42,38 +42,6 @@ export async function cleanup(
 
   const plan = await rh.step("plan", () => planItems({ triage, report, only }));
 
-  // Each item's log becomes its line in .groundwork/rounds/cleanup/runs.jsonl. inWorktree adds the worktree,
-  // the outcome and the finish time, and writes it however the item ends. For example:
-  //
-  // {
-  //   "ts": "2026-11-23T06:24:01Z",
-  //   "round": "round-0",
-  //   "item": "seed-stale-disables",
-  //   "kind": "seed",
-  //   "title": "Two eslint-disable comments disable nothing",
-  //   "size": { "files": 1, "lines": 2 },
-  //   "triage": { "verdict": "real", "reason": "...", "plan": "Drop the two directives from src/db/index.ts." },
-  //   "branch": "cleanup-seed-stale-disables",
-  //   "worktree": ".claude/worktrees/cleanup-seed-stale-disables",
-  //   "clean": {
-  //     "answer": { "outcome": "changed", "behavior": "Check: ok ...", ... },
-  //     "session": { "costUsd": 0.19, ... },
-  //     "changed": true
-  //   },
-  //   "gate": { "pass": true, "ms": 27484, "tail": "check: pass" },
-  //   "change": { "subject": "chore(db): drop two unused no-var eslint-disable directives", ... },
-  //   "pr": "https://github.com/example/app/pull/170",
-  //   "evaluate": {
-  //     "answer": { "verdict": "PASS", "findings": [], ... },
-  //     "verdict": "PASS",
-  //     "session": { "costUsd": 0.67, ... }
-  //   },
-  //   "merge": { "ok": true },
-  //   "outcome": "merged",
-  //   "finished": "2026-11-23T06:31:40Z"
-  // }
-  //
-  // The whole line is in examples/records/rounds/cleanup/runs.jsonl.
   const logs: CleanupLine[] = [];
   for (const entry of plan) {
     const log = line(entry);

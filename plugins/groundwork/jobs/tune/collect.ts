@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { MINUTE } from "../../lib/rh.ts";
 import type { JobMeta, Rh } from "../../lib/types.ts";
-import type { Observation } from "../../lib/tune/types.ts";
+import type { Observation, TuneLine } from "../../lib/tune/types.ts";
 
 export const meta = {
   id: "tune.collect",
@@ -44,7 +44,12 @@ export function pendingObservations(
 
 /** The misses waiting to be classified, oldest first. */
 export async function collect(rh: Pick<Rh, "io" | "cfg" | "rec" | "log">, { repo }: { repo: string }): Promise<Observation[]> {
-  const shipped = new Set(rh.rec.runs().filter((r) => r.outcome === "pr-open").flatMap((r) => (r.observations as string[] | undefined) ?? []));
+  const shipped = new Set(
+    rh.rec
+      .runs<TuneLine>()
+      .filter((r) => r.outcome === "pr-open")
+      .flatMap((r) => r.observations)
+  );
   const { observations, unreadable } = pendingObservations(repo, { now: rh.io.now(), sinceDays: rh.cfg.observe?.sinceDays ?? 30, shipped });
   for (const at of unreadable) rh.log(`skipping the unreadable observation at ${at}`);
   return observations;

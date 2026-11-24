@@ -97,7 +97,7 @@ export interface JobMeta {
   session?: SessionSettings;
 }
 
-/** One item's line in runs.jsonl: the harness's fields, what it recorded, and how the item ended. */
+/** The fields of an item's line in runs.jsonl that rh.inWorktree sets; each harness's line type adds its own. */
 export interface RunLine {
   ts?: string;
   round?: string;
@@ -107,7 +107,7 @@ export interface RunLine {
   error?: string;
   finished?: string;
   cleanupError?: string;
-  [recorded: string]: unknown;
+  pr?: string;
 }
 
 /** A round's folder and the harness's runs.jsonl. */
@@ -118,7 +118,8 @@ export interface Records {
   write(name: string, data: unknown): void;
   sessionLog(name: string): string;
   append(line: RunLine): void;
-  runs(): RunLine[];
+  /** Every line the harness has written, in every round; `L` is the harness's own line type. */
+  runs<L extends RunLine = RunLine>(): L[];
 }
 
 /** What `accept` says about a session's answer: the value to keep, or why it is rejected. */

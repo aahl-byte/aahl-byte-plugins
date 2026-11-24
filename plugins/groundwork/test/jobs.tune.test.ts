@@ -8,7 +8,7 @@ import { line, planClasses } from "../jobs/tune/plan.ts";
 import { build } from "../jobs/tune/build.ts";
 import { prove } from "../jobs/tune/prove.ts";
 import { describe } from "../jobs/tune/describe.ts";
-import type { Classes, MistakeClass, BuildAnswer } from "../lib/tune/types.ts";
+import type { Classes, MistakeClass, BuildAnswer, TuneLine } from "../lib/tune/types.ts";
 import { PLUGIN, fail, fakeRh, ok } from "./helpers.ts";
 
 const EXAMPLES = path.join(PLUGIN, "examples/records");
@@ -27,8 +27,10 @@ async function withObservations(sources: string[]) {
 test("collect returns every miss in the window once, minus the misses a shipped class used", async () => {
   const w = await withObservations(["gate", "requests", "todo", "cleanup"]);
   assert.equal((await collect(w.rh, { repo: w.repo })).length, 8);
-  w.rh.rec.append({ ts: "", round: "round-1", outcome: "pr-open", observations: TSCONFIG.observations });
-  w.rh.rec.append({ ts: "", round: "round-1", outcome: "gate-failed", observations: ["cleanup:2026-11-20:raw-components-screen:1"] });
+  const shippedLine: TuneLine = { ...line(TSCONFIG), round: "round-1", outcome: "pr-open" };
+  const failedLine: TuneLine = { ...line(TSCONFIG), observations: ["cleanup:2026-11-20:raw-components-screen:1"], outcome: "gate-failed" };
+  w.rh.rec.append(shippedLine);
+  w.rh.rec.append(failedLine);
   const after = await collect(w.rh, { repo: w.repo });
   assert.equal(after.length, 6);
   assert.ok(!after.some((o) => TSCONFIG.observations.includes(o.key)));

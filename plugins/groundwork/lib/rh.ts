@@ -103,8 +103,8 @@ export function roundRecords(repo: string, rh: string, round: string, out?: stri
     append(outcome) {
       fs.appendFileSync(runsFile, JSON.stringify(outcome) + "\n");
     },
-    runs() {
-      return fs.existsSync(runsFile) ? fs.readFileSync(runsFile, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as RunLine) : [];
+    runs<L extends RunLine>() {
+      return fs.existsSync(runsFile) ? fs.readFileSync(runsFile, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as L) : [];
     },
   };
 }

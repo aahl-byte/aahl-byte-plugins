@@ -59,7 +59,7 @@ export interface Proof {
   detail?: string;
 }
 
-/** A class's line in runs.jsonl: what tune.rh.ts recorded for it. */
+/** A class's line in .groundwork/rounds/tune/runs.jsonl: which class and misses, then each job's result. */
 export interface TuneLine extends RunLine {
   class: string;
   fix: FixKind;
