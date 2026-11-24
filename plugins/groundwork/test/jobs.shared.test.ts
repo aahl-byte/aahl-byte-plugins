@@ -42,13 +42,13 @@ test("the groundwork CLI prints its help, exits 0 for hooks, and fails every com
 test("ship commits, pushes the branch and opens a PR into prBase from the change it is given", async () => {
   const w = recorder((program, args) => (program === "gh" ? ok("https://github.com/o/r/pull/3\n") : ok()));
   const change = { subject: "chore(rules): stop x", bullets: ["adding x"], body: "- converting x" };
-  const pr = await ship({ io: w.io }, { worktree: "/wt", branch: "tune-x", prBase: "staging", change });
+  const pr = await ship({ io: w.io }, { wt: { path: "/wt", branch: "tune-x" }, prBase: "staging", change });
   assert.equal(pr, "https://github.com/o/r/pull/3");
   assert.deepEqual(w.calls.map((c) => [c.program, c.args[0]]), [["git", "add"], ["git", "commit"], ["git", "push"], ["gh", "pr"]]);
   assert.deepEqual(w.calls[1].args, ["commit", "-m", "chore(rules): stop x", "-m", "- adding x"]);
   assert.deepEqual(w.calls[3].args.slice(0, 6), ["pr", "create", "--base", "staging", "--head", "tune-x"]);
   const refused = recorder((program, args) => (args[0] === "push" ? fail("", "rejected: non-fast-forward") : ok()));
-  await assert.rejects(ship({ io: refused.io }, { worktree: "/wt", branch: "tune-x", prBase: "staging", change }), /git push -u failed: rejected/);
+  await assert.rejects(ship({ io: refused.io }, { wt: { path: "/wt", branch: "tune-x" }, prBase: "staging", change }), /git push -u failed: rejected/);
 });
 
 test("every session job declares what it edits and runs; a read-only session writes only into the round folder", async () => {

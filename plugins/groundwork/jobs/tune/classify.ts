@@ -1,7 +1,5 @@
 // Groups the pending misses into mistake classes, each with the strongest fix that would stop it.
-import fs from "node:fs";
-import path from "node:path";
-import { PLUGIN } from "../../lib/rh.ts";
+import { schema } from "../../lib/rh.ts";
 import type { JobMeta, Rh, SessionSummary } from "../../lib/types.ts";
 import type { Classes, Observation } from "../../lib/tune/types.ts";
 
@@ -13,11 +11,9 @@ export const meta = {
   session: { tools: ["Read", "Grep", "Glob"], model: "sonnet", effort: "high", timeoutMin: 60 },
 } satisfies JobMeta;
 
-const { $schema, title, description, ...CLASSES } = JSON.parse(fs.readFileSync(path.join(PLUGIN, "schemas", "classes.schema.json"), "utf8"));
-
 /** The classify schema for one round: the observation keys pinned, so a class can only cite misses that exist. */
 export function classifySchema(keys: string[]) {
-  const s = structuredClone(CLASSES);
+  const s = schema("classes");
   const cls = s.properties.classes.items.properties;
   cls.observations.items = { enum: keys };
   cls.fixture = { anyOf: [{ enum: keys }, { type: "null" }], description: cls.fixture.description };
@@ -54,9 +50,11 @@ export function checkClasses(answer: Partial<Classes>, keys: string[], repeats: 
 }
 
 /** Groups the pending misses into classes; returns the accepted answer and its session. */
-export async function classify(rh: Pick<Rh, "cfg" | "rec" | "session">, { pending, repo }: { pending: Observation[]; repo: string }): Promise<Classes & { session: SessionSummary }> {
+export async function classify(
+  rh: Pick<Rh, "rec" | "session">,
+  { pending, repo, repeats }: { pending: Observation[]; repo: string; repeats: number }
+): Promise<Classes & { session: SessionSummary }> {
   const keys = pending.map((o) => o.key);
-  const repeats = rh.cfg.observe?.repeatsBeforeConvert ?? 2;
   rh.rec.write("pending.json", pending);
   const { answer, session } = await rh.session<Classes>(meta, {
     cwd: repo,

@@ -2,7 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { JobMeta } from "../../lib/types.ts";
-import type { CleanupLine, Finding, PlanEntry } from "../../lib/cleanup/types.ts";
+import { isEvidenced } from "./evaluate.ts";
+import type { CleanupLine, Finding } from "../../lib/cleanup/types.ts";
 
 export const meta = {
   id: "cleanup.observe-findings",
@@ -11,18 +12,17 @@ export const meta = {
 } satisfies JobMeta;
 
 /** Appends each evidenced evaluator finding to cleanup.jsonl and returns the observations written. */
-export async function observeFindings({ logs, plan, repo }: { logs: CleanupLine[]; plan: PlanEntry[]; repo: string }) {
+export function observeFindings({ logs, repo }: { logs: CleanupLine[]; repo: string }) {
   const lines = logs
     .flatMap((o) => {
-      const file = plan.find((p) => p.id === o.item)?.item.files[0];
       const findings: Finding[] = o.evaluate?.answer?.findings ?? [];
       return findings
-        .filter((f) => f?.evidence?.detail?.trim())
+        .filter(isEvidenced)
         .map((f, n) => ({
           at: o.finished,
           source: "cleanup",
           key: `cleanup:${o.round}:${o.item}:${n + 1}`,
-          ...(file ? { file } : {}),
+          ...(o.file ? { file: o.file } : {}),
           what: f.claim,
           evidence: f.evidence,
           ref: { round: o.round, item: o.item, pr: o.pr },

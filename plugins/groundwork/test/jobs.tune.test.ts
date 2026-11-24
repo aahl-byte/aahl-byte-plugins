@@ -40,7 +40,7 @@ test("classify asks one read-only session with the keys pinned, and stamps the r
   const source = await withObservations(["gate", "requests", "todo", "cleanup"]);
   const pending = await collect(source.rh, { repo: source.repo });
   const w = await fakeRh({ session: () => ({ exit: 0, structured: structuredClone(CLASSES), costUsd: 0.09 }) });
-  const r = await classify(w.rh, { pending, repo: w.repo });
+  const r = await classify(w.rh, { pending, repo: w.repo, repeats: 2 });
   assert.deepEqual([r.classes.length, r.session.costUsd], [3, 0.09]);
   const [s] = w.sessions;
   assert.deepEqual([s.tools, s.model, s.cwd, (s.schema as ClassifySchema).properties.classes.items.properties.observations.items.enum.length], [["Read", "Grep", "Glob"], "sonnet", w.repo, 8]);
@@ -55,7 +55,7 @@ test("build runs one session in the worktree on the dev role, marks the fixture,
   const pending = TSCONFIG.observations.map((key, n) => ({ key, at: `2026-11-1${n}T00:00:00Z`, source: "gate", what: "edited tsconfig" }));
   const answer: BuildAnswer = { class: TSCONFIG.id, outcome: "built", subject: "chore(rules): x", changes: ["adding x"], rules: ["tsconfig-untouched"], proof: "proved" };
   const w = await fakeRh({ session: () => ({ exit: 0, structured: answer }), run: async () => ok(" M a\n"), cfg: { gate: { env: { CHECK_BASE: "{base}" } } } });
-  const r = await build(w.rh, { cls: TSCONFIG, pending, worktree: "/wt/tune-x", base: "origin/staging", failure: "rule r let the violation pass", attempt: 2 });
+  const r = await build(w.rh, { cls: TSCONFIG, pending, wt: { path: "/wt/tune-x", branch: "tune-x" }, base: "origin/staging", failure: "rule r let the violation pass", attempt: 2 });
   const [s] = w.sessions;
   assert.ok(r.answer);
   assert.deepEqual([r.answer.outcome, r.changed, s.role, s.model, s.effort, s.cwd, s.env], ["built", true, "dev", "opus", "xhigh", "/wt/tune-x", { CHECK_BASE: "origin/staging" }]);
@@ -63,7 +63,7 @@ test("build runs one session in the worktree on the dev role, marks the fixture,
   assert.match(s.logFile, /tune-x\.build-2\.jsonl$/);
 
   const quiet = await fakeRh({ run: async () => ok("") });
-  const none = await build(quiet.rh, { cls: TSCONFIG, pending, worktree: "/wt/tune-x", base: "origin/staging", failure: null, attempt: 1 });
+  const none = await build(quiet.rh, { cls: TSCONFIG, pending, wt: { path: "/wt/tune-x", branch: "tune-x" }, base: "origin/staging", failure: null, attempt: 1 });
   assert.deepEqual([none.answer, none.changed], [null, false]);
   assert.doesNotMatch(quiet.sessions[0].prompt, /last attempt failed/);
 });

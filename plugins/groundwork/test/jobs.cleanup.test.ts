@@ -43,18 +43,18 @@ test("triageReport runs read-only in the checkout and gets one fresh session whe
 
 test("planItems lists the real items, and line names each on its run line", () => {
   assert.deepEqual(planItems({ triage: TRIAGE, report: REPORT }).map((p) => p.id), [ENTRY.id]);
-  assert.deepEqual(line(ENTRY), { item: ENTRY.id, kind: ENTRY.item.kind, title: ENTRY.item.title, size: ENTRY.item.size, triage: { verdict: "real", reason: "five raw controls", plan: "render the ui doors" } });
+  assert.deepEqual(line(ENTRY), { item: ENTRY.id, kind: ENTRY.item.kind, title: ENTRY.item.title, size: ENTRY.item.size, file: ENTRY.item.files[0], triage: { verdict: "real", reason: "five raw controls", plan: "render the ui doors" } });
 });
 
 test("clean runs on the cleanup role in the worktree and says whether the worktree changed", async () => {
   const answer = { outcome: "changed", subject: "refactor(screen): use doors", changes: ["using doors"], behavior: "tests pass" };
   const w = await rh({ session: () => ({ exit: 0, structured: answer }), run: async () => ok(" M a\n") });
-  const r = await clean(w.rh, { entry: ENTRY, worktree: "/wt/cleanup-x", base: "origin/cleanup" });
+  const r = await clean(w.rh, { entry: ENTRY, wt: { path: "/wt/cleanup-x", branch: "cleanup-x" }, base: "origin/cleanup" });
   assert.ok(r.answer);
   assert.deepEqual([r.answer.outcome, r.changed, w.sessions[0].role, w.sessions[0].cwd], ["changed", true, "cleanup", "/wt/cleanup-x"]);
   assert.match(w.sessions[0].prompt, new RegExp(`id: ${ENTRY.id}[\\s\\S]*plan: render the ui doors`));
   assert.match(w.sessions[0].logFile, /cleanup-x\.clean\.jsonl$/);
-  const quiet = await clean((await rh({ run: async () => ok("") })).rh, { entry: ENTRY, worktree: "/wt/x", base: "origin/cleanup" });
+  const quiet = await clean((await rh({ run: async () => ok("") })).rh, { entry: ENTRY, wt: { path: "/wt/x", branch: "x" }, base: "origin/cleanup" });
   assert.deepEqual([quiet.answer, quiet.changed], [null, false]);
 });
 
@@ -65,7 +65,7 @@ test("describe keeps a conventional subject and writes the body from the triage 
 });
 
 test("evaluate reads the PR's diff, saves it in the round, runs with the gate's environment, and checks the verdict: a FAIL with no evidence is INVALID", async () => {
-  const needs = { entry: ENTRY, cleaned: { changes: ["using doors"], behavior: "tests pass" } as unknown as CleanAnswer, pr: "https://x/pull/7", worktree: "/wt/cleanup-x", base: "origin/cleanup" };
+  const needs = { entry: ENTRY, cleaned: { changes: ["using doors"], behavior: "tests pass" } as unknown as CleanAnswer, pr: "https://x/pull/7", wt: { path: "/wt/cleanup-x", branch: "cleanup-x" }, base: "origin/cleanup" };
   const diffOk: FakeRun = async (_program, args) => (args[0] === "diff" ? ok("diff --git a/x b/x\n") : ok());
   const pass = await rh({ cfg: { gate: { env: { CHECK_BASE: "{base}" } } }, run: diffOk, session: () => ({ exit: 0, structured: { verdict: "PASS", summary: "fine", findings: [], checked: [] } }) });
   const v = await evaluate(pass.rh, needs);
@@ -88,15 +88,15 @@ test("observeFindings appends every evidenced finding, on a FAIL or a PASS, keye
   const w = await rh();
   const finding = (claim: string, detail: string) => ({ claim, evidence: { kind: "command", detail } });
   const logs = [
-    { round: "round-1", item: ENTRY.id, pr: "https://x/pull/7", finished: "2026-11-23T12:00:00Z", evaluate: { verdict: "FAIL", answer: { findings: [finding("focus ring gone", "E2E: 1 failed"), finding("vague", "  ")] } } },
+    { round: "round-1", item: ENTRY.id, file: ENTRY.item.files[0], pr: "https://x/pull/7", finished: "2026-11-23T12:00:00Z", evaluate: { verdict: "FAIL", answer: { findings: [finding("focus ring gone", "E2E: 1 failed"), finding("vague", "  ")] } } },
     { round: "round-1", item: "other", pr: "https://x/pull/8", finished: "2026-11-23T12:00:00Z", evaluate: { verdict: "PASS", answer: { findings: [finding("a stray console.log", "grep: src/x.ts:4")] } } },
   ] as unknown as CleanupLine[];
-  const lines = await observeFindings({ logs, plan: [ENTRY], repo: w.repo });
+  const lines = observeFindings({ logs, repo: w.repo });
   const written = readLines(path.join(w.repo, ".groundwork/observations/cleanup.jsonl"));
   assert.deepEqual(written, lines);
   assert.deepEqual(written.map((o) => [o.key, o.file, o.what, o.ref.pr]), [
     [`cleanup:round-1:${ENTRY.id}:1`, ENTRY.item.files[0], "focus ring gone", "https://x/pull/7"],
     ["cleanup:round-1:other:1", undefined, "a stray console.log", "https://x/pull/8"],
   ]);
-  assert.deepEqual(await observeFindings({ logs: [], plan: [], repo: tmpDir() }), []);
+  assert.deepEqual(observeFindings({ logs: [], repo: tmpDir() }), []);
 });

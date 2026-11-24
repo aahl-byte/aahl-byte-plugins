@@ -1,8 +1,6 @@
 // Builds one class's fix in its own worktree.
-import fs from "node:fs";
-import path from "node:path";
-import { PLUGIN, hasChanges } from "../../lib/rh.ts";
-import type { Changed, JobMeta, Rh } from "../../lib/types.ts";
+import { hasChanges, schema } from "../../lib/rh.ts";
+import type { Changed, JobMeta, Rh, Wt } from "../../lib/types.ts";
 import type { BuildAnswer, MistakeClass, Observation } from "../../lib/tune/types.ts";
 
 export const meta = {
@@ -13,11 +11,9 @@ export const meta = {
   session: { role: "dev", model: "opus", effort: "xhigh", timeoutMin: 120 },
 } satisfies JobMeta;
 
-const { $schema, title, description, ...BUILD } = JSON.parse(fs.readFileSync(path.join(PLUGIN, "schemas", "build.schema.json"), "utf8"));
-
 /** The build schema for one class: its id pinned, so the answer can't name another class. */
 export function buildSchema(id: string) {
-  const s = structuredClone(BUILD);
+  const s = schema("build");
   s.properties.class = { const: id };
   return s;
 }
@@ -42,17 +38,17 @@ function classBlock(cls: MistakeClass, pending: Observation[]): string {
 const failureBlock = (failure: string) =>
   ["", "## The last attempt failed", "", "Its changes are still in this worktree. Fix them so the check below passes.", "", "```", failure, "```"].join("\n");
 
-/** Builds one class's fix in `worktree`. Returns the session's answer, the session, and whether the worktree changed. */
+/** Builds one class's fix in `wt`. Returns the session's answer, the session, and whether the worktree changed. */
 export async function build(
   rh: Pick<Rh, "io" | "session">,
-  { cls, pending, worktree, base, failure, attempt }: { cls: MistakeClass; pending: Observation[]; worktree: string; base: string; failure: string | null; attempt: number }
+  { cls, pending, wt, base, failure, attempt }: { cls: MistakeClass; pending: Observation[]; wt: Wt; base: string; failure: string | null; attempt: number }
 ): Promise<Changed<BuildAnswer>> {
   const { answer, session } = await rh.session<BuildAnswer>(meta, {
-    cwd: worktree,
+    cwd: wt.path,
     base,
     schema: buildSchema(cls.id),
     prompt: [classBlock(cls, pending), failure ? failureBlock(failure) : ""].join("\n"),
-    log: `${path.basename(worktree)}.build-${attempt}`,
+    log: `${wt.branch}.build-${attempt}`,
   });
-  return { answer, session, changed: await hasChanges(rh.io, worktree) };
+  return { answer, session, changed: await hasChanges(rh.io, wt.path) };
 }

@@ -79,6 +79,8 @@ export interface CleanupLine extends RunLine {
   kind: string;
   title: string;
   size: ReportItem["size"];
+  /** The item's first file, which its observations point at. */
+  file?: string;
   triage: Pick<Judgment, "verdict" | "reason" | "plan">;
   clean?: Changed<CleanAnswer>;
   gate?: GateResult;

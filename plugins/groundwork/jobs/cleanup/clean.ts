@@ -1,7 +1,6 @@
 // Cleans one real item in its own worktree.
-import path from "node:path";
 import { hasChanges } from "../../lib/rh.ts";
-import type { Changed, JobMeta, Rh } from "../../lib/types.ts";
+import type { Changed, JobMeta, Rh, Wt } from "../../lib/types.ts";
 import type { CleanAnswer, PlanEntry } from "../../lib/cleanup/types.ts";
 
 export const meta = {
@@ -52,17 +51,17 @@ export function itemBlock(entry: PlanEntry): string {
   return out.join("\n");
 }
 
-/** Cleans one item in `worktree`. Returns the session's answer, the session, and whether the worktree changed. */
+/** Cleans one item in `wt`. Returns the session's answer, the session, and whether the worktree changed. */
 export async function clean(
   rh: Pick<Rh, "io" | "rec" | "session">,
-  { entry, worktree, base }: { entry: PlanEntry; worktree: string; base: string }
+  { entry, wt, base }: { entry: PlanEntry; wt: Wt; base: string }
 ): Promise<Changed<CleanAnswer>> {
   const { answer, session } = await rh.session<CleanAnswer>(meta, {
-    cwd: worktree,
+    cwd: wt.path,
     base,
     schema: CLEANER_SCHEMA,
     prompt: [itemBlock(entry), "", `The round's report is ${rh.rec.file("report.md")}.`].join("\n"),
-    log: `${path.basename(worktree)}.clean`,
+    log: `${wt.branch}.clean`,
   });
-  return { answer, session, changed: await hasChanges(rh.io, worktree) };
+  return { answer, session, changed: await hasChanges(rh.io, wt.path) };
 }

@@ -32,14 +32,14 @@ export async function tune(rh: Rh, { prBase, only }: RoundParams): Promise<RunLi
   const pending = cache.pending;
   const repeats = rh.cfg.observe?.repeatsBeforeConvert ?? 2;
   if (pending.length < repeats) {
-    rh.rec.write("summary.md", tuneSummary(rh, cache));
+    rh.rec.write("summary.md", tuneSummary(rh, cache, repeats));
     rh.log(`${pending.length} observations pending and a class needs ${repeats}; nothing to convert`);
     return [];
   }
 
-  cache.classes ??= await classify(rh, { pending, repo });
+  cache.classes ??= await classify(rh, { pending, repo, repeats });
   rh.saveCache(cache);
-  rh.rec.write("summary.md", tuneSummary(rh, cache));
+  rh.rec.write("summary.md", tuneSummary(rh, cache, repeats));
 
   for (const cls of pickIds(cache.classes.classes, only)) {
     const done = cache.items[cls.id];
@@ -53,7 +53,7 @@ export async function tune(rh: Rh, { prBase, only }: RoundParams): Promise<RunLi
       let failure: string | null = null;
 
       for (let attempt = 1; ; attempt++) {
-        const built: Changed<BuildAnswer> = await build(rh, { cls, pending, worktree: wt.path, base, failure, attempt });
+        const built: Changed<BuildAnswer> = await build(rh, { cls, pending, wt, base, failure, attempt });
         log.build = built;
         if (!built.answer) return { outcome: "build-failed", keep: true };
         if (built.answer.outcome === "question") return { outcome: "question", keep: built.changed };
@@ -73,7 +73,7 @@ export async function tune(rh: Rh, { prBase, only }: RoundParams): Promise<RunLi
         if (!log.gate.pass) return { outcome: "gate-failed", keep: true };
 
         log.change = describe(cls, built.answer);
-        log.pr = await ship(rh, { worktree: wt.path, branch: wt.branch, prBase, change: log.change });
+        log.pr = await ship(rh, { wt, prBase, change: log.change });
 
         return { outcome: "pr-open" };
       }
@@ -81,7 +81,7 @@ export async function tune(rh: Rh, { prBase, only }: RoundParams): Promise<RunLi
 
     cache.items[cls.id] = log;
     rh.saveCache(cache);
-    rh.rec.write("summary.md", tuneSummary(rh, cache));
+    rh.rec.write("summary.md", tuneSummary(rh, cache, repeats));
   }
 
   return Object.values(cache.items);

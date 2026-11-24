@@ -25,5 +25,6 @@ export const line = (entry: PlanEntry): CleanupLine => ({
   kind: entry.item.kind,
   title: entry.item.title,
   size: entry.item.size,
+  ...(entry.item.files[0] ? { file: entry.item.files[0] } : {}),
   triage: { verdict: entry.verdict, reason: entry.reason, plan: entry.plan },
 });

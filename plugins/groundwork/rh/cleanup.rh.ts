@@ -54,7 +54,7 @@ export async function cleanup(rh: Rh, { prBase, only }: RoundParams): Promise<Ru
     const log = line(entry);
 
     await rh.inWorktree(`cleanup-${entry.id}`, log, async (wt) => {
-      log.clean = await clean(rh, { entry, worktree: wt.path, base });
+      log.clean = await clean(rh, { entry, wt, base });
       if (!log.clean.answer) return { outcome: "clean-failed", keep: true };
       if (log.clean.answer.outcome === "no-change" || !log.clean.changed) {
         return { outcome: "no-change", keep: log.clean.changed };
@@ -64,15 +64,9 @@ export async function cleanup(rh: Rh, { prBase, only }: RoundParams): Promise<Ru
       if (!log.gate.pass) return { outcome: "gate-failed", keep: true };
 
       log.change = describe(entry, log.clean.answer);
-      log.pr = await ship(rh, { worktree: wt.path, branch: wt.branch, prBase, change: log.change });
+      log.pr = await ship(rh, { wt, prBase, change: log.change });
 
-      log.evaluate = await evaluate(rh, {
-        entry,
-        cleaned: log.clean.answer,
-        pr: log.pr,
-        worktree: wt.path,
-        base,
-      });
+      log.evaluate = await evaluate(rh, { entry, cleaned: log.clean.answer, pr: log.pr, wt, base });
       if (log.evaluate.verdict !== "PASS") return { outcome: "left-open" };
 
       log.merge = await merge(rh, { pr: log.pr, worktree: wt.path });
@@ -86,7 +80,7 @@ export async function cleanup(rh: Rh, { prBase, only }: RoundParams): Promise<Ru
     rh.rec.write("summary.md", cleanupSummary(rh, cache));
   }
 
-  await observeFindings({ logs: Object.values(cache.items), plan: cache.plan, repo });
+  observeFindings({ logs: Object.values(cache.items), repo });
   return Object.values(cache.items);
 }
 

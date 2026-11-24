@@ -1,7 +1,7 @@
 // What several jobs and harnesses share: worktrees, the gate's environment, commit subjects and picking ids.
 import fs from "node:fs";
 import path from "node:path";
-import type { Config, Io, Worktrees } from "./types.ts";
+import type { Config, Io, RunOptions, RunResult, Worktrees } from "./types.ts";
 
 export const MINUTE = 60_000;
 export const PLUGIN = path.resolve(import.meta.dirname, "..");
@@ -12,6 +12,19 @@ export const fill = (argv: string[], vars: Record<string, string>): string[] => 
 export const tail = (text: string | null | undefined, n = 40): string => (text ?? "").trim().split("\n").slice(-n).join("\n");
 export const brief = (name: string): string => fs.readFileSync(path.join(PLUGIN, "briefs", `${name}.md`), "utf8");
 export const groundwork = (...args: string[]): string[] => [process.execPath, CLI, ...args];
+
+/** A schema from schemas/, a fresh copy each call, without the fields --json-schema does not take. */
+export function schema(name: string) {
+  const { $schema, title, description, ...rest } = JSON.parse(fs.readFileSync(path.join(PLUGIN, "schemas", `${name}.schema.json`), "utf8"));
+  return rest;
+}
+
+/** Runs a program and throws with `what` and its output's tail when it exits non-zero. */
+export async function must(io: Io, program: string, args: string[], opts: RunOptions, what = `${program} ${args.slice(0, 2).join(" ")}`): Promise<RunResult> {
+  const r = await io.run(program, args, opts);
+  if (r.exit !== 0) throw new Error(`${what} failed: ${tail(r.stderr || r.stdout, 10)}`);
+  return r;
+}
 
 /** The repo's worktrees, made and removed by `groundwork wt` or by the repo's own commands in worktrees.run. */
 export function worktrees(io: Io, repo: string, cfg: Config, base: string): Worktrees {
@@ -25,8 +38,7 @@ export function worktrees(io: Io, repo: string, cfg: Config, base: string): Work
   const at = (name: string) => path.resolve(repo, dir, name);
   async function call(kind: "new" | "newDetached" | "rm", name: string) {
     const [program, ...args] = fill(run[kind], { name, base });
-    const r = await io.run(program, args, { cwd: repo, timeoutMs: 15 * MINUTE });
-    if (r.exit !== 0) throw new Error(`worktree ${kind} ${name} failed: ${tail(r.stderr || r.stdout, 10)}`);
+    await must(io, program, args, { cwd: repo, timeoutMs: 15 * MINUTE }, `worktree ${kind} ${name}`);
     return at(name);
   }
   return {

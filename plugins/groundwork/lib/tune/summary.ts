@@ -3,9 +3,9 @@ import { MINUTE } from "../rh.ts";
 import type { Rh } from "../types.ts";
 import type { TuneCache } from "./types.ts";
 
-export function tuneSummary({ round, base, cfg }: Pick<Rh, "round" | "base" | "cfg">, { pending = [], classes, items }: TuneCache): string {
+export function tuneSummary({ round, base }: Pick<Rh, "round" | "base">, { pending = [], classes, items }: TuneCache, repeats: number): string {
   const outcomes = Object.values(items);
-  const out = [`# Tune ${round}`, "", `Base ${base}. ${pending.length} observations pending; a class needs ${cfg.observe?.repeatsBeforeConvert ?? 2}.`, ""];
+  const out = [`# Tune ${round}`, "", `Base ${base}. ${pending.length} observations pending; a class needs ${repeats}.`, ""];
   if (classes) {
     out.push("## Classes", "", "| class | fix | misses | plan |", "|---|---|---|---|");
     for (const c of classes.classes) out.push(`| \`${c.id}\` | ${c.fix.kind} | ${c.observations.length} | ${c.fix.plan} |`);
