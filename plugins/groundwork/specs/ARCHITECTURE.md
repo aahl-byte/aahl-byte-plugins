@@ -40,11 +40,46 @@ Agents never call the CLI. See INTERFACES.md.
 
 ## Runner harnesses
 
-A runner harness (RH) is a Node script, named `*.rh.mjs`, that runs a multi-step job. Code runs
-every step and every git command, and each AI step is a fresh headless Claude session started from
-a brief, on an agent-tools role with no shell, returning JSON the harness checks against a schema.
-No AI decides which RH runs next: a person, a schedule or a count starts each one. groundwork has
-two, `rh/tune.rh.mjs` and `rh/cleanup.rh.mjs`, sharing `lib/sessions.mjs`.
+A runner harness (RH) is a Node script, named `*.rh.mjs`, that runs one round of multi-step work.
+A person, a schedule or a count starts it; no AI decides which RH runs next. Code runs every git
+step, and each AI step is a fresh headless Claude session with no shell, returning JSON that code
+checks against a schema. groundwork has two, `rh/tune.rh.mjs` and `rh/cleanup.rh.mjs`.
+
+Each harness is a short composition of jobs, one job per file under `jobs/`. This is cleanup:
+
+```js
+stage("survey", [checkout, report, triage, plan]),
+stage("clean", each("plan", { as: "entry", worktree: "cleanup", line, done: "merged", gives: "outcomes" },
+  [clean, gate, describe, ship, evaluate, merge])),
+stage("learn", [observeFindings]),
+```
+
+A job's file declares what it owns in an `export const meta` literal, which env-map reads without
+running it:
+
+- **`needs`**: the data it receives, either a value an earlier job gave or a param. The harness's
+  `prepare` computes the params from the command line and the config: `repo`, `round`, `base`,
+  `prBase` and `only`. A job is handed only what it names here.
+- **`gives`**: the one value it owns.
+- **`effects`**: the side effects it causes, as `kind:target`. The kinds are `git`, `gh`,
+  `worktree`, `runs`, `writes` and `appends`, e.g. `gh:pr-create` or
+  `appends:.groundwork/observations/cleanup.jsonl`.
+- **`brief` and `session`**, on a session job: the brief it starts from and its default settings,
+  which the config's `sessions["<job id>"]` overrides.
+
+A harness whose job needs something nothing supplies fails when it loads, before any session
+starts. `lib/harness.mjs` composes jobs with four shapes:
+
+| Shape | Does |
+|---|---|
+| `stage(name, steps)` | runs steps in order; a job can `defer` a cleanup to the stage's end, as cleanup's checkout does |
+| `each(key, opts, steps)` | runs steps once per item, each in a fresh worktree, and writes one `runs.jsonl` line per item |
+| `retry(n, steps)` | reruns the group when its last job stops, handing that failure to the group as `failure` |
+| `stop(outcome, { keep })` | ends an item's pipeline, or the round at the top level; `keep` keeps the worktree to look at |
+
+Each top-level job's value is saved as `<round>/<gives>.json`. `--from <job>` reruns a round from
+that job on those records, and `--until <job>` stops after it. `describeHarness` returns the whole
+composition as data. `jobs/shared/` holds the gate and ship, which both harnesses use.
 
 ## What a tuned repo holds
 

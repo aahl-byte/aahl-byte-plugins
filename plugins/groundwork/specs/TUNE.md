@@ -9,6 +9,7 @@ parent: ARCHITECTURE.md
 children: [OBSERVE.md, CONVERT.md, CLEANUP.md]
 sources:
   - skills/tune/**
+  - rh/tune.rh.mjs
 tags: [tune]
 ---
 # Tune
@@ -25,4 +26,5 @@ flowchart LR
   enforcer -->|the next agent can't repeat it| gate
 ```
 
-`/groundwork:tune` runs observe, then the convert workflow, and opens one PR per converted class.
+`/groundwork:tune` runs the tune runner harness, which collects the misses, converts each class, and
+opens one PR per converted class.

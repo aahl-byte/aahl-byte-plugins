@@ -9,6 +9,7 @@ parent: ARCHITECTURE.md
 children: []
 sources:
   - bin/**
+  - lib/harness.mjs
   - mcp/**
   - hooks/**
 tags: [cli, mcp, hooks]
@@ -20,8 +21,21 @@ tags: [cli, mcp, hooks]
 - `--help` at every level is the manual.
 - A refusal names the fix. Exit 0 ok, 1 refused or failed, 2 bad arguments.
 - Results go to stdout, counts and progress to stderr; read commands take `--json`.
-- In a repo without `.groundwork/config.json`, every hook exits 0 and every other command says to
-  run `groundwork init`.
+- In a repo without `.groundwork/config.jsonc`, every hook exits 0 and every other command says to
+  run `groundwork adopt`.
+
+## Runner harnesses
+
+`node rh/<name>.rh.mjs` runs one round; `groundwork tune` and `groundwork cleanup` will call them.
+Both take the same flags, and `--help` lists each harness's own jobs:
+
+| Flag | Does |
+|---|---|
+| `--repo`, `--round`, `--out`, `--base` | which repo, the round's name, where its records go, the ref it builds on |
+| `--from <job>` | reruns the round from this job, reusing the records of every job before it |
+| `--until <job>` | stops after this job; `--until plan` surveys without changing anything |
+| `--classes`, `--items` | narrows tune or cleanup to these ids |
+| `--keep` | keeps every worktree |
 
 ## MCP tools for agents
 
