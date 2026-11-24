@@ -45,42 +45,38 @@ A person, a schedule or a count starts it; no AI decides which RH runs next. Cod
 step, and each AI step is a fresh headless Claude session with no shell, returning JSON that code
 checks against a schema. groundwork has two, `rh/tune.rh.mjs` and `rh/cleanup.rh.mjs`.
 
-Each harness is a short composition of jobs, one job per file under `jobs/`. This is cleanup:
+Each harness is an async function that calls its jobs in order, one job per file under `jobs/`.
+A job is a plain function: it takes `rh` and its inputs as arguments and returns a value. The
+harness keeps each value in a variable, passes it to the next job, and decides with plain `if`
+statements when an item ends. This is cleanup's loop over its plan:
 
 ```js
-stage("survey", [checkout, report, triage, plan]),
-stage("clean", each("plan", { as: "entry", worktree: "cleanup", line, done: "merged", gives: "outcomes" },
-  [clean, gate, describe, ship, evaluate, merge])),
-stage("learn", [observeFindings]),
+for (const entry of plan) {
+  await rh.inWorktree(`cleanup-${entry.id}`, line(entry), async (wt) => {
+    const cleaned = wt.record("clean", await clean(rh, { entry, worktree: wt.path, base }));
+    if (!cleaned.answer) return wt.end("clean-failed", { keep: true });
+    const gate = wt.record("gate", await runGate(rh, { worktree: wt.path, base }));
+    if (!gate.pass) return wt.end("gate-failed", { keep: true });
+    // describe, ship, evaluate, then merge on PASS
+  });
+}
 ```
 
-A job's file declares what it owns in an `export const meta` literal, which env-map reads without
-running it:
+`rh` holds what every job shares: `io`, the config, the round's records, and three calls from
+`lib/harness/`.
 
-- **`needs`**: the data it receives, either a value an earlier job gave or a param. The harness's
-  `prepare` computes the params from the command line and the config: `repo`, `round`, `base`,
-  `prBase` and `only`. A job is handed only what it names here.
-- **`gives`**: the one value it owns.
-- **`effects`**: the side effects it causes, as `kind:target`. The kinds are `git`, `gh`,
-  `worktree`, `runs`, `writes` and `appends`, e.g. `gh:pr-create` or
-  `appends:.groundwork/observations/cleanup.jsonl`. A session that edits files or runs its role's
-  tools declares that too, as `writes:<worktree>` and `runs:role tools in <worktree>`.
-- **`brief` and `session`**, on a session job: the brief it starts from and its default settings,
-  which the config's `sessions["<job id>"]` overrides.
-
-A harness whose job needs something nothing supplies fails when it loads, before any session
-starts. `lib/harness/` composes jobs with four shapes, and `lib/harness.mjs` exports them:
-
-| Shape | Does |
+| Call | Does |
 |---|---|
-| `stage(name, steps)` | runs steps in order; a job can `defer` a cleanup to the stage's end, as cleanup's checkout does |
-| `each(key, opts, steps)` | runs steps once per item, each in a fresh worktree, and writes one `runs.jsonl` line per item |
-| `retry(n, steps)` | reruns the group when its last job stops, handing that failure to the group as `failure` |
-| `stop(outcome, { keep })` | ends an item's pipeline, or the round at the top level; `keep` keeps the worktree to look at |
+| `rh.step(name, fn)` | runs `fn` and saves its value as `<round>/<name>.json`. With `--from <name>`, the steps before it load their saved value instead of running; `--until <name>` ends the round after it |
+| `rh.inWorktree(stem, fields, fn)` | runs one item in a fresh worktree and appends its line to `runs.jsonl`: `fields`, every value `wt.record` saved, and the outcome `wt.end` gave. The worktree is removed unless the item ends with `keep: true` or throws |
+| `rh.session(meta, spec)` | runs one headless session from the job's brief, on the settings in its `meta`, which the config's `sessions["<job id>"]` overrides. With `accept`, a rejected answer gets one fresh session told why |
 
-Each top-level job's value is saved as `<round>/<gives>.json`. `--from <job>` reruns a round from
-that job on those records, and `--until <job>` stops after it. `describeHarness` returns the whole
-composition as data. `jobs/shared/` holds the gate and ship, which both harnesses use.
+A job's file also declares an `export const meta` literal, which env-map reads without running it:
+its `id` and `why`, its side effects as `kind:target`, and for a session its brief and settings.
+The effect kinds are `git`, `gh`, `worktree`, `runs`, `writes` and `appends`, e.g. `gh:pr-create`
+or `appends:.groundwork/observations/cleanup.jsonl`. A session that edits files or runs its role's
+tools declares `writes:<worktree>` and `runs:role tools in <worktree>`. `jobs/shared/` holds the
+gate and ship, which both harnesses call.
 
 ## What a tuned repo holds
 

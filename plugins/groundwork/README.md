@@ -20,11 +20,11 @@ Start at [`specs/ARCHITECTURE.md`](specs/ARCHITECTURE.md).
 |---|---|
 | `specs/` | the contract, in the manage-specs format |
 | `bin/groundwork.mjs` | the CLI: people, hooks and git hooks call it |
-| `lib/` | the engine, one folder per mechanic, and `harness/`, which declares, checks, runs and gives a command line to a runner harness |
+| `lib/` | the engine, one folder per mechanic, and `harness/`, which runs a runner harness and gives it `rh` and a command line |
 | `mcp/` | the typed tools agents call in place of the CLI |
 | `hooks/` | session hooks; each does nothing in a repo without `.groundwork/config.jsonc` |
-| `rh/` | runner harnesses (`*.rh.mjs`): tune and cleanup, each a short composition of jobs |
-| `jobs/` | one file per job, declaring what it needs, gives and changes; `shared/` holds the gate and ship |
+| `rh/` | runner harnesses (`*.rh.mjs`): tune and cleanup, each an async function that calls its jobs in order |
+| `jobs/` | one function per file, with a `meta` naming why it exists and what it changes; `shared/` holds the gate and ship |
 | `briefs/` | the brief each runner harness session starts from |
 | `skills/` | `adopt`, `tune` and `cleanup`, typed by a person |
 | `templates/` | what `groundwork install` writes into a repo |

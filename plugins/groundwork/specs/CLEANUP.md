@@ -22,24 +22,21 @@ tags: [cleanup, doors]
 base (`cleanup.base`, `origin/cleanup` by default), so a round runs on the settings that branch was
 merged with.
 
-```js
-stage("survey", [checkout, report, triage, plan]),
-stage("clean", each("plan", { as: "entry", worktree: "cleanup", line, done: "merged", gives: "outcomes" },
-  [clean, gate, describe, ship, evaluate, merge])),
-stage("learn", [observeFindings]),
-```
+`cleanup()` in that file makes a detached checkout of the base, runs the report and triage steps
+in it, removes it, and plans the real items. Then it runs each item in its own worktree, and finally
+records the evaluator's findings.
 
-| Job | Done by | Gives |
+| Job | Done by | Returns |
 |---|---|---|
 | `jobs/cleanup/checkout.mjs` | code | a detached checkout of the base, removed when the survey ends |
 | `jobs/cleanup/report.mjs` | `lib/cleanup/report.mjs` on that checkout | `report.json` and `report.md` |
 | `jobs/cleanup/triage.mjs` | a read-only session from `briefs/cleanup-triage.md`; its schema has one entry per report id | each item real or pedantic, with a reason and a plan |
 | `jobs/cleanup/plan.mjs` | code | the real items in rank order, narrowed by `--items` |
 | `jobs/cleanup/clean.mjs` | a session per item from `briefs/cleanup-clean.md`, on the agent-tools `cleanup` role, in the item's own worktree | the cleaner's account |
-| `jobs/shared/gate.mjs` | the repo's gate | pass, or the item stops with its worktree kept |
+| `jobs/shared/gate.mjs` | the repo's gate | pass or fail, with the output's tail |
 | `jobs/cleanup/describe.mjs`, `jobs/shared/ship.mjs` | code | a PR into `cleanup.prBase` |
-| `jobs/cleanup/evaluate.mjs` | a session from `briefs/cleanup-evaluate.md`, on the `verify` role | PASS, or FAIL with evidence; anything but PASS leaves the PR open |
-| `jobs/cleanup/merge.mjs` | `gh pr merge` | the PR merged into the cleanup branch |
+| `jobs/cleanup/evaluate.mjs` | a session from `briefs/cleanup-evaluate.md`, on the `verify` role | PASS, FAIL with evidence, or INVALID; anything but PASS leaves the PR open |
+| `jobs/cleanup/merge.mjs` | `gh pr merge` | the PR merged into the cleanup branch, or gh's refusal |
 | `jobs/cleanup/observe-findings.mjs` | code, once every item has run | each evidenced finding, on any verdict, appended to `.groundwork/observations/cleanup.jsonl` |
 
 A rejected triage gets one fresh session told why. A FAIL with no evidence is recorded as INVALID.

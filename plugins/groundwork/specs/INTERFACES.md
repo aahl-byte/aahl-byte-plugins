@@ -28,13 +28,14 @@ tags: [cli, mcp, hooks]
 ## Runner harnesses
 
 `node rh/<name>.rh.mjs` runs one round; `groundwork tune` and `groundwork cleanup` will call them.
-Both take the same flags, and `--help` lists each harness's own jobs:
+Both take the same flags. A step is a value the harness saves in the round folder, such as
+`report`, `triage` or `plan`:
 
 | Flag | Does |
 |---|---|
 | `--repo`, `--round`, `--out`, `--base` | which repo, the round's name, where its records go, the ref it builds on |
-| `--from <job>` | reruns the round from this job, reusing the records of every job before it |
-| `--until <job>` | stops after this job; `--until plan` surveys without changing anything |
+| `--from <step>` | reruns the round from this step, loading the saved `<step>.json` of every step before it |
+| `--until <step>` | stops after this step; `--until plan` surveys without changing anything |
 | `--classes`, `--items` | narrows tune or cleanup to these ids |
 | `--keep` | keeps every worktree |
 
