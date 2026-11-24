@@ -1,14 +1,11 @@
 // Collects the misses waiting to be classified.
 import fs from "node:fs";
 import path from "node:path";
-import { job, stop } from "../../lib/harness.mjs";
 import { MINUTE } from "../../lib/rh.mjs";
 
 export const meta = {
   id: "tune.collect",
-  why: "Gathers every recorded miss not yet used by a shipped fix, and ends the round when too few remain to make a class.",
-  needs: ["repo"],
-  gives: "pending",
+  why: "Gathers every recorded miss not yet used by a shipped fix.",
   effects: [],
 };
 
@@ -40,14 +37,10 @@ export function pendingObservations(repo, { now, sinceDays, shipped }) {
   return { observations: [...byKey.values()].sort((a, b) => String(a.at).localeCompare(String(b.at))), unreadable };
 }
 
-export default job({
-  ...meta,
-  async run({ io, cfg, rec, round }, { repo }) {
-    const repeats = cfg.observe?.repeatsBeforeConvert ?? 2;
-    const shipped = new Set(rec.runs().filter((r) => r.outcome === "pr-open").flatMap((r) => r.observations ?? []));
-    const { observations, unreadable } = pendingObservations(repo, { now: io.now(), sinceDays: cfg.observe?.sinceDays ?? 30, shipped });
-    for (const at of unreadable) io.log(`${round}: skipping the unreadable observation at ${at}`);
-    if (observations.length < repeats) return stop("too-few", { value: observations });
-    return observations;
-  },
-});
+/** The misses waiting to be classified, oldest first. */
+export async function collect(rh, { repo }) {
+  const shipped = new Set(rh.rec.runs().filter((r) => r.outcome === "pr-open").flatMap((r) => r.observations ?? []));
+  const { observations, unreadable } = pendingObservations(repo, { now: rh.io.now(), sinceDays: rh.cfg.observe?.sinceDays ?? 30, shipped });
+  for (const at of unreadable) rh.log(`skipping the unreadable observation at ${at}`);
+  return observations;
+}

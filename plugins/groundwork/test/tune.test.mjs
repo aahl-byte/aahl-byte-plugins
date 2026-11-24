@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import tune from "../rh/tune.rh.mjs";
+import { harness as tune } from "../rh/tune.rh.mjs";
 import { checkClasses, classifySchema } from "../jobs/tune/classify.mjs";
 import { runHarness } from "../lib/harness.mjs";
 import { groundwork } from "../lib/rh.mjs";
@@ -156,7 +156,7 @@ test("a class with no rule to prove still runs the gate before its PR", async ()
 test("a question, a no-change answer or a red gate opens nothing", async () => {
   const asks = world({ build: (s, f) => ({ ...f, outcome: "question", question: "Which logger?" }) });
   assert.deepEqual(
-    (await runTune({ repo: asks.repo, classes: ["tsconfig-rewrite"] }, asks.io)).outcomes.map((o) => [o.outcome, o.build.question]),
+    (await runTune({ repo: asks.repo, classes: ["tsconfig-rewrite"] }, asks.io)).outcomes.map((o) => [o.outcome, o.build.answer.question]),
     [["question", "Which logger?"]]
   );
   const tool = world({ build: (s, f) => ({ ...f, outcome: "no-change", notes: "needs an AppStart tool" }), status: "" });

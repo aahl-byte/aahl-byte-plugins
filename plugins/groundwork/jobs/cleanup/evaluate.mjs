@@ -1,13 +1,11 @@
 // Has an independent session judge one cleanup PR.
 import fs from "node:fs";
-import { sessionJob, stop } from "../../lib/harness.mjs";
+import path from "node:path";
 import { itemBlock } from "./clean.mjs";
 
 export const meta = {
   id: "cleanup.evaluate",
   why: "Judges each PR with a session that did not write it, and needs evidence for every failure it claims.",
-  needs: ["entry", "clean", "pr", "worktree", "branch", "base"],
-  gives: "evaluate",
   effects: ["writes:<round>/<branch>.diff", "runs:role tools in <worktree>"],
   brief: "cleanup-evaluate",
   session: { role: "verify", model: "fable", effort: "high", timeoutMin: 150 },
@@ -53,31 +51,31 @@ export function checkVerdict(v) {
 
 const INLINE_DIFF_BYTES = 60_000;
 
-export default sessionJob({
-  ...meta,
-  schema: VERDICT_SCHEMA,
-  async prompt({ entry, clean, pr, worktree, branch, base }, { io, rec }) {
-    const diff = (await io.run("git", ["diff", `${base}...HEAD`], { cwd: worktree })).stdout;
-    const diffFile = rec.file(`${branch}.diff`);
-    fs.writeFileSync(diffFile, diff);
-    const inline = Buffer.byteLength(diff) <= INLINE_DIFF_BYTES ? diff : `${diff.slice(0, INLINE_DIFF_BYTES)}\n[cut; the whole diff is ${diffFile}]`;
-    return [
+/** Has a session that did not write the PR judge it, given the PR's diff. Returns the answer, the checked verdict and the session. */
+export async function evaluate(rh, { entry, cleaned, pr, worktree, base }) {
+  const branch = path.basename(worktree);
+  const diff = (await rh.io.run("git", ["diff", `${base}...HEAD`], { cwd: worktree })).stdout;
+  const diffFile = rh.rec.file(`${branch}.diff`);
+  fs.writeFileSync(diffFile, diff);
+  const inline = Buffer.byteLength(diff) <= INLINE_DIFF_BYTES ? diff : `${diff.slice(0, INLINE_DIFF_BYTES)}\n[cut; the whole diff is ${diffFile}]`;
+  const { answer, session } = await rh.session(meta, {
+    cwd: worktree,
+    schema: VERDICT_SCHEMA,
+    prompt: [
       itemBlock(entry),
       "",
       "## The cleaner's account",
       "",
-      ...(clean.changes ?? []).map((c) => `- ${c}`),
-      `behavior: ${clean.behavior ?? "(none given)"}`,
+      ...(cleaned.changes ?? []).map((c) => `- ${c}`),
+      `behavior: ${cleaned.behavior ?? "(none given)"}`,
       "",
       `## The PR: ${pr}`,
       "",
       "```diff",
       inline,
       "```",
-    ].join("\n");
-  },
-  result(answer, needs, env, session) {
-    const value = { ...answer, verdict: checkVerdict(answer), findings: answer?.findings ?? [], session };
-    return value.verdict === "PASS" ? value : stop("left-open", { value });
-  },
-});
+    ].join("\n"),
+    log: `${branch}.evaluate`,
+  });
+  return { answer, verdict: checkVerdict(answer), session };
+}

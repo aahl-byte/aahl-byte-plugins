@@ -1,7 +1,7 @@
 // A tune round's summary.md: the classes, the questions for a person and each class's outcome.
 import { MINUTE } from "../rh.mjs";
 
-export function tuneSummary({ round, base, pending = [], classes, outcomes = [] }, { cfg }) {
+export function tuneSummary({ pending = [], classes, outcomes = [] }, { round, base, cfg }) {
   const out = [`# Tune ${round}`, "", `Base ${base}. ${pending.length} observations pending; a class needs ${cfg.observe?.repeatsBeforeConvert ?? 2}.`, ""];
   if (classes) {
     out.push("## Classes", "", "| class | fix | misses | plan |", "|---|---|---|---|");

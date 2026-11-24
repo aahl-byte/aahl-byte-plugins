@@ -1,14 +1,11 @@
 // Builds one class's fix in its own worktree.
 import fs from "node:fs";
 import path from "node:path";
-import { sessionJob, stop } from "../../lib/harness.mjs";
 import { PLUGIN, hasChanges } from "../../lib/rh.mjs";
 
 export const meta = {
   id: "tune.build",
   why: "Writes the fix for one mistake class, proven against the class's own violation.",
-  needs: ["cls", "pending", "worktree", "base", "failure"],
-  gives: "build",
   effects: ["writes:<worktree>", "runs:role tools in <worktree>"],
   brief: "tune-build",
   session: { role: "dev", model: "opus", effort: "xhigh", timeoutMin: 120 },
@@ -40,17 +37,17 @@ function classBlock(cls, pending) {
   ].join("\n");
 }
 
-export default sessionJob({
-  ...meta,
-  gateEnv: true,
-  schema: ({ cls }) => buildSchema(cls.id),
-  prompt: ({ cls, pending }) => classBlock(cls, pending),
-  async result(answer, { worktree }, { io }, session) {
-    const value = { ...answer, session };
-    if (!answer) return stop("build-failed", { keep: true, value });
-    const changed = await hasChanges(io, worktree);
-    if (answer.outcome === "question") return stop("question", { keep: changed, value });
-    if (answer.outcome === "no-change" || !changed) return stop("no-change", { keep: changed, value });
-    return value;
-  },
-});
+const failureBlock = (failure) =>
+  ["", "## The last attempt failed", "", "Its changes are still in this worktree. Fix them so the check below passes.", "", "```", failure, "```"].join("\n");
+
+/** Builds one class's fix in `worktree`. Returns the session's answer, the session, and whether the worktree changed. */
+export async function build(rh, { cls, pending, worktree, base, failure, attempt }) {
+  const { answer, session } = await rh.session(meta, {
+    cwd: worktree,
+    base,
+    schema: buildSchema(cls.id),
+    prompt: [classBlock(cls, pending), failure ? failureBlock(failure) : ""].join("\n"),
+    log: `${path.basename(worktree)}.build-${attempt}`,
+  });
+  return { answer, session, changed: await hasChanges(rh.io, worktree) };
+}

@@ -1,22 +1,16 @@
-// Makes a detached checkout of the cleanup base for the report and triage to read.
-import { job } from "../../lib/harness.mjs";
+// A detached checkout of the cleanup base, for the report and triage to read.
 import { worktrees } from "../../lib/rh.mjs";
 
 export const meta = {
   id: "cleanup.checkout",
-  why: "Gives the report and triage the base as committed, untouched by any work in progress, and removes it after the survey.",
-  needs: ["repo", "base", "round"],
-  gives: "checkout",
+  why: "Gives the report and triage the base as committed, untouched by any work in progress.",
   effects: ["worktree:detached"],
 };
 
-export default job({
-  ...meta,
-  record: false,
-  async run({ io, cfg, defer }, { repo, base, round }) {
-    const wts = worktrees(io, repo, cfg, base);
-    const dir = await wts.createDetached(`cleanup-${round}`);
-    defer(() => wts.remove(`cleanup-${round}`));
-    return dir;
-  },
-});
+/** Makes the checkout `cleanup-<round>` and returns its path. */
+export const createCheckout = (rh, { repo, base, round }) => worktrees(rh.io, repo, rh.cfg, base).createDetached(`cleanup-${round}`);
+
+/** Removes the checkout, unless the round runs with --keep. */
+export async function removeCheckout(rh, { repo, base, round }) {
+  if (!rh.keep) await worktrees(rh.io, repo, rh.cfg, base).remove(`cleanup-${round}`);
+}

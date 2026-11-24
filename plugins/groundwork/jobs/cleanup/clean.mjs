@@ -1,12 +1,10 @@
 // Cleans one real item in its own worktree.
-import { sessionJob, stop } from "../../lib/harness.mjs";
+import path from "node:path";
 import { hasChanges } from "../../lib/rh.mjs";
 
 export const meta = {
   id: "cleanup.clean",
   why: "Fixes one leak in a fresh no-shell session, so no item inherits another's context.",
-  needs: ["entry", "worktree", "base"],
-  gives: "clean",
   effects: ["writes:<worktree>", "writes:<worktree>/doors/flags.json", "runs:role tools in <worktree>"],
   brief: "cleanup-clean",
   session: { role: "cleanup", model: "opus", effort: "high", timeoutMin: 120 },
@@ -52,16 +50,14 @@ export function itemBlock(entry) {
   return out.join("\n");
 }
 
-export default sessionJob({
-  ...meta,
-  gateEnv: true,
-  schema: CLEANER_SCHEMA,
-  prompt: ({ entry }, { rec }) => [itemBlock(entry), "", `The round's report is ${rec.file("report.md")}.`].join("\n"),
-  async result(answer, { worktree }, { io }, session) {
-    const value = { ...answer, session };
-    if (!answer) return stop("clean-failed", { keep: true, value });
-    const changed = await hasChanges(io, worktree);
-    if (answer.outcome === "no-change" || !changed) return stop("no-change", { keep: changed, value });
-    return value;
-  },
-});
+/** Cleans one item in `worktree`. Returns the session's answer, the session, and whether the worktree changed. */
+export async function clean(rh, { entry, worktree, base }) {
+  const { answer, session } = await rh.session(meta, {
+    cwd: worktree,
+    base,
+    schema: CLEANER_SCHEMA,
+    prompt: [itemBlock(entry), "", `The round's report is ${rh.rec.file("report.md")}.`].join("\n"),
+    log: `${path.basename(worktree)}.clean`,
+  });
+  return { answer, session, changed: await hasChanges(rh.io, worktree) };
+}

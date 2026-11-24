@@ -1,14 +1,11 @@
 // Groups the pending misses into mistake classes, each with the strongest fix that would stop it.
 import fs from "node:fs";
 import path from "node:path";
-import { sessionJob } from "../../lib/harness.mjs";
 import { PLUGIN } from "../../lib/rh.mjs";
 
 export const meta = {
   id: "tune.classify",
   why: "Decides which misses share a cause and which kind of fix stops each class.",
-  needs: ["pending", "repo", "round"],
-  gives: "classes",
   effects: [],
   brief: "tune-classify",
   session: { tools: ["Read", "Grep", "Glob"], model: "sonnet", effort: "high", timeoutMin: 60 },
@@ -54,21 +51,23 @@ export function checkClasses(answer, keys, repeats) {
   return errors;
 }
 
-const repeatsOf = (cfg) => cfg.observe?.repeatsBeforeConvert ?? 2;
-
-export default sessionJob({
-  ...meta,
-  schema: ({ pending }) => classifySchema(pending.map((o) => o.key)),
-  prompt: ({ pending }, { rec, cfg }) =>
-    [
+/** Groups the pending misses into classes; returns the accepted answer with the round and its session. */
+export async function classify(rh, { pending, repo }) {
+  const keys = pending.map((o) => o.key);
+  const repeats = rh.cfg.observe?.repeatsBeforeConvert ?? 2;
+  const { answer, session } = await rh.session(meta, {
+    cwd: repo,
+    schema: classifySchema(keys),
+    prompt: [
       "## This round",
       "",
-      `The round folder is ${rec.dir}; the observations are ${rec.file("pending.json")}, ${pending.length} of them.`,
-      `A class needs at least ${repeatsOf(cfg)} observations. Return the classes as structured output.`,
+      `The round folder is ${rh.rec.dir}; the observations are ${rh.rec.file("pending.json")}, ${pending.length} of them.`,
+      `A class needs at least ${repeats} observations. Return the classes as structured output.`,
     ].join("\n"),
-  accept(answer, { pending }, { cfg }) {
-    const errors = checkClasses(answer, pending.map((o) => o.key), repeatsOf(cfg));
-    return errors.length ? { errors } : { value: answer };
-  },
-  result: (answer, { round }, env, session) => ({ ...answer, round, session }),
-});
+    accept(a) {
+      const errors = checkClasses(a, keys, repeats);
+      return errors.length ? { errors } : { value: a };
+    },
+  });
+  return { ...answer, round: rh.round, session };
+}

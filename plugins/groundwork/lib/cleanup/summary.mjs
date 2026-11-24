@@ -1,7 +1,7 @@
 // A cleanup round's summary.md: the report's sections, the triage, the plan and each item's outcome.
 import { MINUTE } from "../rh.mjs";
 
-export function cleanupSummary({ round, report, triage, plan, outcomes = [] }) {
+export function cleanupSummary({ report, triage, plan, outcomes = [] }, { round }) {
   const out = [`# Cleanup ${round}`, ""];
   if (report) out.push(`report at ${report.head ?? "(no head)"}: ${report.items.length} items (${Object.entries(report.sections).map(([k, s]) => `${k} ${s.count}`).join(", ")})`);
   if (triage) {

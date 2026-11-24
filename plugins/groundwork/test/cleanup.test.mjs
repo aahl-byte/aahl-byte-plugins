@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import cleanup from "../rh/cleanup.rh.mjs";
+import { harness as cleanup } from "../rh/cleanup.rh.mjs";
 import { CLEANER_SCHEMA } from "../jobs/cleanup/clean.mjs";
 import { VERDICT_SCHEMA } from "../jobs/cleanup/evaluate.mjs";
 import { runHarness } from "../lib/harness.mjs";
@@ -201,4 +201,13 @@ test("a rerun of an item gets a fresh worktree and branch name, never the old on
 test("the config is read from the cleanup base, and a base without one stops the round", async () => {
   const w = world();
   await assert.rejects(runCleanup({ repo: w.repo, round: "round-0", until: "plan", base: "origin/main" }, w.io), /not committed at origin\/main/);
+});
+
+test("a refused merge is recorded as merge-failed with gh's message", async () => {
+  const w = world();
+  const run = w.io.run;
+  w.io.run = async (program, args, opts) => (program === "gh" && args[1] === "merge" ? fail("", "Pull request is not mergeable") : run(program, args, opts));
+  await runCleanup({ repo: w.repo, round: "round-1", items: ["raw-components-screen"] }, w.io);
+  const [line] = readLines(path.join(rounds(w.repo), "runs.jsonl"));
+  assert.deepEqual([line.outcome, line.error, line.merge.ok], ["merge-failed", "Pull request is not mergeable", false]);
 });
