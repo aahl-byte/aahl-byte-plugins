@@ -15,7 +15,6 @@ import { PLUGIN, fail, fakeRh, ok, readLines, tmpDir, type FakeRun } from "./hel
 
 const REPORT: Report = JSON.parse(fs.readFileSync(path.join(PLUGIN, "test/fixtures/cleanup-report.json"), "utf8"));
 const TRIAGE: Triage = {
-  round: "round-1",
   items: REPORT.items.map((i, n): Triage["items"][number] => (n === 0 ? { id: i.id, verdict: "real", reason: "five raw controls", plan: "render the ui doors", rank: 1 } : { id: i.id, verdict: "pedantic", reason: "reads fine" })),
 };
 const ENTRY: PlanEntry = { id: REPORT.items[0].id, item: REPORT.items[0], verdict: "real", reason: "five raw controls", plan: "render the ui doors" };
@@ -37,7 +36,7 @@ test("triageReport runs read-only in the checkout and gets one fresh session whe
   const answers = [{ items: {} }, { items: Object.fromEntries(TRIAGE.items.map(({ id, ...t }) => [id, t])) }];
   const w = await rh({ session: (s, n) => ({ exit: 0, structured: answers[n - 1] }) });
   const t = await triageReport(w.rh, { report: REPORT, checkout: "/tree", base: "origin/cleanup" });
-  assert.deepEqual([w.sessions.length, w.sessions[0].cwd, w.sessions[0].tools, t.round, t.head], [2, "/tree", ["Read", "Grep", "Glob"], "round-1", REPORT.head]);
+  assert.deepEqual([w.sessions.length, w.sessions[0].cwd, w.sessions[0].tools], [2, "/tree", ["Read", "Grep", "Glob"]]);
   assert.match(w.sessions[1].prompt, /not triaged/);
   assert.equal(t.items.filter((i) => i.verdict === "real").length, 1);
 });

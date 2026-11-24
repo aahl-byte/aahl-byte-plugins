@@ -2,8 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { PLUGIN, hasChanges } from "../../lib/rh.ts";
-import type { JobMeta, Rh } from "../../lib/types.ts";
-import type { BuildAnswer, Built, MistakeClass, Observation } from "../../lib/tune/types.ts";
+import type { Changed, JobMeta, Rh } from "../../lib/types.ts";
+import type { BuildAnswer, MistakeClass, Observation } from "../../lib/tune/types.ts";
 
 export const meta = {
   id: "tune.build",
@@ -46,7 +46,7 @@ const failureBlock = (failure: string) =>
 export async function build(
   rh: Pick<Rh, "io" | "session">,
   { cls, pending, worktree, base, failure, attempt }: { cls: MistakeClass; pending: Observation[]; worktree: string; base: string; failure: string | null; attempt: number }
-): Promise<Built> {
+): Promise<Changed<BuildAnswer>> {
   const { answer, session } = await rh.session<BuildAnswer>(meta, {
     cwd: worktree,
     base,

@@ -53,12 +53,12 @@ export function checkClasses(answer: Partial<Classes>, keys: string[], repeats: 
   return errors;
 }
 
-/** Groups the pending misses into classes; returns the accepted answer with the round and its session. */
-export async function classify(rh: Pick<Rh, "cfg" | "rec" | "round" | "session">, { pending, repo }: { pending: Observation[]; repo: string }): Promise<Classes & { session: SessionSummary }> {
+/** Groups the pending misses into classes; returns the accepted answer and its session. */
+export async function classify(rh: Pick<Rh, "cfg" | "rec" | "session">, { pending, repo }: { pending: Observation[]; repo: string }): Promise<Classes & { session: SessionSummary }> {
   const keys = pending.map((o) => o.key);
   const repeats = rh.cfg.observe?.repeatsBeforeConvert ?? 2;
   rh.rec.write("pending.json", pending);
-  const { answer, session } = await rh.session<Omit<Classes, "round">>(meta, {
+  const { answer, session } = await rh.session<Classes>(meta, {
     cwd: repo,
     schema: classifySchema(keys),
     prompt: [
@@ -69,8 +69,8 @@ export async function classify(rh: Pick<Rh, "cfg" | "rec" | "round" | "session">
     ].join("\n"),
     accept(a) {
       const errors = checkClasses(a as Partial<Classes>, keys, repeats);
-      return errors.length ? { errors } : { value: a as Omit<Classes, "round"> };
+      return errors.length ? { errors } : { value: a as Classes };
     },
   });
-  return { ...answer, round: rh.round, session };
+  return { ...answer, session };
 }

@@ -4,9 +4,6 @@
   "description": "What the classify session returns for one tune round: mistake classes with the fix each needs, the observations it skipped, and any question for a person.",
   "type": "object",
   "properties": {
-    "round": {
-      "type": "string"
-    },
     "classes": {
       "type": "array",
       "items": {
@@ -114,7 +111,6 @@
   },
   "additionalProperties": false,
   "required": [
-    "round",
     "classes",
     "skipped",
     "questions"

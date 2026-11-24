@@ -12,8 +12,8 @@ import { line } from "../jobs/tune/plan.ts";
 import { build } from "../jobs/tune/build.ts";
 import { prove } from "../jobs/tune/prove.ts";
 import { describe } from "../jobs/tune/describe.ts";
-import type { Harness, HarnessOptions, Io, Rh, RoundParams, RunLine } from "../lib/types.ts";
-import type { Built, Proof, TuneCache } from "../lib/tune/types.ts";
+import type { Changed, Harness, HarnessOptions, Io, Rh, RoundParams, RunLine } from "../lib/types.ts";
+import type { BuildAnswer, Proof, TuneCache } from "../lib/tune/types.ts";
 
 export const meta = {
   why: "Turns repeated agent mistakes into fixes proven on the real violation, with every git step in code.",
@@ -53,7 +53,7 @@ export async function tune(rh: Rh, { prBase, only }: RoundParams): Promise<RunLi
       let failure: string | null = null;
 
       for (let attempt = 1; ; attempt++) {
-        const built: Built = await build(rh, { cls, pending, worktree: wt.path, base, failure, attempt });
+        const built: Changed<BuildAnswer> = await build(rh, { cls, pending, worktree: wt.path, base, failure, attempt });
         log.build = built;
         if (!built.answer) return { outcome: "build-failed", keep: true };
         if (built.answer.outcome === "question") return { outcome: "question", keep: built.changed };

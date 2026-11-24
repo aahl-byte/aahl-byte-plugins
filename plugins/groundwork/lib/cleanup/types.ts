@@ -1,5 +1,5 @@
 // The cleanup harness's data: the report, the triage, a plan entry, and what the cleaner and evaluator return.
-import type { Asked, Change, GateResult, RunLine, SessionSummary } from "../types.ts";
+import type { Asked, Change, Changed, GateResult, RunLine, SessionSummary } from "../types.ts";
 
 /** One leak the report found. */
 export interface ReportItem {
@@ -35,8 +35,6 @@ export interface Judgment {
 
 /** triage.json: each report item judged, ranked real items first. */
 export interface Triage {
-  round?: string;
-  head?: string | null;
   items: (Judgment & { id: string })[];
   session?: SessionSummary;
 }
@@ -55,11 +53,6 @@ export interface CleanAnswer {
   behavior: string;
   flags?: string[];
   notes?: string;
-}
-
-/** A cleaner session's answer and cost, and whether the worktree changed. */
-export interface Cleaned extends Asked<CleanAnswer> {
-  changed: boolean;
 }
 
 export interface Finding {
@@ -87,10 +80,9 @@ export interface CleanupLine extends RunLine {
   title: string;
   size: ReportItem["size"];
   triage: Pick<Judgment, "verdict" | "reason" | "plan">;
-  clean?: Cleaned;
+  clean?: Changed<CleanAnswer>;
   gate?: GateResult;
   change?: Change;
-  pr?: string;
   evaluate?: Evaluation;
   merge?: { ok: boolean; error?: string };
 }

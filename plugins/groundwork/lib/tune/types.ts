@@ -1,5 +1,5 @@
 // The tune harness's data: an observation, the classify session's classes, and what a build returns.
-import type { Asked, Change, GateResult, RunLine } from "../types.ts";
+import type { Change, Changed, GateResult, RunLine } from "../types.ts";
 
 /** One recorded miss, a line of .groundwork/observations/<source>.jsonl (schemas/observation.schema.json). */
 export interface Observation {
@@ -28,7 +28,6 @@ export interface MistakeClass {
 
 /** The classify session's answer, with the round it belongs to. */
 export interface Classes {
-  round: string;
   classes: MistakeClass[];
   skipped: { key: string; why: string }[];
   questions: { class?: string; question: string }[];
@@ -46,11 +45,6 @@ export interface BuildAnswer {
   notes?: string;
 }
 
-/** A build session's answer and cost, and whether the worktree changed. */
-export interface Built extends Asked<BuildAnswer> {
-  changed: boolean;
-}
-
 /** Whether each rule failed its violation and passed clean code. */
 export interface Proof {
   pass: boolean;
@@ -64,11 +58,10 @@ export interface TuneLine extends RunLine {
   class: string;
   fix: FixKind;
   observations: string[];
-  build?: Built;
+  build?: Changed<BuildAnswer>;
   prove?: Proof;
   gate?: GateResult;
   change?: Change;
-  pr?: string;
 }
 
 /** A tune round's cache.json: each job's value, and each class's line by class id. */

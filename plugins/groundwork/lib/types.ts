@@ -140,6 +140,11 @@ export interface Asked<T> {
   session: SessionSummary;
 }
 
+/** A session's answer and cost from a worktree, and whether the worktree changed. */
+export interface Changed<T> extends Asked<T> {
+  changed: boolean;
+}
+
 /** The gate's result in a worktree. */
 export interface GateResult {
   pass: boolean;

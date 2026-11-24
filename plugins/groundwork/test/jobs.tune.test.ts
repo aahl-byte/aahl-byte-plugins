@@ -41,7 +41,7 @@ test("classify asks one read-only session with the keys pinned, and stamps the r
   const pending = await collect(source.rh, { repo: source.repo });
   const w = await fakeRh({ session: () => ({ exit: 0, structured: structuredClone(CLASSES), costUsd: 0.09 }) });
   const r = await classify(w.rh, { pending, repo: w.repo });
-  assert.deepEqual([r.round, r.classes.length, r.session.costUsd], ["round-1", 3, 0.09]);
+  assert.deepEqual([r.classes.length, r.session.costUsd], [3, 0.09]);
   const [s] = w.sessions;
   assert.deepEqual([s.tools, s.model, s.cwd, (s.schema as ClassifySchema).properties.classes.items.properties.observations.items.enum.length], [["Read", "Grep", "Glob"], "sonnet", w.repo, 8]);
   assert.match(s.prompt, /pending\.json, 8 of them/);

@@ -13,7 +13,7 @@ export const meta = {
 
 /** One read-only session in the checkout; a triage that fails validation gets one fresh session told why. */
 export async function triageReport(
-  rh: Pick<Rh, "round" | "rec" | "session">,
+  rh: Pick<Rh, "rec" | "session">,
   { report, checkout, base }: { report: Report; checkout: string; base: string }
 ): Promise<Triage> {
   const { answer, session } = await rh.session(meta, {
@@ -31,5 +31,5 @@ export async function triageReport(
       return errors.length ? { errors } : { value: candidate as Triage };
     },
   });
-  return { round: rh.round, head: report.head, items: answer.items, session };
+  return { items: answer.items, session };
 }

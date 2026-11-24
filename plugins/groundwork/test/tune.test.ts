@@ -105,7 +105,6 @@ test("every pending miss goes to one read-only classify session, keys pinned, an
   assert.match(s.prompt, /A class needs at least 2 observations/);
   const classes = cache.classes as Classes;
   assert.deepEqual(classes.classes.map((c) => c.id), ["tsconfig-rewrite", "no-app-start", "note-input-rebuilt"]);
-  assert.equal(classes.round, "round-1");
 });
 
 test("a rerun of a round skips the jobs and classes its cache holds and retries a class that errored before its PR", async () => {
