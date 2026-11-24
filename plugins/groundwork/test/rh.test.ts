@@ -6,15 +6,11 @@ import { commitSubject, groundwork, pickIds, worktrees } from "../lib/rh.ts";
 import { nextRound, roundRecords } from "../lib/harness/run.ts";
 import { parseArgs } from "../lib/harness/cli.ts";
 import type { RunLine } from "../lib/types.ts";
-import { fakeIo, fail, ok, tmpDir, type FakeRun } from "./helpers.ts";
+import { fakeIo, fail, ok, tmpDir } from "./helpers.ts";
 
-function recorder(run?: FakeRun) {
-  const { io, calls } = fakeIo({ run });
-  return { calls, io };
-}
 
 test("worktrees go through groundwork wt by default, into worktrees.dir", async () => {
-  const { calls, io } = recorder();
+  const { calls, io } = fakeIo();
   const wts = worktrees(io, "/repo", { worktrees: { dir: ".claude/worktrees" } }, "origin/staging");
   assert.equal(await wts.create("tune-x"), "/repo/.claude/worktrees/tune-x");
   await wts.remove("tune-x");
@@ -25,25 +21,25 @@ test("worktrees go through groundwork wt by default, into worktrees.dir", async 
 });
 
 test("a repo's own worktree commands in worktrees.run replace groundwork wt", async () => {
-  const { calls, io } = recorder();
+  const { calls, io } = fakeIo();
   const cfg = { worktrees: { run: { newDetached: ["node", "scripts/wt.mjs", "new", "{name}", "--base", "{base}", "--detach"] } } };
   await worktrees(io, "/repo", cfg, "origin/cleanup").createDetached("cleanup-round-1");
   assert.deepEqual(calls[0].args, ["scripts/wt.mjs", "new", "cleanup-round-1", "--base", "origin/cleanup", "--detach"]);
 });
 
 test("a failing worktree command stops with its output", async () => {
-  const { io } = recorder(() => fail("", "no such base"));
+  const { io } = fakeIo({ run: () => fail("", "no such base") });
   await assert.rejects(worktrees(io, "/repo", {}, "origin/x").create("a"), /worktree new a failed: no such base/);
 });
 
 test("a fresh name skips names taken by a worktree folder, a local branch or a remote branch", async () => {
   const repo = tmpDir();
   fs.mkdirSync(path.join(repo, ".claude/worktrees/tune-x"), { recursive: true });
-  const { io } = recorder((program, args) => {
+  const { io } = fakeIo({ run: (program, args) => {
     if (args[0] === "rev-parse") return args[3] === "refs/heads/tune-x-2" ? ok() : fail();
     if (args[0] === "ls-remote") return ok(args[3] === "tune-x-3" ? "abc\trefs/heads/tune-x-3\n" : "");
     return ok();
-  });
+  } });
   assert.equal(await worktrees(io, repo, {}, "origin/main").freshName("tune-x"), "tune-x-4");
 });
 

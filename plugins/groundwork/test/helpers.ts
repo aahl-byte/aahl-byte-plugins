@@ -2,9 +2,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { makeRh, roundRecords } from "../lib/harness/run.ts";
+import { PLUGIN } from "../lib/rh.ts";
+import type { Report } from "../lib/cleanup/types.ts";
+import type { Classes } from "../lib/tune/types.ts";
 import type { Config, Io, RunOptions, RunResult, SessionResult, SessionSpec } from "../lib/types.ts";
 
-export const PLUGIN = path.resolve(import.meta.dirname, "..");
+export { PLUGIN };
+export const EXAMPLES = path.join(PLUGIN, "examples/records");
+export const CLASSES: Classes = JSON.parse(fs.readFileSync(path.join(EXAMPLES, "rounds/tune/2026-11-28/classes.json"), "utf8"));
+export const REPORT_FILE = path.join(PLUGIN, "test/fixtures/cleanup-report.json");
+export const REPORT: Report = JSON.parse(fs.readFileSync(REPORT_FILE, "utf8"));
 
 export function tmpDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "groundwork-test-"));

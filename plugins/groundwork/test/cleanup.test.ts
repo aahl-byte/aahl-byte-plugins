@@ -9,9 +9,8 @@ import { runHarness } from "../lib/harness/run.ts";
 import { triageSchema, validateTriage } from "../lib/cleanup/triage.ts";
 import type { CleanupCache, CleanupLine, Report } from "../lib/cleanup/types.ts";
 import type { HarnessOptions, Io } from "../lib/types.ts";
-import { PLUGIN, answered, fakeIo, fail, ok, readLines, tmpDir, type FakeRun, type FakeSession } from "./helpers.ts";
+import { REPORT_FILE, answered, fakeIo, fail, ok, readLines, tmpDir, type FakeRun, type FakeSession } from "./helpers.ts";
 
-const REPORT = path.join(PLUGIN, "test/fixtures/cleanup-report.json");
 const CONFIG = `// committed at origin/cleanup
 {
   "commands": { "test": ["npm", "test"] },
@@ -45,7 +44,7 @@ function world({
     if (args[0] === "scripts/wt.mjs") return ok();
     if (args[0]?.endsWith("lib/cleanup/report.mjs")) {
       const out = args[args.indexOf("--out") + 1];
-      fs.copyFileSync(REPORT, path.join(out, "report.json"));
+      fs.copyFileSync(REPORT_FILE, path.join(out, "report.json"));
       fs.writeFileSync(path.join(out, "report.md"), "# Cleanup report\n");
       return ok("4 items");
     }
@@ -144,7 +143,7 @@ test("the triage session is read-only, on the configured model, and asked for th
   await runCleanup({ repo: w.repo, round: "round-0" }, w.io);
   const [s] = w.sessions;
   assert.deepEqual([s.model, s.effort, s.tools, s.role], ["opus", "high", ["Read", "Grep", "Glob"], undefined]);
-  assert.deepEqual(s.schema, triageSchema(JSON.parse(fs.readFileSync(REPORT, "utf8"))));
+  assert.deepEqual(s.schema, triageSchema(JSON.parse(fs.readFileSync(REPORT_FILE, "utf8"))));
   assert.equal(s.cwd, path.join(w.repo, ".claude/worktrees/cleanup-round-0"));
   assert.match(s.prompt, /report\.md/);
 });

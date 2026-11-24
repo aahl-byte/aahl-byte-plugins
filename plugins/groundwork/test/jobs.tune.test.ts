@@ -8,11 +8,9 @@ import { line } from "../jobs/tune/plan.ts";
 import { build } from "../jobs/tune/build.ts";
 import { prove } from "../jobs/tune/prove.ts";
 import { describe } from "../jobs/tune/describe.ts";
-import type { Classes, MistakeClass, BuildAnswer, TuneLine } from "../lib/tune/types.ts";
-import { PLUGIN, fail, fakeRh, ok } from "./helpers.ts";
+import type { MistakeClass, BuildAnswer, TuneLine } from "../lib/tune/types.ts";
+import { CLASSES, EXAMPLES, fail, fakeRh, ok } from "./helpers.ts";
 
-const EXAMPLES = path.join(PLUGIN, "examples/records");
-const CLASSES: Classes = JSON.parse(fs.readFileSync(path.join(EXAMPLES, "rounds/tune/2026-11-28/classes.json"), "utf8"));
 const TSCONFIG = CLASSES.classes.find((c) => c.id === "tsconfig-rewrite") as MistakeClass;
 
 type ClassifySchema = { properties: { classes: { items: { properties: { observations: { items: { enum: string[] } } } } } } };

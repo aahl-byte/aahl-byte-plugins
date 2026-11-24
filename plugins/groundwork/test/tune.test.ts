@@ -8,12 +8,10 @@ import { runHarness } from "../lib/harness/run.ts";
 import { groundwork } from "../lib/rh.ts";
 import type { HarnessOptions, Io, SessionSpec } from "../lib/types.ts";
 import type { BuildAnswer, Classes, MistakeClass, TuneCache, TuneLine } from "../lib/tune/types.ts";
-import { PLUGIN, answered, fakeIo, fail, ok, readLines, tmpDir, type Call, type FakeRun, type FakeSession } from "./helpers.ts";
+import { CLASSES, EXAMPLES, answered, fakeIo, fail, ok, readLines, tmpDir, type Call, type FakeRun, type FakeSession } from "./helpers.ts";
 
 type SchemaOf = (s: SessionSpec) => { properties: { class: { const: string }; classes: { items: { properties: { observations: { items: { enum: string[] } } } } } } };
 
-const EXAMPLES = path.join(PLUGIN, "examples/records");
-const CLASSES: Classes = JSON.parse(fs.readFileSync(path.join(EXAMPLES, "rounds/tune/2026-11-28/classes.json"), "utf8"));
 const CONFIG = `// test repo
 {
   "commands": { "test": ["npm", "test"] },

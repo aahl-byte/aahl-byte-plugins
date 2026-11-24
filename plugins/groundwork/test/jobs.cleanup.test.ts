@@ -10,10 +10,9 @@ import { describe } from "../jobs/cleanup/describe.ts";
 import { evaluate } from "../jobs/cleanup/evaluate.ts";
 import { merge } from "../jobs/cleanup/merge.ts";
 import { observeFindings } from "../jobs/cleanup/observe-findings.ts";
-import type { CleanAnswer, CleanupLine, PlanEntry, Report, Triage } from "../lib/cleanup/types.ts";
-import { PLUGIN, fail, fakeRh, ok, readLines, tmpDir, type FakeRun } from "./helpers.ts";
+import type { CleanAnswer, CleanupLine, PlanEntry, Triage } from "../lib/cleanup/types.ts";
+import { REPORT, fail, fakeRh, ok, readLines, tmpDir, type FakeRun } from "./helpers.ts";
 
-const REPORT: Report = JSON.parse(fs.readFileSync(path.join(PLUGIN, "test/fixtures/cleanup-report.json"), "utf8"));
 const TRIAGE: Triage = {
   items: REPORT.items.map((i, n): Triage["items"][number] => (n === 0 ? { id: i.id, verdict: "real", reason: "five raw controls", plan: "render the ui doors", rank: 1 } : { id: i.id, verdict: "pedantic", reason: "reads fine" })),
 };
