@@ -1,11 +1,12 @@
 // Reads a repo's groundwork config, .groundwork/config.jsonc: JSON with comments and trailing commas.
 import fs from "node:fs";
 import path from "node:path";
+import type { Config, Io } from "./types.ts";
 
 export const CONFIG_FILE = ".groundwork/config.jsonc";
 
 /** Scans `text` outside JSON strings, calling `step(i)` for each position; `step` returns the next index to look at. */
-function outsideStrings(text, step) {
+function outsideStrings(text: string, step: (i: number) => [string, number]): string {
   let out = "";
   for (let i = 0; i < text.length; ) {
     if (text[i] === '"') {
@@ -23,7 +24,7 @@ function outsideStrings(text, step) {
 }
 
 /** Parses JSONC: `//` and block comments are dropped, and so is a comma before a closing bracket. */
-export function parseJsonc(text) {
+export function parseJsonc(text: string): unknown {
   const bare = outsideStrings(text, (i) => {
     if (text.startsWith("//", i)) {
       const end = text.indexOf("\n", i);
@@ -46,15 +47,15 @@ export function parseJsonc(text) {
 }
 
 /** The config in a checkout's working tree. */
-export function readConfig(repo) {
+export function readConfig(repo: string): Config {
   const file = path.join(repo, CONFIG_FILE);
   if (!fs.existsSync(file)) throw new Error(`${file} is missing; run groundwork adopt`);
-  return parseJsonc(fs.readFileSync(file, "utf8"));
+  return parseJsonc(fs.readFileSync(file, "utf8")) as Config;
 }
 
 /** The config as committed at `ref`, so a round runs on the settings its base was merged with. */
-export async function readConfigAt(io, repo, ref) {
+export async function readConfigAt(io: Io, repo: string, ref: string): Promise<Config> {
   const r = await io.run("git", ["show", `${ref}:${CONFIG_FILE}`], { cwd: repo });
   if (r.exit !== 0) throw new Error(`${CONFIG_FILE} is not committed at ${ref}; commit it there first`);
-  return parseJsonc(r.stdout);
+  return parseJsonc(r.stdout) as Config;
 }

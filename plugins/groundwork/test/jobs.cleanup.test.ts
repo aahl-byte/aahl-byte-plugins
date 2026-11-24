@@ -103,12 +103,12 @@ test("observeFindings appends every evidenced finding, on a FAIL or a PASS, keye
     { round: "round-1", item: ENTRY.id, pr: "https://x/pull/7", finished: "2026-11-23T12:00:00Z", evaluate: { verdict: "FAIL", answer: { findings: [finding("focus ring gone", "E2E: 1 failed"), finding("vague", "  ")] } } },
     { round: "round-1", item: "other", pr: "https://x/pull/8", finished: "2026-11-23T12:00:00Z", evaluate: { verdict: "PASS", answer: { findings: [finding("a stray console.log", "grep: src/x.ts:4")] } } },
   ];
-  const lines = await observeFindings(w.rh, { outcomes, plan: [ENTRY], repo: w.repo });
+  const lines = await observeFindings({ outcomes, plan: [ENTRY], repo: w.repo });
   const written = readLines(path.join(w.repo, ".groundwork/observations/cleanup.jsonl"));
   assert.deepEqual(written, lines);
   assert.deepEqual(written.map((o) => [o.key, o.file, o.what, o.ref.pr]), [
     [`cleanup:round-1:${ENTRY.id}:1`, ENTRY.item.files[0], "focus ring gone", "https://x/pull/7"],
     ["cleanup:round-1:other:1", undefined, "a stray console.log", "https://x/pull/8"],
   ]);
-  assert.deepEqual(await observeFindings(w.rh, { outcomes: [], plan: [], repo: tmpDir() }), []);
+  assert.deepEqual(await observeFindings({ outcomes: [], plan: [], repo: tmpDir() }), []);
 });

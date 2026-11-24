@@ -4,23 +4,35 @@ import path from "node:path";
 import { askSession } from "./session.ts";
 import { inWorktree } from "./worktree.ts";
 import { nextRound, realIo, roundRecords } from "../rh.ts";
+import type { Harness, HarnessOptions, Io, Rh, RunLine } from "../types.ts";
 
-const UNTIL = Symbol("until");
+/** Thrown by rh.step to end the round after the step --until names. */
+class Until extends Error {
+  step: string;
+  constructor(step: string) {
+    super(`until ${step}`);
+    this.step = step;
+  }
+}
 
 /**
  * Runs `def.run(rh, params)`. `def.prepare(opts, io)` reads the config and works out the params. `rh` holds io, cfg,
  * the round's records and the shared calls: step, inWorktree and session. summary.md is rewritten after every step
  * and every item. Returns the round folder, every step's value by name, and every item's line as `outcomes`.
  */
-export async function runHarness(def, opts, io = realIo()) {
+export async function runHarness<P extends { base: string }>(
+  def: Harness<P>,
+  opts: HarnessOptions,
+  io: Io = realIo()
+): Promise<{ roundDir: string; until: string | null; outcomes: RunLine[]; [step: string]: unknown }> {
   const repo = opts.repo;
   const { cfg, ...params } = await def.prepare(opts, io);
   const round = opts.round ?? nextRound(opts.out ?? path.join(repo, ".groundwork", "rounds", def.name));
   const rec = roundRecords(repo, def.name, round, opts.out);
   let reachedFrom = !opts.from;
-  let until = null;
+  let until: string | null = null;
 
-  const rh = {
+  const rh: Rh = {
     io,
     cfg,
     rec,
@@ -40,7 +52,7 @@ export async function runHarness(def, opts, io = realIo()) {
     async step(name, fn) {
       const file = rec.file(`${name}.json`);
       if (opts.from === name) reachedFrom = true;
-      let value;
+      let value: Awaited<ReturnType<typeof fn>>;
       if (reachedFrom) {
         value = await fn();
         fs.writeFileSync(file, JSON.stringify(value, null, 2) + "\n");
@@ -50,7 +62,7 @@ export async function runHarness(def, opts, io = realIo()) {
       }
       rh.values[name] = value;
       rh.writeSummary();
-      if (opts.until === name) throw Object.assign(new Error(`until ${name}`), { [UNTIL]: name });
+      if (opts.until === name) throw new Until(name);
       return value;
     },
     inWorktree: (stem, fields, fn) => inWorktree(rh, stem, fields, fn),
@@ -58,11 +70,11 @@ export async function runHarness(def, opts, io = realIo()) {
   };
 
   try {
-    await def.run(rh, { ...params, repo, round });
+    await def.run(rh, { ...(params as unknown as P), repo, round });
     if (opts.from && !reachedFrom) throw new Error(`--from ${opts.from}: the round has no step by that name`);
   } catch (err) {
-    if (!err[UNTIL]) throw err;
-    until = err[UNTIL];
+    if (!(err instanceof Until)) throw err;
+    until = err.step;
     rh.log(`stopping after ${until}`);
   } finally {
     rh.writeSummary();

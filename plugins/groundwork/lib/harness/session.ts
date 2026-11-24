@@ -1,29 +1,32 @@
 // One headless session for a job: its brief, its settings, its schema, and one fresh retry when code rejects the answer.
 import { checkedSession, pick } from "../sessions.ts";
 import { brief, gateEnv, settingsSpec } from "../rh.ts";
+import type { AskSpec, Asked, JobMeta, Rh, SessionSettings, SessionSpec } from "../types.ts";
 
 /**
  * Runs the session a job's `meta` declares: `meta.brief`, on `meta.session` settings that the config's
  * sessions["<meta.id>"] overrides. `prompt` is added after the brief. With `accept`, a rejected answer gets one
  * fresh session told why, and a second rejection stops the round. Returns `{ answer, session }`.
  */
-export async function askSession(rh, meta, { schema, prompt = "", cwd, log, base, accept }) {
-  const settings = { ...meta.session, ...rh.cfg.sessions?.[meta.id] };
-  const kind = meta.id.split(".").pop();
-  const spec = {
+export async function askSession<T>(rh: Rh, meta: JobMeta, { schema, prompt = "", cwd, log, base, accept }: AskSpec<T>): Promise<Asked<T>> {
+  const { session, brief: briefName } = meta;
+  if (!session || !briefName) throw new Error(`${meta.id} declares no session or brief in its meta`);
+  const settings: SessionSettings = { ...session, ...rh.cfg.sessions?.[meta.id] };
+  const kind = meta.id.split(".").at(-1) ?? meta.id;
+  const spec: SessionSpec = {
     kind,
     cwd,
     ...settingsSpec(settings),
     schema,
     addDirs: [rh.rec.dir],
     ...(base ? { env: gateEnv(rh.cfg, base) } : {}),
-    prompt: [brief(meta.brief), prompt].filter(Boolean).join("\n"),
+    prompt: [brief(briefName), prompt].filter(Boolean).join("\n"),
     logFile: rh.rec.sessionLog(log ?? kind),
   };
   rh.log(`${kind} session (${settings.model}, ${settings.effort})`);
   if (!accept) {
     const s = await rh.io.session(spec);
-    return { answer: s.structured ?? null, session: pick(s) };
+    return { answer: (s.structured as T) ?? null, session: pick(s) };
   }
   const r = await checkedSession(rh.io, spec, accept);
   if (!r.ok) throw new Error(`${meta.id} is invalid after ${r.sessions.length} sessions: ${r.errors.slice(0, 5).join("; ")}`);

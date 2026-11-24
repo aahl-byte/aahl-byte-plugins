@@ -2,9 +2,10 @@
 import path from "node:path";
 import { runHarness } from "./run.ts";
 import { mainCheckout, parseArgs, runMain } from "../rh.ts";
+import type { Harness } from "../types.ts";
 
 /** The help text: the shared flags and the harness's own list flag. */
-export function harnessHelp(def) {
+export function harnessHelp(def: Pick<Harness<{ base: string }>, "name" | "usage" | "list">): string {
   const flags = [
     ["--repo", "the repo's main checkout (default: the one holding the current directory)"],
     ["--round", "the round's name (default: round-N, one past the highest)"],
@@ -26,15 +27,14 @@ export function harnessHelp(def) {
 }
 
 /** Runs the harness when its file is the program. */
-export function harnessCli(moduleUrl, def) {
+export function harnessCli<P extends { base: string }>(moduleUrl: string, def: Harness<P>): void {
   runMain(def.name, moduleUrl, async (argv) => {
     const opts = parseArgs(argv, { lists: [def.list.flag] });
     if (opts.help) {
       console.log(harnessHelp(def));
       return 0;
     }
-    opts.repo = mainCheckout(opts.repo ?? process.cwd());
-    const r = await runHarness(def, opts);
+    const r = await runHarness(def, { ...opts, repo: mainCheckout(opts.repo ?? process.cwd()) });
     console.log(`${def.name}: ${r.until ? `ran until ${r.until}` : "done"}; summary ${path.join(r.roundDir, "summary.md")}`);
     return r.outcomes.some((o) => o.outcome === "error") ? 1 : 0;
   });

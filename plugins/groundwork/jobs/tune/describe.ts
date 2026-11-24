@@ -1,14 +1,16 @@
 // Writes the PR's subject and body for one class.
 import { commitSubject } from "../../lib/rh.ts";
+import type { Change, JobMeta } from "../../lib/types.ts";
+import type { BuildAnswer, MistakeClass } from "../../lib/tune/types.ts";
 
 export const meta = {
   id: "tune.describe",
   why: "Tells the reviewer which misses a fix came from, which kind of fix it is and how it was proven.",
   effects: [],
-};
+} satisfies JobMeta;
 
 /** `{ subject, bullets, body }` for ship, from the class and the build session's answer. */
-export function describe(cls, built) {
+export function describe(cls: MistakeClass, built: BuildAnswer): Change {
   const changes = built.changes ?? [];
   return {
     subject: commitSubject(built.subject, `chore(rules): ${cls.summary}`),

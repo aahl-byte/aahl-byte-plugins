@@ -2,6 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { PLUGIN } from "../../lib/rh.ts";
+import type { JobMeta, Rh, SessionSummary } from "../../lib/types.ts";
+import type { Classes, Observation } from "../../lib/tune/types.ts";
 
 export const meta = {
   id: "tune.classify",
@@ -9,12 +11,12 @@ export const meta = {
   effects: [],
   brief: "tune-classify",
   session: { tools: ["Read", "Grep", "Glob"], model: "sonnet", effort: "high", timeoutMin: 60 },
-};
+} satisfies JobMeta;
 
 const { $schema, title, description, ...CLASSES } = JSON.parse(fs.readFileSync(path.join(PLUGIN, "schemas", "classes.schema.json"), "utf8"));
 
 /** The classify schema for one round: the observation keys pinned, so a class can only cite misses that exist. */
-export function classifySchema(keys) {
+export function classifySchema(keys: string[]) {
   const s = structuredClone(CLASSES);
   const cls = s.properties.classes.items.properties;
   cls.observations.items = { enum: keys };
@@ -24,11 +26,11 @@ export function classifySchema(keys) {
 }
 
 /** Every problem with a classify answer: each key used once, classes big enough, a fixture drawn from its own class. */
-export function checkClasses(answer, keys, repeats) {
-  const errors = [];
+export function checkClasses(answer: Partial<Classes>, keys: string[], repeats: number): string[] {
+  const errors: string[] = [];
   const known = new Set(keys);
-  const usedBy = new Map();
-  const use = (key, where) => {
+  const usedBy = new Map<string, string>();
+  const use = (key: string, where: string) => {
     if (!known.has(key)) errors.push(`${where}: ${key} is not an observation this round`);
     else if (usedBy.has(key)) errors.push(`${where}: ${key} is already in ${usedBy.get(key)}`);
     else usedBy.set(key, where);
@@ -44,7 +46,7 @@ export function checkClasses(answer, keys, repeats) {
     own.forEach((k) => use(k, where));
     if (c.fix?.kind === "tool") {
       if (c.fixture !== null) errors.push(`${where}: a tool class has no fixture, so set fixture to null`);
-    } else if (!own.includes(c.fixture)) errors.push(`${where}: the fixture must be one of the class's own observations`);
+    } else if (!c.fixture || !own.includes(c.fixture)) errors.push(`${where}: the fixture must be one of the class's own observations`);
   }
   for (const s of answer.skipped ?? []) use(s.key, "skipped");
   for (const k of keys) if (!usedBy.has(k)) errors.push(`${k} is in no class and is not skipped`);
@@ -52,10 +54,10 @@ export function checkClasses(answer, keys, repeats) {
 }
 
 /** Groups the pending misses into classes; returns the accepted answer with the round and its session. */
-export async function classify(rh, { pending, repo }) {
+export async function classify(rh: Pick<Rh, "cfg" | "rec" | "round" | "session">, { pending, repo }: { pending: Observation[]; repo: string }): Promise<Classes & { session: SessionSummary }> {
   const keys = pending.map((o) => o.key);
   const repeats = rh.cfg.observe?.repeatsBeforeConvert ?? 2;
-  const { answer, session } = await rh.session(meta, {
+  const { answer, session } = await rh.session<Omit<Classes, "round">>(meta, {
     cwd: repo,
     schema: classifySchema(keys),
     prompt: [
@@ -65,8 +67,8 @@ export async function classify(rh, { pending, repo }) {
       `A class needs at least ${repeats} observations. Return the classes as structured output.`,
     ].join("\n"),
     accept(a) {
-      const errors = checkClasses(a, keys, repeats);
-      return errors.length ? { errors } : { value: a };
+      const errors = checkClasses(a as Partial<Classes>, keys, repeats);
+      return errors.length ? { errors } : { value: a as Omit<Classes, "round"> };
     },
   });
   return { ...answer, round: rh.round, session };

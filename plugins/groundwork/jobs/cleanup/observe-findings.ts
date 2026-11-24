@@ -1,20 +1,22 @@
 // Turns the evaluator's evidenced findings into observations, whatever the verdict.
 import fs from "node:fs";
 import path from "node:path";
+import type { JobMeta } from "../../lib/types.ts";
+import type { CleanupLine, Finding, PlanEntry } from "../../lib/cleanup/types.ts";
 
 export const meta = {
   id: "cleanup.observe-findings",
   why: "Sends each evidenced evaluator finding to the tune harness, so a mistake cleaners repeat becomes a fix.",
   effects: ["appends:.groundwork/observations/cleanup.jsonl"],
-};
+} satisfies JobMeta;
 
 /** Appends each evidenced evaluator finding to cleanup.jsonl and returns the observations written. */
-export async function observeFindings(rh, { outcomes, plan, repo }) {
+export async function observeFindings({ outcomes, plan, repo }: { outcomes: CleanupLine[]; plan: PlanEntry[]; repo: string }) {
   const lines = outcomes
-    .filter((o) => o.evaluate?.answer?.findings?.length)
     .flatMap((o) => {
       const file = plan.find((p) => p.id === o.item)?.item.files[0];
-      return o.evaluate.answer.findings
+      const findings: Finding[] = o.evaluate?.answer?.findings ?? [];
+      return findings
         .filter((f) => f?.evidence?.detail?.trim())
         .map((f, n) => ({
           at: o.finished,

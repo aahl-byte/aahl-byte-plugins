@@ -1,6 +1,8 @@
 // Cleans one real item in its own worktree.
 import path from "node:path";
 import { hasChanges } from "../../lib/rh.ts";
+import type { JobMeta, Rh } from "../../lib/types.ts";
+import type { CleanAnswer, Cleaned, PlanEntry } from "../../lib/cleanup/types.ts";
 
 export const meta = {
   id: "cleanup.clean",
@@ -8,7 +10,7 @@ export const meta = {
   effects: ["writes:<worktree>", "writes:<worktree>/doors/flags.json", "runs:role tools in <worktree>"],
   brief: "cleanup-clean",
   session: { role: "cleanup", model: "opus", effort: "high", timeoutMin: 120 },
-};
+} satisfies JobMeta;
 
 export const CLEANER_SCHEMA = {
   type: "object",
@@ -30,7 +32,7 @@ export const CLEANER_SCHEMA = {
 };
 
 /** The item as a session reads it: the report's evidence, then the triage's reason and plan. */
-export function itemBlock(entry) {
+export function itemBlock(entry: PlanEntry): string {
   const { item } = entry;
   const out = [
     "## Your item",
@@ -51,8 +53,11 @@ export function itemBlock(entry) {
 }
 
 /** Cleans one item in `worktree`. Returns the session's answer, the session, and whether the worktree changed. */
-export async function clean(rh, { entry, worktree, base }) {
-  const { answer, session } = await rh.session(meta, {
+export async function clean(
+  rh: Pick<Rh, "io" | "rec" | "session">,
+  { entry, worktree, base }: { entry: PlanEntry; worktree: string; base: string }
+): Promise<Cleaned> {
+  const { answer, session } = await rh.session<CleanAnswer>(meta, {
     cwd: worktree,
     base,
     schema: CLEANER_SCHEMA,

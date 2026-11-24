@@ -15,12 +15,17 @@ import { describe } from "../jobs/cleanup/describe.ts";
 import { evaluate } from "../jobs/cleanup/evaluate.ts";
 import { merge } from "../jobs/cleanup/merge.ts";
 import { observeFindings } from "../jobs/cleanup/observe-findings.ts";
+import type { Harness, HarnessOptions, Io, Rh } from "../lib/types.ts";
+import type { CleanupLine, Report, Triage } from "../lib/cleanup/types.ts";
+
+type Params = { base: string; prBase: string; only: string[] };
 
 export const meta = { why: "Runs a cleanup round with every git step in code, a fresh cleaner and an independent evaluator per item.", layer: "verify", takes: ["run-cleanup-round"] };
 
-export async function cleanup(rh, { repo, round, base, prBase, only }) {
+export async function cleanup(rh: Rh, { repo, round, base, prBase, only }: Params & { repo: string; round: string }): Promise<void> {
   const checkout = await createCheckout(rh, { repo, base, round });
-  let report, triage;
+  let report: Report;
+  let triage: Triage;
   try {
     report = await rh.step("report", () => makeReport(rh, { checkout }));
     triage = await rh.step("triage", () => triageReport(rh, { report, checkout, base }));
@@ -29,7 +34,7 @@ export async function cleanup(rh, { repo, round, base, prBase, only }) {
   }
   const plan = await rh.step("plan", () => planItems({ triage, report, only }));
 
-  const outcomes = [];
+  const outcomes: CleanupLine[] = [];
   for (const entry of plan) {
     const outcome = await rh.inWorktree(`cleanup-${entry.id}`, line(entry), async (wt) => {
       const cleaned = wt.record("clean", await clean(rh, { entry, worktree: wt.path, base }));
@@ -44,21 +49,21 @@ export async function cleanup(rh, { repo, round, base, prBase, only }) {
       const merged = wt.record("merge", await merge(rh, { pr, worktree: wt.path }));
       return merged.ok ? wt.end("merged") : wt.end("merge-failed", { error: merged.error });
     });
-    outcomes.push(outcome);
+    outcomes.push(outcome as CleanupLine);
   }
 
-  await observeFindings(rh, { outcomes, plan, repo });
+  await observeFindings({ outcomes, plan, repo });
 }
 
 /** The base from --base or the working tree's cleanup.base; the config as committed at that base. */
-async function prepare(opts, io) {
+async function prepare(opts: HarnessOptions, io: Io) {
   await io.run("git", ["fetch", "--quiet", "origin"], { cwd: opts.repo });
   const base = opts.base ?? readConfig(opts.repo).cleanup?.base ?? "origin/cleanup";
   const cfg = await readConfigAt(io, opts.repo, base);
   return { cfg, base, prBase: cfg.cleanup?.prBase ?? base.replace(/^origin\//, ""), only: opts.items ?? [] };
 }
 
-export const harness = {
+export const harness: Harness<Params> = {
   name: "cleanup",
   usage: "report, triage, and one fresh cleaner and evaluator per real item",
   list: { flag: "--items", does: "clean only these triaged-real ids, in this order" },
