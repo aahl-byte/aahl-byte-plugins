@@ -4,9 +4,7 @@
   "fails": [
     {
       "sample": {
-        "changed": [
-          "tsconfig.json"
-        ]
+        "changed": ["tsconfig.json"]
       },
       "result": "failed",
       "message": "tsconfig.json differs from the base"
@@ -15,9 +13,7 @@
   "passes": [
     {
       "sample": {
-        "changed": [
-          "src/app/page.tsx"
-        ]
+        "changed": ["src/app/page.tsx"]
       },
       "result": "passed"
     }

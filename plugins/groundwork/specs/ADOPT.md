@@ -1,6 +1,6 @@
 ---
 title: Adopt
-summary: Fitting groundwork to a repo once: assess what it has, write its config, install the parts, and check the result.
+summary: Fitting groundwork to a repo once - assess what it has, write its config, install the parts, and check the result.
 intent: >
   Every run and tune mechanic needs the repo's own commands and conventions.
   Adoption finds them, records them in one config, and leaves the repo in a

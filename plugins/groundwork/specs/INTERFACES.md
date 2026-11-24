@@ -1,6 +1,6 @@
 ---
 title: Interfaces
-summary: How people, hooks, git hooks and agents reach the engine: the CLI's conventions, the MCP tools, and the session hooks.
+summary: How people, hooks, git hooks and agents reach the engine - the CLI's conventions, the MCP tools, and the session hooks.
 intent: >
   A person, a hook and an agent should get the same answer from the same engine.
   The CLI serves people and hooks; agents have no shell, so they reach a chosen

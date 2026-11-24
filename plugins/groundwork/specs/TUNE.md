@@ -1,6 +1,6 @@
 ---
 title: Tune
-summary: How a tuned repo improves: collect the misses, convert a repeated mistake into the highest enforcer that works, and clean up what slipped through.
+summary: How a tuned repo improves - collect the misses, convert a repeated mistake into the highest enforcer that works, and clean up what slipped through.
 intent: >
   Installing guardrails once leaves a repo as good as its first guess. Tuning
   closes the loop: each mistake seen twice becomes a check proven against the

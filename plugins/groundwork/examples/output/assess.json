@@ -6,29 +6,11 @@
     "packageManager": "npm"
   },
   "commands": {
-    "install": [
-      "npm",
-      "ci"
-    ],
-    "build": [
-      "npm",
-      "run",
-      "build"
-    ],
-    "lint": [
-      "npm",
-      "run",
-      "lint"
-    ],
-    "test": [
-      "npm",
-      "test"
-    ],
-    "e2e": [
-      "npm",
-      "run",
-      "e2e"
-    ],
+    "install": ["npm", "ci"],
+    "build": ["npm", "run", "build"],
+    "lint": ["npm", "run", "lint"],
+    "test": ["npm", "test"],
+    "e2e": ["npm", "run", "e2e"],
     "typecheck": null
   },
   "tests": {
@@ -58,9 +40,7 @@
     ],
     "git": {
       "hooksPath": ".githooks",
-      "hooks": [
-        "pre-commit"
-      ]
+      "hooks": ["pre-commit"]
     }
   },
   "existing": {

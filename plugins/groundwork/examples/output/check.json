@@ -1,10 +1,7 @@
 {
   "ok": false,
   "base": "origin/staging",
-  "files": [
-    "src/lib/status.ts",
-    "e2e/status-rules.spec.ts"
-  ],
+  "files": ["src/lib/status.ts", "e2e/status-rules.spec.ts"],
   "hookBlock": 1,
   "hookBlocks": 3,
   "steps": [
