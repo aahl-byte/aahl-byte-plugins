@@ -27,9 +27,19 @@ export async function tune(rh: Rh, { repo, base, prBase, only }: Params & { repo
   const classes = await rh.step("classes", () => classify(rh, { pending, repo }));
   const plan = await rh.step("plan", () => planClasses({ classes, only }));
 
-  // wt.record puts a value on the class's line in runs.jsonl, which inWorktree writes however the class ends. summary.md
-  // reads the lines for its outcome table, a person reads one to see why a class failed, and the next tune round reads
-  // them to skip misses a shipped fix already used. Nothing reads a line while its class runs.
+  // Each class gets one line in .groundwork/rounds/tune/runs.jsonl: line(cls), then each wt.record value, then how it
+  // ended. inWorktree writes it however the class ends. A whole line is in examples/records/rounds/tune/runs.jsonl:
+  // {
+  //   "ts": "2026-11-28T10:14:52Z", "round": "round-3", "class": "tsconfig-rewrite", "fix": "gate-rule",
+  //   "observations": ["gate:3f2a9c1:tsconfig-untouched:tsconfig.json", "gate:8b41d07:tsconfig-untouched:tsconfig.json"],
+  //   "branch": "tune-tsconfig-rewrite", "worktree": ".claude/worktrees/tune-tsconfig-rewrite",
+  //   "build": { "answer": { "outcome": "built", "rules": ["tsconfig-untouched"], … }, "session": { "costUsd": 0.41, … }, "changed": true },
+  //   "prove": { "pass": true, "rules": [{ "id": "tsconfig-untouched", "pass": true }] },
+  //   "gate": { "pass": true, "ms": 41200, "tail": "check: pass" },
+  //   "change": { "subject": "chore(rules): fail a change that edits tsconfig.json", … },
+  //   "pr": "https://github.com/example/app/pull/1",
+  //   "outcome": "pr-open", "finished": "2026-11-28T10:19:07Z"
+  // }
   for (const cls of plan) {
     await rh.inWorktree(`tune-${cls.id}`, line(cls), async (wt) => {
       let failure: string | null = null;

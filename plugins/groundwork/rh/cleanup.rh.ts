@@ -35,9 +35,21 @@ export async function cleanup(rh: Rh, { repo, round, base, prBase, only }: Param
   const plan = await rh.step("plan", () => planItems({ triage, report, only }));
 
   const outcomes: CleanupLine[] = [];
-  // wt.record puts a value on the item's line in runs.jsonl, which inWorktree writes however the item ends. summary.md
-  // reads the lines for its outcome table, and a person reads one to see why an item failed. Nothing reads a line while
-  // its item runs.
+  // Each item gets one line in .groundwork/rounds/cleanup/runs.jsonl: line(entry), then each wt.record value, then how
+  // it ended. inWorktree writes it however the item ends. A whole line is in examples/records/rounds/cleanup/runs.jsonl:
+  // {
+  //   "ts": "2026-11-23T06:24:01Z", "round": "round-0", "item": "seed-stale-disables", "kind": "seed",
+  //   "title": "Two eslint-disable comments disable nothing", "size": { "files": 1, "lines": 2 },
+  //   "triage": { "verdict": "real", "reason": "…", "plan": "Drop the two directives from src/db/index.ts." },
+  //   "branch": "cleanup-seed-stale-disables", "worktree": ".claude/worktrees/cleanup-seed-stale-disables",
+  //   "clean": { "answer": { "outcome": "changed", "behavior": "Check: ok …", … }, "session": { "costUsd": 0.19, … }, "changed": true },
+  //   "gate": { "pass": true, "ms": 27484, "tail": "check: pass" },
+  //   "change": { "subject": "chore(db): drop two unused no-var eslint-disable directives", … },
+  //   "pr": "https://github.com/example/app/pull/170",
+  //   "evaluate": { "answer": { "verdict": "PASS", "findings": [], … }, "verdict": "PASS", "session": { "costUsd": 0.67, … } },
+  //   "merge": { "ok": true },
+  //   "outcome": "merged", "finished": "2026-11-23T06:31:40Z"
+  // }
   for (const entry of plan) {
     const outcome = await rh.inWorktree(`cleanup-${entry.id}`, line(entry), async (wt) => {
       const cleaned = wt.record("clean", await clean(rh, { entry, worktree: wt.path, base }));
