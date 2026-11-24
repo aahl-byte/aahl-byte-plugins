@@ -1,4 +1,4 @@
-// What every runner harness shares: its io, worktrees, the gate, shipping a branch as a PR, round records and its command line.
+// What several jobs and harnesses share: their io, worktrees, the gate's environment, commit subjects, round records and the command line.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -71,13 +71,6 @@ export function worktrees(io, repo, cfg, base) {
 /** The environment the gate runs with, and every session that may run it through a tool. */
 export const gateEnv = (cfg, base) => Object.fromEntries(Object.entries(cfg.gate?.env ?? {}).map(([k, v]) => [k, fill([v], { base })[0]]));
 
-/** Runs the gate in a worktree: `groundwork check`, or the repo's own command in gate.run. */
-export async function runGate(io, cfg, wt, base) {
-  const [program, ...args] = cfg.gate?.run ? fill(cfg.gate.run, { base }) : groundwork("check");
-  const r = await io.run(program, args, { cwd: wt, env: gateEnv(cfg, base), timeoutMs: (cfg.gate?.timeoutMin ?? 30) * MINUTE });
-  return { pass: r.exit === 0, ms: r.ms, tail: tail(`${r.stdout}\n${r.stderr}`, 30) };
-}
-
 /** Whether the worktree has anything to commit. */
 export async function hasChanges(io, wt) {
   return (await io.run("git", ["status", "--porcelain"], { cwd: wt })).stdout.trim() !== "";
@@ -85,20 +78,6 @@ export async function hasChanges(io, wt) {
 
 /** A conventional commit subject: the session's own when it is one, else `fallback` cut to 100 characters. */
 export const commitSubject = (subject, fallback) => (CONVENTIONAL.test(subject ?? "") ? subject : fallback.slice(0, 100));
-
-/** Commits everything in the worktree, pushes the branch and opens a PR into `prBase`; returns the PR's URL. */
-export async function ship(io, wt, { branch, prBase, subject, bullets = [], body }) {
-  const must = async (program, args) => {
-    const r = await io.run(program, args, { cwd: wt, timeoutMs: 10 * MINUTE });
-    if (r.exit !== 0) throw new Error(`${program} ${args.slice(0, 2).join(" ")} failed: ${tail(r.stderr || r.stdout, 10)}`);
-    return r;
-  };
-  await must("git", ["add", "-A"]);
-  await must("git", ["commit", "-m", subject, ...(bullets.length ? ["-m", bullets.map((b) => `- ${b}`).join("\n")] : [])]);
-  await must("git", ["push", "-u", "origin", branch]);
-  const pr = await must("gh", ["pr", "create", "--base", prBase, "--head", branch, "--title", subject, "--body", body]);
-  return tail(pr.stdout, 1).trim();
-}
 
 /** The next round's name under a harness's rounds folder: round-1, round-2 … */
 export function nextRound(root) {

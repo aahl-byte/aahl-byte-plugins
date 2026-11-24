@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { commitSubject, groundwork, nextRound, parseArgs, roundRecords, runGate, ship, worktrees } from "../lib/rh.mjs";
+import { commitSubject, groundwork, nextRound, parseArgs, roundRecords, worktrees } from "../lib/rh.mjs";
 import { fail, ok, tmpDir } from "./helpers.mjs";
 
 function recorder(answer = () => ok()) {
@@ -42,29 +42,6 @@ test("a fresh name skips names taken by a worktree folder, a local branch or a r
     return ok();
   });
   assert.equal(await worktrees(io, repo, {}, "origin/main").freshName("tune-x"), "tune-x-4");
-});
-
-test("the gate runs groundwork check, or the repo's own command with its env filled in", async () => {
-  const { calls, io } = recorder((program) => (program === "npm" ? fail("[tsc] failed") : ok("pass")));
-  assert.equal((await runGate(io, {}, "/wt", "origin/main")).pass, true);
-  assert.deepEqual([calls[0].program, ...calls[0].args], groundwork("check"));
-  const red = await runGate(io, { gate: { run: ["npm", "run", "check"], env: { CHECK_BASE: "{base}" } } }, "/wt", "origin/staging");
-  assert.deepEqual([red.pass, calls[1].env], [false, { CHECK_BASE: "origin/staging" }]);
-  assert.match(red.tail, /\[tsc\] failed/);
-});
-
-test("shipping commits everything, pushes the branch and opens a PR into the base, returning its URL", async () => {
-  const { calls, io } = recorder((program, args) => (args[1] === "create" ? ok("https://github.com/o/r/pull/9\n") : ok()));
-  const pr = await ship(io, "/wt", { branch: "tune-x", prBase: "staging", subject: "chore(rules): fail x", bullets: ["adding x"], body: "- why" });
-  assert.equal(pr, "https://github.com/o/r/pull/9");
-  assert.deepEqual(calls.map((c) => [c.program, c.args[0], c.cwd]), [
-    ["git", "add", "/wt"],
-    ["git", "commit", "/wt"],
-    ["git", "push", "/wt"],
-    ["gh", "pr", "/wt"],
-  ]);
-  assert.deepEqual(calls[1].args, ["commit", "-m", "chore(rules): fail x", "-m", "- adding x"]);
-  assert.deepEqual(calls[3].args.slice(0, 6), ["pr", "create", "--base", "staging", "--head", "tune-x"]);
 });
 
 test("a commit subject that is not conventional is replaced by the fallback", () => {
