@@ -1,10 +1,8 @@
 // Runs one item in its own worktree and writes the item's runs.jsonl line.
 import type { Ended, Rh, RunLine, Wt } from "../types.ts";
 
-const ENDED = new WeakSet<Ended>();
-
 /**
- * Makes a fresh worktree named `stem` (or stem-2 ...) and calls `fn(wt)`, which returns `wt.end(outcome, { keep })`.
+ * Makes a fresh worktree named `stem` (or stem-2 ...) and calls `fn(wt)`, which returns how the item ended.
  * `log` is the item's line, which the harness fills while the item runs; this adds the worktree, the outcome and the
  * finish time, and appends it to runs.jsonl however the item ends. The worktree is removed unless the item ends with
  * `keep`, throws, or the round runs with --keep.
@@ -12,24 +10,15 @@ const ENDED = new WeakSet<Ended>();
 export async function inWorktree<L extends RunLine>(rh: Rh, stem: string, log: L, fn: (wt: Wt) => Promise<Ended>): Promise<L> {
   log.ts = rh.io.now().toISOString();
   log.round = rh.round;
-  const wt: Wt = {
-    branch: "",
-    path: "",
-    end(outcome, { keep = false, error } = {}) {
-      const ended = { outcome, keep, ...(error ? { error } : {}) };
-      ENDED.add(ended);
-      return ended;
-    },
-  };
+  const wt: Wt = { branch: "", path: "" };
   let keep = false;
   try {
     wt.branch = log.branch = await rh.worktrees.freshName(stem);
     wt.path = log.worktree = await rh.worktrees.create(wt.branch);
     const ended = await fn(wt);
-    if (!ENDED.has(ended)) throw new Error(`${stem}: the item finished without wt.end(outcome)`);
     log.outcome = ended.outcome;
     if (ended.error) log.error = ended.error;
-    keep = ended.keep;
+    keep = ended.keep ?? false;
   } catch (err) {
     log.outcome = "error";
     log.error = (err as Error).message;

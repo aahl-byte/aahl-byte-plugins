@@ -74,9 +74,9 @@ for (const entry of pickIds(cache.plan, only)) {
   const log = line(entry);
   await rh.inWorktree(`cleanup-${entry.id}`, log, async (wt) => {
     log.clean = await clean(rh, { entry, worktree: wt.path, base });
-    if (!log.clean.answer) return wt.end("clean-failed", { keep: true });
+    if (!log.clean.answer) return { outcome: "clean-failed", keep: true };
     log.gate = await runGate(rh, { worktree: wt.path, base });
-    if (!log.gate.pass) return wt.end("gate-failed", { keep: true });
+    if (!log.gate.pass) return { outcome: "gate-failed", keep: true };
     // describe, ship, evaluate, then merge on PASS
   });
 
@@ -94,7 +94,7 @@ calls from `lib/harness/`.
 
 | Call | Does |
 |---|---|
-| `rh.inWorktree(stem, log, fn)` | runs one item in a fresh worktree, adds the worktree, the outcome `wt.end` gave and the finish time to `log`, and appends it to `runs.jsonl` however the item ends. The worktree is removed unless the item ends with `keep: true` or throws |
+| `rh.inWorktree(stem, log, fn)` | runs one item in a fresh worktree, adds the worktree, the `outcome` the item returned and the finish time to `log`, and appends it to `runs.jsonl` however the item ends. The worktree is removed unless the item ends with `keep: true` or throws |
 | `rh.session(meta, spec)` | runs one headless session from the job's brief, on the settings in its `meta`, which the config's `sessions["<job id>"]` overrides. With `accept`, a rejected answer gets one fresh session told why |
 
 A job's file also declares an `export const meta` literal, which env-map reads without running it:

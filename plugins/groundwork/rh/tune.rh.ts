@@ -56,27 +56,27 @@ export async function tune(rh: Rh, { repo, base, prBase, only }: Params & { repo
       for (let attempt = 1; ; attempt++) {
         const built: Built = await build(rh, { cls, pending, worktree: wt.path, base, failure, attempt });
         log.build = built;
-        if (!built.answer) return wt.end("build-failed", { keep: true });
-        if (built.answer.outcome === "question") return wt.end("question", { keep: built.changed });
+        if (!built.answer) return { outcome: "build-failed", keep: true };
+        if (built.answer.outcome === "question") return { outcome: "question", keep: built.changed };
         if (built.answer.outcome === "no-change" || !built.changed) {
-          return wt.end("no-change", { keep: built.changed });
+          return { outcome: "no-change", keep: built.changed };
         }
 
         const proof: Proof = await prove(rh, { worktree: wt.path, rules: built.answer.rules ?? [] });
         log.prove = proof;
         if (!proof.pass) {
-          if (attempt === BUILD_ATTEMPTS) return wt.end("prove-failed", { keep: true });
+          if (attempt === BUILD_ATTEMPTS) return { outcome: "prove-failed", keep: true };
           failure = proof.detail ?? "a rule failed its proof";
           continue;
         }
 
         log.gate = await runGate(rh, { worktree: wt.path, base });
-        if (!log.gate.pass) return wt.end("gate-failed", { keep: true });
+        if (!log.gate.pass) return { outcome: "gate-failed", keep: true };
 
         log.change = describe(cls, built.answer);
         log.pr = await ship(rh, { worktree: wt.path, branch: wt.branch, prBase, change: log.change });
 
-        return wt.end("pr-open");
+        return { outcome: "pr-open" };
       }
     });
 

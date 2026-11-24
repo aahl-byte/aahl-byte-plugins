@@ -59,13 +59,13 @@ export async function cleanup(
 
     await rh.inWorktree(`cleanup-${entry.id}`, log, async (wt) => {
       log.clean = await clean(rh, { entry, worktree: wt.path, base });
-      if (!log.clean.answer) return wt.end("clean-failed", { keep: true });
+      if (!log.clean.answer) return { outcome: "clean-failed", keep: true };
       if (log.clean.answer.outcome === "no-change" || !log.clean.changed) {
-        return wt.end("no-change", { keep: log.clean.changed });
+        return { outcome: "no-change", keep: log.clean.changed };
       }
 
       log.gate = await runGate(rh, { worktree: wt.path, base });
-      if (!log.gate.pass) return wt.end("gate-failed", { keep: true });
+      if (!log.gate.pass) return { outcome: "gate-failed", keep: true };
 
       log.change = describe(entry, log.clean.answer);
       log.pr = await ship(rh, { worktree: wt.path, branch: wt.branch, prBase, change: log.change });
@@ -77,12 +77,12 @@ export async function cleanup(
         worktree: wt.path,
         base,
       });
-      if (log.evaluate.verdict !== "PASS") return wt.end("left-open");
+      if (log.evaluate.verdict !== "PASS") return { outcome: "left-open" };
 
       log.merge = await merge(rh, { pr: log.pr, worktree: wt.path });
-      if (!log.merge.ok) return wt.end("merge-failed", { error: log.merge.error });
+      if (!log.merge.ok) return { outcome: "merge-failed", error: log.merge.error };
 
-      return wt.end("merged");
+      return { outcome: "merged" };
     });
 
     cache.items[entry.id] = log;

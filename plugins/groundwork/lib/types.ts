@@ -155,9 +155,10 @@ export interface Change {
   body: string;
 }
 
+/** How an item ended; `keep` keeps its worktree to look at. */
 export interface Ended {
   outcome: string;
-  keep: boolean;
+  keep?: boolean;
   error?: string;
 }
 
@@ -165,8 +166,6 @@ export interface Ended {
 export interface Wt {
   branch: string;
   path: string;
-  /** Ends the item with `outcome`; `keep` keeps the worktree to look at. */
-  end(outcome: string, opts?: { keep?: boolean; error?: string }): Ended;
 }
 
 /** The repo's worktrees; `create` and `createDetached` return the new worktree's path. */

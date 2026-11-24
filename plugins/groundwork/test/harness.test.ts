@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { harnessHelp, runHarness } from "../lib/harness.ts";
-import type { Config, Ended, Harness, JobMeta, SessionSpec, RunLine } from "../lib/types.ts";
+import type { Config, Harness, JobMeta, SessionSpec, RunLine } from "../lib/types.ts";
 import { answered, fakeIo, ok, readLines, tmpDir } from "./helpers.ts";
 
 interface Params {
@@ -52,15 +52,14 @@ test("inWorktree runs an item in a fresh worktree, writes the log the harness fi
   const w = world();
   const h = w.harness(async (rh) => {
     const lines: RunLine[] = [];
-    for (const id of ["a", "b", "c", "d"]) {
+    for (const id of ["a", "b", "c"]) {
       const log: RunLine & { item: string; seen?: string } = { item: id };
       lines.push(log);
       await rh.inWorktree(`t-${id}`, log, async (wt) => {
         log.seen = path.basename(wt.path);
-        if (id === "b") return wt.end("red", { keep: true });
+        if (id === "b") return { outcome: "red", keep: true };
         if (id === "c") throw new Error("boom");
-        if (id === "d") return "forgot to end" as unknown as Ended;
-        return wt.end("shipped");
+        return { outcome: "shipped" };
       });
     }
     return lines;
@@ -71,7 +70,6 @@ test("inWorktree runs an item in a fresh worktree, writes the log the harness fi
     ["a", "t-a", "t-a", "shipped", undefined],
     ["b", "t-b", "t-b", "red", undefined],
     ["c", "t-c", "t-c", "error", "boom"],
-    ["d", "t-d", "t-d", "error", "t-d: the item finished without wt.end(outcome)"],
   ]);
   assert.deepEqual(r.lines, lines);
   assert.deepEqual(w.calls.filter((c) => c.startsWith("git wt rm")), ["git wt rm t-a"]);
@@ -79,7 +77,7 @@ test("inWorktree runs an item in a fresh worktree, writes the log the harness fi
 
 test("--keep keeps every worktree", async () => {
   const w = world();
-  const h = w.harness(async (rh) => [await rh.inWorktree("t-a", {}, async (wt) => wt.end("shipped"))]);
+  const h = w.harness(async (rh) => [await rh.inWorktree("t-a", {}, async () => ({ outcome: "shipped" }))]);
   await runHarness(h, { repo: w.repo, keep: true }, w.io);
   assert.ok(!w.calls.some((c) => c.startsWith("git wt rm")));
 });
