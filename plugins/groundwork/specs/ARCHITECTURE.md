@@ -65,9 +65,11 @@ rh.saveCache(cache);
 This is cleanup's loop over its plan:
 
 ```ts
-for (const entry of cache.plan) {
+for (const entry of pickIds(cache.plan, only)) {
   const done = cache.items[entry.id];
-  if (done && done.outcome !== "error") continue;
+  const finished = done && done.outcome !== "error";
+  const shipped = done?.pr;
+  if (finished || shipped) continue;
 
   const log = line(entry);
   await rh.inWorktree(`cleanup-${entry.id}`, log, async (wt) => {

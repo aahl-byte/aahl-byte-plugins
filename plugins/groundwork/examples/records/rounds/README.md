@@ -15,7 +15,7 @@ every file here; AI sessions only return JSON, which a job checks against a sche
 | `cleanup/runs.jsonl` | each item finishes | one line per item: what the harness recorded (`clean`, `gate`, `change`, `pr`, `evaluate`, `merge`) and the outcome |
 
 A rerun of a round with `--round <round>` skips every job and item its `cache.json` holds, and retries
-an item whose outcome is `error`. A session job returns its `answer` and its `session`: the session's id, cost, time and turns.
+an item whose outcome is `error` unless it had opened a PR. A session job returns its `answer` and its `session`: the session's id, cost, time and turns.
 
 The tune samples are illustrative. The cleanup samples are real, from inspection-app's first round,
 trimmed to three items.

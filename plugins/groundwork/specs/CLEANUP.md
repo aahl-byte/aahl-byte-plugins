@@ -22,13 +22,13 @@ tags: [cleanup, doors]
 base (`cleanup.base`, `origin/cleanup` by default), so a round runs on the settings that branch was
 merged with.
 
-`cleanup()` in that file makes a detached checkout of the base, runs the report and triage steps
-in it, removes it, and plans the real items. Then it runs each item in its own worktree, and finally
+`cleanup()` in that file makes a detached checkout of the base, runs the report and triage jobs
+in it, removes it, and plans the real items. A rerun whose cache holds the report and triage makes
+no checkout. Then it runs each item in its own worktree, and finally
 records the evaluator's findings.
 
 | Job | Done by | Returns |
 |---|---|---|
-| `jobs/cleanup/checkout.ts` | code | a detached checkout of the base, removed when the survey ends |
 | `jobs/cleanup/report.ts` | `lib/cleanup/report.mjs` on that checkout | `report.json` and `report.md` |
 | `jobs/cleanup/triage.ts` | a read-only session from `briefs/cleanup-triage.md`; its schema has one entry per report id | each item real or pedantic, with a reason and a plan |
 | `jobs/cleanup/plan.ts` | code | the real items in rank order, narrowed by `--items` |
@@ -48,5 +48,6 @@ Rounds are written to `.groundwork/rounds/cleanup/<round>/`, with every item's r
 triage and run records, trimmed, and `examples/records/cleanup/seeds.jsonc` real seeds.
 
 The report job needs `lib/cleanup/report.mjs`, which moves here with the doors checker it imports.
-Until then a round can reuse a report made elsewhere: copy its `report.md` into the round's folder,
-write `{ "report": <its report.json>, "items": {} }` there as `cache.json`, and run with `--round <round>`.
+Until then a round can reuse a report made elsewhere: copy its `report.json` and `report.md` into the
+round's folder, write `{ "report": <its report.json>, "items": {} }` there as `cache.json`, and run
+with `--round <round>`.
