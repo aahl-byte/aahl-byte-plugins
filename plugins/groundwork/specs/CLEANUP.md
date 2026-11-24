@@ -31,7 +31,7 @@ records the evaluator's findings.
 |---|---|---|
 | `jobs/cleanup/report.ts` | `lib/cleanup/report.mjs` on that checkout | `report.json` and `report.md` |
 | `jobs/cleanup/triage.ts` | a read-only session from `briefs/cleanup-triage.md`; its schema has one entry per report id | each item real or pedantic, with a reason and a plan |
-| `jobs/cleanup/plan.ts` | code | the real items in rank order, narrowed by `--items` |
+| `jobs/cleanup/plan.ts` | code | the real items in rank order; the loop runs only `--items` when given |
 | `jobs/cleanup/clean.ts` | a session per item from `briefs/cleanup-clean.md`, on the agent-tools `cleanup` role, in the item's own worktree | the cleaner's account |
 | `jobs/shared/gate.ts` | the repo's gate | pass or fail, with the output's tail |
 | `jobs/cleanup/describe.ts`, `jobs/shared/ship.ts` | code | a PR into `cleanup.prBase` |
