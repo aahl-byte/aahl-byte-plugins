@@ -80,6 +80,7 @@ export async function evaluate(
       inline,
       "```",
     ].join("\n"),
+    base,
     log: `${branch}.evaluate`,
   });
   return { answer, verdict: checkVerdict(answer), session };

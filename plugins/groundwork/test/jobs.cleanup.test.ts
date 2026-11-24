@@ -78,12 +78,12 @@ test("describe keeps a conventional subject and writes the body from the triage 
   assert.match(c.body, /^- cleaning `[^`]+`[\s\S]*- triaged real: five raw controls\n- using doors\n- tuning flags: raw-input\n- keeping behavior: tests pass$/);
 });
 
-test("evaluate reads the PR's diff, saves it in the round, and checks the verdict: a FAIL with no evidence is INVALID", async () => {
+test("evaluate reads the PR's diff, saves it in the round, runs with the gate's environment, and checks the verdict: a FAIL with no evidence is INVALID", async () => {
   const needs = { entry: ENTRY, cleaned: { changes: ["using doors"], behavior: "tests pass" } as unknown as CleanAnswer, pr: "https://x/pull/7", worktree: "/wt/cleanup-x", base: "origin/cleanup" };
   const diffOk: FakeRun = async (_program, args) => (args[0] === "diff" ? ok("diff --git a/x b/x\n") : ok());
-  const pass = await rh({ run: diffOk, session: () => ({ exit: 0, structured: { verdict: "PASS", summary: "fine", findings: [], checked: [] } }) });
+  const pass = await rh({ cfg: { gate: { env: { CHECK_BASE: "{base}" } } }, run: diffOk, session: () => ({ exit: 0, structured: { verdict: "PASS", summary: "fine", findings: [], checked: [] } }) });
   const v = await evaluate(pass.rh, needs);
-  assert.deepEqual([v.verdict, pass.sessions[0].role, pass.sessions[0].model], ["PASS", "verify", "fable"]);
+  assert.deepEqual([v.verdict, pass.sessions[0].role, pass.sessions[0].model, pass.sessions[0].env], ["PASS", "verify", "fable", { CHECK_BASE: "origin/cleanup" }]);
   assert.match(pass.sessions[0].prompt, /## The PR: https:\/\/x\/pull\/7[\s\S]*diff --git a\/x b\/x/);
   assert.equal(fs.readFileSync(pass.rh.rec.file("cleanup-x.diff"), "utf8"), "diff --git a/x b/x\n");
 
