@@ -141,10 +141,10 @@ export function mainCheckout(cwd) {
 }
 
 /**
- * Parses a harness's command line: --repo, --round, --out, --base, --dry-run, --keep and --help, plus its own
- * flags. `lists` take a comma list, `files` a path.
+ * Parses a harness's command line: --repo, --round, --out, --base, --from, --until, --keep and --help, plus its
+ * own list flags, which take a comma list.
  */
-export function parseArgs(argv, { lists = [], files = [] } = {}) {
+export function parseArgs(argv, { lists = [] } = {}) {
   const out = {};
   const camel = (flag) => flag.slice(2).replace(/-(\w)/g, (_, c) => c.toUpperCase());
   for (let i = 0; i < argv.length; i++) {
@@ -153,10 +153,10 @@ export function parseArgs(argv, { lists = [], files = [] } = {}) {
       if (i + 1 >= argv.length) throw new Error(`${a} needs a value`);
       return argv[++i];
     };
-    if (a === "--repo" || a === "--out" || files.includes(a)) out[camel(a)] = path.resolve(next());
-    else if (a === "--round" || a === "--base") out[camel(a)] = next();
+    if (a === "--repo" || a === "--out") out[camel(a)] = path.resolve(next());
+    else if (["--round", "--base", "--from", "--until"].includes(a)) out[camel(a)] = next();
     else if (lists.includes(a)) out[camel(a)] = next().split(",").filter(Boolean);
-    else if (a === "--dry-run" || a === "--keep") out[camel(a)] = true;
+    else if (a === "--keep") out.keep = true;
     else if (a === "--help" || a === "-h") out.help = true;
     else throw new Error(`unknown argument ${a}`);
   }

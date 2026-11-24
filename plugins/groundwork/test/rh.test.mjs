@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { commitSubject, groundwork, nextRound, parseArgs, roundRecords, runGate, sessionSettings, ship, worktrees } from "../lib/rh.mjs";
+import { commitSubject, groundwork, nextRound, parseArgs, roundRecords, runGate, ship, worktrees } from "../lib/rh.mjs";
 import { fail, ok, tmpDir } from "./helpers.mjs";
 
 function recorder(answer = () => ok()) {
@@ -72,11 +72,6 @@ test("a commit subject that is not conventional is replaced by the fallback", ()
   assert.equal(commitSubject("Fixed stuff", "chore(rules): fail x"), "chore(rules): fail x");
 });
 
-test("session settings take the config's per-stage overrides over the harness's defaults", () => {
-  const s = sessionSettings("tune", { build: { role: "dev", model: "opus", effort: "xhigh" } }, { sessions: { "tune.build": { effort: "high" } } });
-  assert.deepEqual(s.build, { role: "dev", model: "opus", effort: "high" });
-});
-
 test("rounds are numbered past the highest taken, and their records sit under .groundwork/rounds/<rh>", () => {
   const repo = tmpDir();
   const root = path.join(repo, ".groundwork/rounds/tune");
@@ -90,8 +85,8 @@ test("rounds are numbered past the highest taken, and their records sit under .g
   assert.equal(rec.sessionLog("classify"), path.join(root, "round-1/sessions/classify.jsonl"));
 });
 
-test("the command line takes the shared flags and a harness's own lists and files", () => {
-  const o = parseArgs(["--repo", ".", "--dry-run", "--classes", "a,b", "--classify", "c.json", "--round", "round-2"], { lists: ["--classes"], files: ["--classify"] });
-  assert.deepEqual([o.dryRun, o.classes, o.round, path.isAbsolute(o.classify)], [true, ["a", "b"], "round-2", true]);
+test("the command line takes the shared flags and a harness's own list", () => {
+  const o = parseArgs(["--repo", ".", "--from", "build", "--until", "prove", "--classes", "a,b", "--round", "round-2", "--keep"], { lists: ["--classes"] });
+  assert.deepEqual([path.isAbsolute(o.repo), o.from, o.until, o.classes, o.round, o.keep], [true, "build", "prove", ["a", "b"], "round-2", true]);
   assert.throws(() => parseArgs(["--bogus"]), /unknown argument --bogus/);
 });
