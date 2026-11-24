@@ -116,7 +116,7 @@ export function mainCheckout(cwd: string): string {
 }
 
 /**
- * Parses a harness's command line: --repo, --round, --out, --base, --from, --until, --keep and --help, plus its
+ * Parses a harness's command line: --repo, --round, --out, --base, --keep and --help, plus its
  * own list flags, which take a comma list.
  */
 export function parseArgs(argv: string[], { lists = [] as string[] } = {}): Partial<HarnessOptions> {
@@ -129,7 +129,7 @@ export function parseArgs(argv: string[], { lists = [] as string[] } = {}): Part
       return argv[++i];
     };
     if (a === "--repo" || a === "--out") out[camel(a)] = path.resolve(next());
-    else if (["--round", "--base", "--from", "--until"].includes(a)) out[camel(a)] = next();
+    else if (["--round", "--base"].includes(a)) out[camel(a)] = next();
     else if (lists.includes(a)) out[camel(a)] = next().split(",").filter(Boolean);
     else if (a === "--keep") out.keep = true;
     else if (a === "--help" || a === "-h") out.help = true;

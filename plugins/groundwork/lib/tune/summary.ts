@@ -1,10 +1,10 @@
 // A tune round's summary.md: the classes, the questions for a person and each class's outcome.
 import { MINUTE } from "../rh.ts";
 import type { Rh } from "../types.ts";
-import type { Classes, Observation, TuneLine } from "./types.ts";
+import type { TuneCache } from "./types.ts";
 
-export function tuneSummary(values: Record<string, unknown>, { round, base, cfg }: Rh): string {
-  const { pending = [], classes, outcomes = [] } = values as { pending?: Observation[]; classes?: Classes; outcomes?: TuneLine[] };
+export function tuneSummary({ round, base, cfg }: Pick<Rh, "round" | "base" | "cfg">, { pending = [], classes, items }: TuneCache): string {
+  const outcomes = Object.values(items);
   const out = [`# Tune ${round}`, "", `Base ${base}. ${pending.length} observations pending; a class needs ${cfg.observe?.repeatsBeforeConvert ?? 2}.`, ""];
   if (classes) {
     out.push("## Classes", "", "| class | fix | misses | plan |", "|---|---|---|---|");

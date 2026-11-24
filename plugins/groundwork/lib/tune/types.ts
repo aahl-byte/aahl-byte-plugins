@@ -70,3 +70,11 @@ export interface TuneLine extends RunLine {
   change?: Change;
   pr?: string;
 }
+
+/** A tune round's cache.json: each job's value, and each class's line by class id. */
+export interface TuneCache {
+  pending?: Observation[];
+  classes?: Classes;
+  plan?: MistakeClass[];
+  items: Record<string, TuneLine>;
+}

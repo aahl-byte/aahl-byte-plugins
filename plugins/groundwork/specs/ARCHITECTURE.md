@@ -48,10 +48,27 @@ checks against a schema. groundwork has two, `rh/tune.rh.ts` and `rh/cleanup.rh.
 Each harness is an async function that calls its jobs in order, one job per file under `jobs/`.
 A job is a plain function: it takes `rh` and its inputs as arguments and returns a value. The
 harness keeps each value in a variable, passes it to the next job, and decides with plain `if`
-statements when an item ends. This is cleanup's loop over its plan:
+statements when an item ends.
+
+Each job's value goes into the round's cache, which `rh.loadCache` reads from `<round>/cache.json`
+and `rh.saveCache` writes back. A job runs only when the cache has no value for it, so a rerun of a
+round with `--round <round>` picks up where it stopped:
 
 ```ts
-for (const entry of plan) {
+const cache = rh.loadCache<CleanupCache>({ items: {} });
+cache.report ??= await makeReport(rh, { checkout });
+rh.saveCache(cache);
+cache.triage ??= await triageReport(rh, { report: cache.report, checkout, base });
+rh.saveCache(cache);
+```
+
+This is cleanup's loop over its plan:
+
+```ts
+for (const entry of cache.plan) {
+  const done = cache.items[entry.id];
+  if (done && done.outcome !== "error") continue;
+
   const log = line(entry);
   await rh.inWorktree(`cleanup-${entry.id}`, log, async (wt) => {
     log.clean = await clean(rh, { entry, worktree: wt.path, base });
@@ -60,7 +77,9 @@ for (const entry of plan) {
     if (!log.gate.pass) return wt.end("gate-failed", { keep: true });
     // describe, ship, evaluate, then merge on PASS
   });
-  logs.push(log);
+
+  cache.items[entry.id] = log;
+  rh.saveCache(cache);
 }
 ```
 
@@ -68,12 +87,11 @@ for (const entry of plan) {
 runs, and the round reads it back afterwards: `summary.md` builds its outcome table from the logs,
 a person reads one to see why an item failed, and cleanup hands them to `observeFindings`.
 
-`rh` holds what every job shares: `io`, the config, the round's records, and three calls from
-`lib/harness/`.
+`rh` holds what every job shares: `io`, the config, the round's records, the cache calls, and two
+calls from `lib/harness/`.
 
 | Call | Does |
 |---|---|
-| `rh.step(name, fn)` | runs `fn` and saves its value as `<round>/<name>.json`. With `--from <name>`, the steps before it load their saved value instead of running; `--until <name>` ends the round after it |
 | `rh.inWorktree(stem, log, fn)` | runs one item in a fresh worktree, adds the worktree, the outcome `wt.end` gave and the finish time to `log`, and appends it to `runs.jsonl` however the item ends. The worktree is removed unless the item ends with `keep: true` or throws |
 | `rh.session(meta, spec)` | runs one headless session from the job's brief, on the settings in its `meta`, which the config's `sessions["<job id>"]` overrides. With `accept`, a rejected answer gets one fresh session told why |
 

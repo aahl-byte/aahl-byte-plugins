@@ -178,11 +178,10 @@ export interface Rh {
   round: string;
   base: string;
   keep: boolean;
-  values: Record<string, unknown>;
-  lines: RunLine[];
   log(msg: string): void;
-  writeSummary(): void;
-  step<T>(name: string, fn: () => T | Promise<T>): Promise<T>;
+  /** The round's saved cache.json over `empty`, or `empty` when the round has none. */
+  loadCache<C extends object>(empty: C): C;
+  saveCache(cache: object): void;
   inWorktree<L extends RunLine>(stem: string, log: L, fn: (wt: Wt) => Promise<Ended>): Promise<L>;
   session<T>(meta: JobMeta, spec: AskSpec<T> & { accept: (answer: unknown) => Verdict<T> }): Promise<Asked<T> & { answer: T }>;
   session<T>(meta: JobMeta, spec: AskSpec<T>): Promise<Asked<T>>;
@@ -194,20 +193,17 @@ export interface HarnessOptions {
   round?: string;
   out?: string;
   base?: string;
-  from?: string;
-  until?: string;
   keep?: boolean;
   help?: boolean;
   classes?: string[];
   items?: string[];
 }
 
-/** A runner harness: how it reads its config and params, its summary, and the function that runs a round. */
+/** A runner harness: how it reads its config and params, and the function that runs a round. */
 export interface Harness<P extends { base: string }> {
   name: string;
   usage: string;
   list: { flag: string; does: string };
   prepare(opts: HarnessOptions, io: Io): Promise<P & { cfg: Config }>;
-  summary?(values: Record<string, unknown>, rh: Rh): string;
   run(rh: Rh, params: P & { repo: string; round: string }): Promise<unknown>;
 }

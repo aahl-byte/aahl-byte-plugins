@@ -7,7 +7,7 @@ import { CLEANER_SCHEMA } from "../jobs/cleanup/clean.ts";
 import { VERDICT_SCHEMA } from "../jobs/cleanup/evaluate.ts";
 import { runHarness } from "../lib/harness.ts";
 import { triageSchema, validateTriage } from "../lib/cleanup/triage.ts";
-import type { PlanEntry, Report } from "../lib/cleanup/types.ts";
+import type { CleanupCache, Report } from "../lib/cleanup/types.ts";
 import type { HarnessOptions, Io } from "../lib/types.ts";
 import { PLUGIN, answered, fakeIo, fail, ok, readLines, tmpDir, type FakeRun, type FakeSession } from "./helpers.ts";
 
@@ -84,25 +84,38 @@ function world({
 const runCleanup = (opts: HarnessOptions, io: Io) => runHarness(cleanup, opts, io);
 const rounds = (repo: string) => path.join(repo, ".groundwork/rounds/cleanup");
 const read = (dir: string, f: string) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
+const cached = (dir: string): CleanupCache => read(dir, "cache.json");
 const wtCalls = (w: ReturnType<typeof world>) => w.calls.filter((c) => c.args[0] === "scripts/wt.mjs").map((c) => c.args.slice(1).join(" "));
 
-test("a run until plan makes the report and the triage at the base, plans the real items in rank order, and changes nothing", async () => {
+test("a round makes the report and the triage in a checkout of the base, caches them, and plans the real items in rank order", async () => {
   const w = world();
-  const result = await runCleanup({ repo: w.repo, round: "round-0", until: "plan" }, w.io);
+  const result = await runCleanup({ repo: w.repo, round: "round-0" }, w.io);
   const dir = path.join(rounds(w.repo), "round-0");
   assert.equal(result.roundDir, dir);
-  assert.deepEqual((result.plan as PlanEntry[]).map((p) => p.id), ["raw-components-screen", "seed-alert-dialog-unstyled"]);
-  for (const f of ["report.json", "report.md", "triage.json", "plan.json", "summary.md"]) assert.ok(fs.existsSync(path.join(dir, f)), f);
-  assert.deepEqual(validateTriage(read(dir, "triage.json"), read(dir, "report.json")), []);
-  assert.deepEqual(w.sessions.map((s) => s.kind), ["triage"]);
-  assert.ok(!w.calls.some((c) => c.program === "gh" || (c.program === "git" && ["commit", "push", "add"].includes(c.args[0]))));
-  assert.deepEqual(wtCalls(w), ["new cleanup-round-0 --base origin/cleanup --detach", "rm cleanup-round-0"]);
-  assert.deepEqual(readLines(path.join(rounds(w.repo), "runs.jsonl")), [], "no item ran, so no run lines");
+  const cache = cached(dir);
+  assert.deepEqual(cache.plan?.map((p) => p.id), ["raw-components-screen", "seed-alert-dialog-unstyled"]);
+  for (const f of ["report.json", "report.md", "cache.json", "summary.md"]) assert.ok(fs.existsSync(path.join(dir, f)), f);
+  assert.deepEqual(validateTriage(cache.triage, read(dir, "report.json")), []);
+  assert.deepEqual(w.sessions.filter((s) => s.kind === "triage").length, 1);
+  assert.deepEqual(wtCalls(w).slice(0, 2), ["new cleanup-round-0 --base origin/cleanup --detach", "rm cleanup-round-0"]);
+});
+
+test("a rerun of a round skips the jobs and items its cache holds and retries an item that errored", async () => {
+  const w = world();
+  await runCleanup({ repo: w.repo, round: "round-1" }, w.io);
+  const dir = path.join(rounds(w.repo), "round-1");
+  const cache = cached(dir);
+  cache.items["seed-alert-dialog-unstyled"].outcome = "error";
+  fs.writeFileSync(path.join(dir, "cache.json"), JSON.stringify(cache));
+  w.sessions.length = 0;
+  await runCleanup({ repo: w.repo, round: "round-1" }, w.io);
+  assert.deepEqual(w.sessions.map((s) => s.kind), ["clean", "evaluate"]);
+  assert.match(w.sessions[0].prompt, /id: seed-alert-dialog-unstyled/);
 });
 
 test("the triage session is read-only, on the configured model, and asked for the report's own schema", async () => {
   const w = world();
-  await runCleanup({ repo: w.repo, round: "round-0", until: "plan" }, w.io);
+  await runCleanup({ repo: w.repo, round: "round-0" }, w.io);
   const [s] = w.sessions;
   assert.deepEqual([s.model, s.effort, s.tools, s.role], ["opus", "high", ["Read", "Grep", "Glob"], undefined]);
   assert.deepEqual(s.schema, triageSchema(JSON.parse(fs.readFileSync(REPORT, "utf8"))));
@@ -113,15 +126,15 @@ test("the triage session is read-only, on the configured model, and asked for th
 test("a triage that fails validation gets one fresh session, told why, then the round stops", async () => {
   let n = 0;
   const w = world({ triage: () => (n++, { items: {} }) });
-  await assert.rejects(runCleanup({ repo: w.repo, round: "round-0", until: "plan" }, w.io), /triage is invalid after 2 sessions/);
+  await assert.rejects(runCleanup({ repo: w.repo, round: "round-0" }, w.io), /triage is invalid after 2 sessions/);
   assert.equal(n, 2);
   assert.match(w.sessions[1].prompt, /not triaged/);
 });
 
 test("--items narrows the plan to the ids asked for", async () => {
   const w = world();
-  const result = await runCleanup({ repo: w.repo, round: "round-0", until: "plan", items: ["seed-alert-dialog-unstyled"] }, w.io);
-  assert.deepEqual((result.plan as PlanEntry[]).map((p) => p.id), ["seed-alert-dialog-unstyled"]);
+  const result = await runCleanup({ repo: w.repo, round: "round-0", items: ["seed-alert-dialog-unstyled"] }, w.io);
+  assert.deepEqual(cached(result.roundDir).plan?.map((p) => p.id), ["seed-alert-dialog-unstyled"]);
 });
 
 test("an item that passes: fresh worktree, cleaner, gate, commit, push, PR into cleanup, evaluator, merge, one run line", async () => {
@@ -205,7 +218,7 @@ test("a rerun of an item gets a fresh worktree and branch name, never the old on
 
 test("the config is read from the cleanup base, and a base without one stops the round", async () => {
   const w = world();
-  await assert.rejects(runCleanup({ repo: w.repo, round: "round-0", until: "plan", base: "origin/main" }, w.io), /not committed at origin\/main/);
+  await assert.rejects(runCleanup({ repo: w.repo, round: "round-0", base: "origin/main" }, w.io), /not committed at origin\/main/);
 });
 
 test("a refused merge is recorded as merge-failed with gh's message", async () => {

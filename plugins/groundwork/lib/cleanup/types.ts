@@ -94,3 +94,11 @@ export interface CleanupLine extends RunLine {
   evaluate?: Evaluation;
   merge?: { ok: boolean; error?: string };
 }
+
+/** A cleanup round's cache.json: each job's value, and each item's line by item id. */
+export interface CleanupCache {
+  report?: Report;
+  triage?: Triage;
+  plan?: PlanEntry[];
+  items: Record<string, CleanupLine>;
+}

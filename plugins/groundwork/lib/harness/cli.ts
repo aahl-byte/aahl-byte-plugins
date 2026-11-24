@@ -8,11 +8,9 @@ import type { Harness } from "../types.ts";
 export function harnessHelp(def: Pick<Harness<{ base: string }>, "name" | "usage" | "list">): string {
   const flags = [
     ["--repo", "the repo's main checkout (default: the one holding the current directory)"],
-    ["--round", "the round's name (default: round-N, one past the highest)"],
+    ["--round", "the round's name (default: round-N, one past the highest); an existing round resumes from its cache.json"],
     ["--out", `where rounds are written (default: <repo>/.groundwork/rounds/${def.name})`],
     ["--base", "the ref the round builds on (default: from the config)"],
-    ["--from", "rerun the round from this step, loading the saved <step>.json of every step before it"],
-    ["--until", "stop after this step"],
     [def.list.flag, def.list.does],
     ["--keep", "keep every worktree"],
   ];
@@ -20,7 +18,7 @@ export function harnessHelp(def: Pick<Harness<{ base: string }>, "name" | "usage
     `groundwork ${def.name}: ${def.usage}`,
     "",
     `  node ${def.name}.rh.ts [--repo <main checkout>] [--round <name>] [--out <dir>] [--base <ref>]`,
-    `         [--from <step>] [--until <step>] [${def.list.flag} <id,id>] [--keep]`,
+    `         [${def.list.flag} <id,id>] [--keep]`,
     "",
     ...flags.map(([f, does]) => `  ${f.padEnd(11)}${does}`),
   ].join("\n");
@@ -35,7 +33,7 @@ export function harnessCli<P extends { base: string }>(moduleUrl: string, def: H
       return 0;
     }
     const r = await runHarness(def, { ...opts, repo: mainCheckout(opts.repo ?? process.cwd()) });
-    console.log(`${def.name}: ${r.until ? `ran until ${r.until}` : "done"}; summary ${path.join(r.roundDir, "summary.md")}`);
-    return r.outcomes.some((o) => o.outcome === "error") ? 1 : 0;
+    console.log(`${def.name}: done; summary ${path.join(r.roundDir, "summary.md")}`);
+    return r.lines.some((l) => l.outcome === "error") ? 1 : 0;
   });
 }

@@ -40,8 +40,6 @@ export async function inWorktree<L extends RunLine>(rh: Rh, stem: string, log: L
   log.finished = rh.io.now().toISOString();
   if (wt.path && !keep && !rh.keep) await wts.remove(wt.branch).catch((e: Error) => (log.cleanupError = e.message));
   rh.rec.append({ ts: log.ts, round: log.round, ...log });
-  rh.lines.push(log);
-  rh.writeSummary();
   rh.log(`${stem} ${log.outcome}${log.pr ? ` ${log.pr}` : ""}`);
   return log;
 }

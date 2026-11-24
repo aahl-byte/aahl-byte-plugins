@@ -1,10 +1,10 @@
 // A cleanup round's summary.md: the report's sections, the triage, the plan and each item's outcome.
 import { MINUTE } from "../rh.ts";
 import type { Rh } from "../types.ts";
-import type { CleanupLine, PlanEntry, Report, Triage } from "./types.ts";
+import type { CleanupCache } from "./types.ts";
 
-export function cleanupSummary(values: Record<string, unknown>, { round }: Rh): string {
-  const { report, triage, plan, outcomes = [] } = values as { report?: Report; triage?: Triage; plan?: PlanEntry[]; outcomes?: CleanupLine[] };
+export function cleanupSummary({ round }: Pick<Rh, "round">, { report, triage, plan, items }: CleanupCache): string {
+  const outcomes = Object.values(items);
   const out = [`# Cleanup ${round}`, ""];
   if (report) out.push(`report at ${report.head ?? "(no head)"}: ${report.items.length} items (${Object.entries(report.sections).map(([k, s]) => `${k} ${s.count}`).join(", ")})`);
   if (triage) {

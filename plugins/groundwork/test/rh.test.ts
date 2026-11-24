@@ -64,7 +64,7 @@ test("rounds are numbered past the highest taken, and their records sit under .g
 });
 
 test("the command line takes the shared flags and a harness's own list", () => {
-  const o = parseArgs(["--repo", ".", "--from", "build", "--until", "prove", "--classes", "a,b", "--round", "round-2", "--keep"], { lists: ["--classes"] });
-  assert.deepEqual([path.isAbsolute(o.repo as string), o.from, o.until, o.classes, o.round, o.keep], [true, "build", "prove", ["a", "b"], "round-2", true]);
+  const o = parseArgs(["--repo", ".", "--classes", "a,b", "--round", "round-2", "--keep"], { lists: ["--classes"] });
+  assert.deepEqual([path.isAbsolute(o.repo as string), o.classes, o.round, o.keep], [true, ["a", "b"], "round-2", true]);
   assert.throws(() => parseArgs(["--bogus"]), /unknown argument --bogus/);
 });

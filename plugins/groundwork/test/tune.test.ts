@@ -7,7 +7,7 @@ import { checkClasses, classifySchema } from "../jobs/tune/classify.ts";
 import { runHarness } from "../lib/harness.ts";
 import { groundwork } from "../lib/rh.ts";
 import type { HarnessOptions, Io, SessionSpec } from "../lib/types.ts";
-import type { BuildAnswer, Classes, MistakeClass, Observation, TuneLine } from "../lib/tune/types.ts";
+import type { BuildAnswer, Classes, MistakeClass, TuneCache, TuneLine } from "../lib/tune/types.ts";
 import { PLUGIN, answered, fakeIo, fail, ok, readLines, tmpDir, type Call, type FakeRun, type FakeSession } from "./helpers.ts";
 
 type SchemaOf = (s: SessionSpec) => { properties: { class: { const: string }; classes: { items: { properties: { observations: { items: { enum: string[] } } } } } } };
@@ -81,30 +81,43 @@ function world({
 
 const runTune = (opts: HarnessOptions, io: Io) => runHarness(tune, opts, io);
 const tuneDir = (repo: string) => path.join(repo, ".groundwork/rounds/tune");
+const cached = (roundDir: string): TuneCache => JSON.parse(fs.readFileSync(path.join(roundDir, "cache.json"), "utf8"));
 const touching = (calls: Call[]) => calls.filter((c) => c.program === "gh" || (c.program === "git" && ["add", "commit", "push"].includes(c.args[0])));
 
 test("with fewer pending misses than a class needs, the round stops before any session", async () => {
   const w = world({ observations: ["todo"] });
   const r = await runTune({ repo: w.repo }, w.io);
-  assert.equal((r.pending as unknown[]).length, 1);
+  assert.equal(cached(r.roundDir).pending?.length, 1);
   assert.deepEqual(w.sessions, []);
   assert.match(fs.readFileSync(path.join(r.roundDir, "summary.md"), "utf8"), /1 observations pending; a class needs 2/);
 });
 
-test("a run until plan sends every pending miss to one read-only classify session, keys pinned, and changes nothing", async () => {
+test("every pending miss goes to one read-only classify session, keys pinned, and the round caches the misses and classes", async () => {
   const w = world();
-  const r = await runTune({ repo: w.repo, until: "plan" }, w.io);
+  const r = await runTune({ repo: w.repo }, w.io);
   assert.equal(r.roundDir, path.join(tuneDir(w.repo), "round-1"));
-  assert.equal(JSON.parse(fs.readFileSync(path.join(r.roundDir, "pending.json"), "utf8")).length, 8);
+  const cache = cached(r.roundDir);
+  assert.equal(cache.pending?.length, 8);
   const [s] = w.sessions;
-  assert.deepEqual([w.sessions.length, s.kind, s.model, s.effort, s.tools, s.role, s.cwd], [1, "classify", "sonnet", "high", ["Read", "Grep", "Glob"], undefined, w.repo]);
+  assert.deepEqual([w.sessions.filter((x) => x.kind === "classify").length, s.kind, s.model, s.effort, s.tools, s.role, s.cwd], [1, "classify", "sonnet", "high", ["Read", "Grep", "Glob"], undefined, w.repo]);
   assert.equal((s.schema as ReturnType<SchemaOf>).properties.classes.items.properties.observations.items.enum.length, 8);
   assert.match(s.prompt, /A class needs at least 2 observations/);
-  const classes: Classes = JSON.parse(fs.readFileSync(path.join(r.roundDir, "classes.json"), "utf8"));
+  const classes = cache.classes as Classes;
   assert.deepEqual(classes.classes.map((c) => c.id), ["tsconfig-rewrite", "no-app-start", "note-input-rebuilt"]);
   assert.equal(classes.round, "round-1");
-  assert.deepEqual(touching(w.calls), []);
-  assert.ok(!w.calls.some((c) => c.args[0] === "scripts/wt.mjs"));
+});
+
+test("a rerun of a round skips the jobs and classes its cache holds and retries a class that errored", async () => {
+  const w = world();
+  await runTune({ repo: w.repo, round: "round-1", classes: ["tsconfig-rewrite", "note-input-rebuilt"] }, w.io);
+  const cacheFile = path.join(tuneDir(w.repo), "round-1/cache.json");
+  const cache: TuneCache = JSON.parse(fs.readFileSync(cacheFile, "utf8"));
+  cache.items["note-input-rebuilt"].outcome = "error";
+  fs.writeFileSync(cacheFile, JSON.stringify(cache));
+  w.sessions.length = 0;
+  await runTune({ repo: w.repo, round: "round-1" }, w.io);
+  assert.deepEqual(w.sessions.map((s) => s.kind), ["build"]);
+  assert.match(w.sessions[0].prompt, /note-input-rebuilt/);
 });
 
 test("the example classes pass the check, and each kind of misuse is named", () => {
@@ -124,7 +137,7 @@ test("the example classes pass the check, and each kind of misuse is named", () 
 
 test("a classify answer that misuses keys gets one fresh session, told why, then the round stops", async () => {
   const w = world({ classify: () => ({ round: "x", classes: [], skipped: [], questions: [] }) });
-  await assert.rejects(runTune({ repo: w.repo, until: "plan" }, w.io), /classify is invalid after 2 sessions/);
+  await assert.rejects(runTune({ repo: w.repo }, w.io), /classify is invalid after 2 sessions/);
   assert.equal(w.sessions.length, 2);
   assert.match(w.sessions[1].prompt, /rejected for:\n- gate:3f2a9c1:tsconfig-untouched:tsconfig\.json is in no class/);
 });
@@ -132,7 +145,7 @@ test("a classify answer that misuses keys gets one fresh session, told why, then
 test("a gate-rule class: fresh worktree, a build session, each rule proved, the gate, a PR into the base, one run line", async () => {
   const w = world();
   const r = await runTune({ repo: w.repo, classes: ["tsconfig-rewrite"] }, w.io);
-  const [o] = r.outcomes as TuneLine[];
+  const [o] = r.lines as TuneLine[];
   assert.equal(o.outcome, "pr-open");
   const build = w.sessions.find((s) => s.kind === "build") as SessionSpec;
   const wt = path.join(w.repo, ".claude/worktrees/tune-tsconfig-rewrite");
@@ -155,7 +168,7 @@ test("a failed proof gets one fresh build session told why; a second failure kee
   const builds = w.sessions.filter((s) => s.kind === "build");
   assert.equal(builds.length, 2);
   assert.match(builds[1].prompt, /## The last attempt failed[\s\S]*tsconfig-untouched:[\s\S]*the violation passed/);
-  assert.equal(r.outcomes[0].outcome, "prove-failed");
+  assert.equal(r.lines[0].outcome, "prove-failed");
   assert.deepEqual(touching(w.calls), []);
   assert.ok(!w.calls.some((c) => c.args[1] === "rm"), "the failing worktree is kept to look at");
 });
@@ -163,7 +176,7 @@ test("a failed proof gets one fresh build session told why; a second failure kee
 test("a class with no rule to prove still runs the gate before its PR", async () => {
   const w = world();
   const r = await runTune({ repo: w.repo, classes: ["note-input-rebuilt"] }, w.io);
-  assert.deepEqual([(r.outcomes as TuneLine[])[0].outcome, (r.outcomes as TuneLine[])[0].prove?.rules], ["pr-open", []]);
+  assert.deepEqual([(r.lines as TuneLine[])[0].outcome, (r.lines as TuneLine[])[0].prove?.rules], ["pr-open", []]);
   assert.ok(!w.calls.some((c) => c.args[1] === "rules"));
   assert.ok(w.calls.some((c) => c.program === "npm"));
 });
@@ -171,13 +184,13 @@ test("a class with no rule to prove still runs the gate before its PR", async ()
 test("a question, a no-change answer or a red gate opens nothing", async () => {
   const asks = world({ build: (s, f) => ({ ...f, outcome: "question", question: "Which logger?" }) });
   assert.deepEqual(
-    (await runTune({ repo: asks.repo, classes: ["tsconfig-rewrite"] }, asks.io)).outcomes.map((o) => [o.outcome, (o as TuneLine).build?.answer?.question]),
+    (await runTune({ repo: asks.repo, classes: ["tsconfig-rewrite"] }, asks.io)).lines.map((o) => [o.outcome, (o as TuneLine).build?.answer?.question]),
     [["question", "Which logger?"]]
   );
   const tool = world({ build: (s, f) => ({ ...f, outcome: "no-change", notes: "needs an AppStart tool" }), status: "" });
-  assert.equal((await runTune({ repo: tool.repo, classes: ["no-app-start"] }, tool.io)).outcomes[0].outcome, "no-change");
+  assert.equal((await runTune({ repo: tool.repo, classes: ["no-app-start"] }, tool.io)).lines[0].outcome, "no-change");
   const red = world({ gateExit: 1 });
-  const o = (await runTune({ repo: red.repo, classes: ["tsconfig-rewrite"] }, red.io)).outcomes[0] as TuneLine;
+  const o = (await runTune({ repo: red.repo, classes: ["tsconfig-rewrite"] }, red.io)).lines[0] as TuneLine;
   assert.deepEqual([o.outcome, /\[tsc\] failed/.test(o.gate?.tail ?? "")], ["gate-failed", true]);
   for (const w of [asks, tool, red]) assert.deepEqual(touching(w.calls), []);
 });
@@ -189,10 +202,11 @@ test("misses a shipped class used are not offered again in the next round", asyn
   fs.cpSync(path.join(w.repo, ".groundwork/rounds"), path.join(next.repo, ".groundwork/rounds"), { recursive: true });
   const remaining = CLASSES.classes.filter((c) => c.id !== "tsconfig-rewrite");
   const r = await runTune(
-    { repo: next.repo, until: "plan" },
+    { repo: next.repo },
     { ...next.io, session: async (s) => (next.sessions.push(s), answered({ ...CLASSES, classes: remaining })) }
   );
   assert.equal(r.roundDir, path.join(tuneDir(next.repo), "round-2"));
-  assert.equal((r.pending as unknown[]).length, 6);
-  assert.ok(!(r.pending as Observation[]).some((o) => o.rule === "tsconfig-untouched"));
+  const pending = cached(r.roundDir).pending ?? [];
+  assert.equal(pending.length, 6);
+  assert.ok(!pending.some((o) => o.rule === "tsconfig-untouched"));
 });

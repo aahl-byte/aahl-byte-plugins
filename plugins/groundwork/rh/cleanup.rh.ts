@@ -16,7 +16,7 @@ import { evaluate } from "../jobs/cleanup/evaluate.ts";
 import { merge } from "../jobs/cleanup/merge.ts";
 import { observeFindings } from "../jobs/cleanup/observe-findings.ts";
 import type { Harness, HarnessOptions, Io, Rh } from "../lib/types.ts";
-import type { CleanupLine, Report, Triage } from "../lib/cleanup/types.ts";
+import type { CleanupCache } from "../lib/cleanup/types.ts";
 
 type Params = { base: string; prBase: string; only: string[] };
 
@@ -30,20 +30,26 @@ export async function cleanup(
   rh: Rh,
   { repo, round, base, prBase, only }: Params & { repo: string; round: string }
 ): Promise<void> {
+  const cache = rh.loadCache<CleanupCache>({ items: {} });
+
   const checkout = await createCheckout(rh, { repo, base, round });
-  let report: Report;
-  let triage: Triage;
   try {
-    report = await rh.step("report", () => makeReport(rh, { checkout }));
-    triage = await rh.step("triage", () => triageReport(rh, { report, checkout, base }));
+    cache.report ??= await makeReport(rh, { checkout });
+    rh.saveCache(cache);
+    cache.triage ??= await triageReport(rh, { report: cache.report, checkout, base });
+    rh.saveCache(cache);
   } finally {
     await removeCheckout(rh, { repo, base, round });
   }
 
-  const plan = await rh.step("plan", () => planItems({ triage, report, only }));
+  cache.plan ??= planItems({ triage: cache.triage, report: cache.report, only });
+  rh.saveCache(cache);
+  rh.rec.write("summary.md", cleanupSummary(rh, cache));
 
-  const logs: CleanupLine[] = [];
-  for (const entry of plan) {
+  for (const entry of cache.plan) {
+    const done = cache.items[entry.id];
+    if (done && done.outcome !== "error") continue;
+
     const log = line(entry);
 
     await rh.inWorktree(`cleanup-${entry.id}`, log, async (wt) => {
@@ -74,10 +80,12 @@ export async function cleanup(
       return wt.end("merged");
     });
 
-    logs.push(log);
+    cache.items[entry.id] = log;
+    rh.saveCache(cache);
+    rh.rec.write("summary.md", cleanupSummary(rh, cache));
   }
 
-  await observeFindings({ logs, plan, repo });
+  await observeFindings({ logs: Object.values(cache.items), plan: cache.plan, repo });
 }
 
 /** The base from --base or the working tree's cleanup.base; the config as committed at that base. */
@@ -98,7 +106,6 @@ export const harness: Harness<Params> = {
   usage: "report, triage, and one fresh cleaner and evaluator per real item",
   list: { flag: "--items", does: "clean only these triaged-real ids, in this order" },
   prepare,
-  summary: cleanupSummary,
   run: cleanup,
 };
 

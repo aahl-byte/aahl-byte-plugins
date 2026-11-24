@@ -12,7 +12,7 @@ import { build } from "../jobs/tune/build.ts";
 import { prove } from "../jobs/tune/prove.ts";
 import { describe } from "../jobs/tune/describe.ts";
 import type { Harness, HarnessOptions, Io, Rh } from "../lib/types.ts";
-import type { Built, Proof } from "../lib/tune/types.ts";
+import type { Built, Proof, TuneCache } from "../lib/tune/types.ts";
 
 type Params = { base: string; prBase: string; only: string[] };
 
@@ -25,16 +25,27 @@ export const meta = {
 const BUILD_ATTEMPTS = 2;
 
 export async function tune(rh: Rh, { repo, base, prBase, only }: Params & { repo: string }): Promise<void> {
-  const pending = await rh.step("pending", () => collect(rh, { repo }));
+  const cache = rh.loadCache<TuneCache>({ items: {} });
+
+  cache.pending ??= await collect(rh, { repo });
+  rh.saveCache(cache);
+  const pending = cache.pending;
   const repeats = rh.cfg.observe?.repeatsBeforeConvert ?? 2;
   if (pending.length < repeats) {
+    rh.rec.write("summary.md", tuneSummary(rh, cache));
     return rh.log(`${pending.length} observations pending and a class needs ${repeats}; nothing to convert`);
   }
 
-  const classes = await rh.step("classes", () => classify(rh, { pending, repo }));
-  const plan = await rh.step("plan", () => planClasses({ classes, only }));
+  cache.classes ??= await classify(rh, { pending, repo });
+  rh.saveCache(cache);
+  cache.plan ??= planClasses({ classes: cache.classes, only });
+  rh.saveCache(cache);
+  rh.rec.write("summary.md", tuneSummary(rh, cache));
 
-  for (const cls of plan) {
+  for (const cls of cache.plan) {
+    const done = cache.items[cls.id];
+    if (done && done.outcome !== "error") continue;
+
     const log = line(cls);
 
     await rh.inWorktree(`tune-${cls.id}`, log, async (wt) => {
@@ -66,6 +77,10 @@ export async function tune(rh: Rh, { repo, base, prBase, only }: Params & { repo
         return wt.end("pr-open");
       }
     });
+
+    cache.items[cls.id] = log;
+    rh.saveCache(cache);
+    rh.rec.write("summary.md", tuneSummary(rh, cache));
   }
 }
 
@@ -82,7 +97,6 @@ export const harness: Harness<Params> = {
   usage: "turn each mistake class seen twice into a fix proven on the real violation",
   list: { flag: "--classes", does: "build only these classes, in this order" },
   prepare,
-  summary: tuneSummary,
   run: tune,
 };
 
