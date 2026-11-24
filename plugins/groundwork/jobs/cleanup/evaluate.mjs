@@ -8,7 +8,7 @@ export const meta = {
   why: "Judges each PR with a session that did not write it, and needs evidence for every failure it claims.",
   needs: ["entry", "clean", "pr", "worktree", "branch", "base"],
   gives: "evaluate",
-  effects: ["writes:<round>/<branch>.diff"],
+  effects: ["writes:<round>/<branch>.diff", "runs:role tools in <worktree>"],
   brief: "cleanup-evaluate",
   session: { role: "verify", model: "fable", effort: "high", timeoutMin: 150 },
 };

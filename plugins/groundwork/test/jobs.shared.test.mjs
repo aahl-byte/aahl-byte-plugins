@@ -30,3 +30,13 @@ test("ship commits, pushes the branch and opens a PR into prBase from the change
   assert.deepEqual(w.calls.map((c) => [c.program, c.args[0]]), [["git", "add"], ["git", "commit"], ["git", "push"], ["gh", "pr"]]);
   assert.deepEqual(w.calls[3].args.slice(0, 6), ["pr", "create", "--base", "staging", "--head", "tune-x"]);
 });
+
+test("every session job that edits files or runs its role's tools declares it, and only read-only sessions declare nothing", async () => {
+  const jobs = await Promise.all(
+    ["tune/classify", "tune/build", "cleanup/triage", "cleanup/clean", "cleanup/evaluate"].map(async (f) => (await import(`../jobs/${f}.mjs`)).default)
+  );
+  const byId = Object.fromEntries(jobs.map((j) => [j.id, j]));
+  for (const id of ["tune.classify", "cleanup.triage"]) assert.deepEqual([byId[id].session.tools, byId[id].effects], [["Read", "Grep", "Glob"], []]);
+  for (const id of ["tune.build", "cleanup.clean", "cleanup.evaluate"]) assert.ok(byId[id].effects.includes("runs:role tools in <worktree>"), id);
+  for (const id of ["tune.build", "cleanup.clean"]) assert.ok(byId[id].effects.includes("writes:<worktree>"), id);
+});

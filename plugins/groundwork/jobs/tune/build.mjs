@@ -9,7 +9,7 @@ export const meta = {
   why: "Writes the fix for one mistake class, proven against the class's own violation.",
   needs: ["cls", "pending", "worktree", "base", "failure"],
   gives: "build",
-  effects: [],
+  effects: ["writes:<worktree>", "runs:role tools in <worktree>"],
   brief: "tune-build",
   session: { role: "dev", model: "opus", effort: "xhigh", timeoutMin: 120 },
 };

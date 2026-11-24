@@ -40,7 +40,7 @@ stage("learn", [observeFindings]),
 | `jobs/cleanup/describe.mjs`, `jobs/shared/ship.mjs` | code | a PR into `cleanup.prBase` |
 | `jobs/cleanup/evaluate.mjs` | a session from `briefs/cleanup-evaluate.md`, on the `verify` role | PASS, or FAIL with evidence; anything but PASS leaves the PR open |
 | `jobs/cleanup/merge.mjs` | `gh pr merge` | the PR merged into the cleanup branch |
-| `jobs/cleanup/observe-findings.mjs` | code, once every item has run | each evidenced FAIL finding appended to `.groundwork/observations/cleanup.jsonl` |
+| `jobs/cleanup/observe-findings.mjs` | code, once every item has run | each evidenced finding, on any verdict, appended to `.groundwork/observations/cleanup.jsonl` |
 
 A rejected triage gets one fresh session told why. A FAIL with no evidence is recorded as INVALID.
 A failed clean or gate keeps its worktree to look at, and a rerun of an item always gets a fresh

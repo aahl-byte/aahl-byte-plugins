@@ -7,7 +7,7 @@ export const meta = {
   why: "Fixes one leak in a fresh no-shell session, so no item inherits another's context.",
   needs: ["entry", "worktree", "base"],
   gives: "clean",
-  effects: [],
+  effects: ["writes:<worktree>", "writes:<worktree>/doors/flags.json", "runs:role tools in <worktree>"],
   brief: "cleanup-clean",
   session: { role: "cleanup", model: "opus", effort: "high", timeoutMin: 120 },
 };

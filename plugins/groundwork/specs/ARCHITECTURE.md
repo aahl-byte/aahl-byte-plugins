@@ -63,7 +63,8 @@ running it:
 - **`gives`**: the one value it owns.
 - **`effects`**: the side effects it causes, as `kind:target`. The kinds are `git`, `gh`,
   `worktree`, `runs`, `writes` and `appends`, e.g. `gh:pr-create` or
-  `appends:.groundwork/observations/cleanup.jsonl`.
+  `appends:.groundwork/observations/cleanup.jsonl`. A session that edits files or runs its role's
+  tools declares that too, as `writes:<worktree>` and `runs:role tools in <worktree>`.
 - **`brief` and `session`**, on a session job: the brief it starts from and its default settings,
   which the config's `sessions["<job id>"]` overrides.
 
