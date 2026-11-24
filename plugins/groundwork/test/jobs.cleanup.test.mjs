@@ -113,16 +113,19 @@ test("merge merges the PR, and a refused merge stops the item with gh's message"
   assert.deepEqual([s.outcome, s.value, s.error], ["merge-failed", false, "not mergeable"]);
 });
 
-test("observe-findings appends only the evidenced findings of FAIL verdicts, keyed by round, item and number", async () => {
+test("observe-findings appends every evidenced finding, on a FAIL or a PASS, keyed by round, item and number", async () => {
   const w = env();
   const finding = (claim, detail) => ({ claim, evidence: { kind: "command", detail } });
   const outcomes = [
     { round: "round-1", item: ENTRY.id, pr: "https://x/pull/7", finished: "2026-11-23T12:00:00Z", evaluate: { verdict: "FAIL", findings: [finding("focus ring gone", "E2E: 1 failed"), finding("vague", "  ")] } },
-    { round: "round-1", item: "other", finished: "2026-11-23T12:00:00Z", evaluate: { verdict: "PASS", findings: [finding("a note", "ran it")] } },
+    { round: "round-1", item: "other", pr: "https://x/pull/8", finished: "2026-11-23T12:00:00Z", evaluate: { verdict: "PASS", findings: [finding("a stray console.log", "grep: src/x.ts:4")] } },
   ];
   const lines = await observeFindings.run(w.env, { outcomes, plan: [ENTRY], repo: w.repo });
   const written = readLines(path.join(w.repo, ".groundwork/observations/cleanup.jsonl"));
   assert.deepEqual(written, lines);
-  assert.deepEqual(written.map((o) => [o.key, o.file, o.what, o.ref.pr]), [[`cleanup:round-1:${ENTRY.id}:1`, ENTRY.item.files[0], "focus ring gone", "https://x/pull/7"]]);
+  assert.deepEqual(written.map((o) => [o.key, o.file, o.what, o.ref.pr]), [
+    [`cleanup:round-1:${ENTRY.id}:1`, ENTRY.item.files[0], "focus ring gone", "https://x/pull/7"],
+    ["cleanup:round-1:other:1", undefined, "a stray console.log", "https://x/pull/8"],
+  ]);
   assert.deepEqual(await observeFindings.run(env().env, { outcomes: [], plan: [], repo: tmpDir() }), []);
 });

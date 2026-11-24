@@ -1,4 +1,4 @@
-// Turns the evaluator's evidenced failures into observations.
+// Turns the evaluator's evidenced findings into observations, whatever the verdict.
 import fs from "node:fs";
 import path from "node:path";
 import { job } from "../../lib/harness.mjs";
@@ -15,7 +15,7 @@ export default job({
   ...meta,
   async run(env, { outcomes, plan, repo }) {
     const lines = outcomes
-      .filter((o) => o.evaluate?.verdict === "FAIL")
+      .filter((o) => o.evaluate?.findings?.length)
       .flatMap((o) => {
         const file = plan.find((p) => p.id === o.item)?.item.files[0];
         return o.evaluate.findings
