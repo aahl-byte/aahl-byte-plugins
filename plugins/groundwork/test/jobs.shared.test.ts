@@ -39,12 +39,15 @@ test("ship commits, pushes the branch and opens a PR into prBase from the change
   await assert.rejects(ship({ io: refused.io }, { worktree: "/wt", branch: "tune-x", prBase: "staging", change }), /git push -u failed: rejected/);
 });
 
-test("every session job that edits files or runs its role's tools declares it, and only read-only sessions declare nothing", async () => {
+test("every session job declares what it edits and runs; a read-only session writes only into the round folder", async () => {
   const jobs = await Promise.all(
     ["tune/classify", "tune/build", "cleanup/triage", "cleanup/clean", "cleanup/evaluate"].map(async (f) => (await import(`../jobs/${f}.ts`)).meta as JobMeta)
   );
   const byId = Object.fromEntries(jobs.map((j) => [j.id, j]));
-  for (const id of ["tune.classify", "cleanup.triage"]) assert.deepEqual([byId[id].session?.tools, byId[id].effects], [["Read", "Grep", "Glob"], []]);
+  for (const id of ["tune.classify", "cleanup.triage"]) {
+    assert.deepEqual(byId[id].session?.tools, ["Read", "Grep", "Glob"], id);
+    assert.ok(byId[id].effects.every((e) => e.startsWith("writes:<round>/")), id);
+  }
   for (const id of ["tune.build", "cleanup.clean", "cleanup.evaluate"]) assert.ok(byId[id].effects.includes("runs:role tools in <worktree>"), id);
   for (const id of ["tune.build", "cleanup.clean"]) assert.ok(byId[id].effects.includes("writes:<worktree>"), id);
 });

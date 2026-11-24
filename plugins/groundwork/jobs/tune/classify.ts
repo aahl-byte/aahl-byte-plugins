@@ -8,7 +8,7 @@ import type { Classes, Observation } from "../../lib/tune/types.ts";
 export const meta = {
   id: "tune.classify",
   why: "Decides which misses share a cause and which kind of fix stops each class.",
-  effects: [],
+  effects: ["writes:<round>/pending.json"],
   brief: "tune-classify",
   session: { tools: ["Read", "Grep", "Glob"], model: "sonnet", effort: "high", timeoutMin: 60 },
 } satisfies JobMeta;
@@ -57,6 +57,7 @@ export function checkClasses(answer: Partial<Classes>, keys: string[], repeats: 
 export async function classify(rh: Pick<Rh, "cfg" | "rec" | "round" | "session">, { pending, repo }: { pending: Observation[]; repo: string }): Promise<Classes & { session: SessionSummary }> {
   const keys = pending.map((o) => o.key);
   const repeats = rh.cfg.observe?.repeatsBeforeConvert ?? 2;
+  rh.rec.write("pending.json", pending);
   const { answer, session } = await rh.session<Omit<Classes, "round">>(meta, {
     cwd: repo,
     schema: classifySchema(keys),

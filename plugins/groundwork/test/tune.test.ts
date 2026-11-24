@@ -98,6 +98,7 @@ test("every pending miss goes to one read-only classify session, keys pinned, an
   assert.equal(r.roundDir, path.join(tuneDir(w.repo), "round-1"));
   const cache = cached(r.roundDir);
   assert.equal(cache.pending?.length, 8);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(r.roundDir, "pending.json"), "utf8")), cache.pending, "the file classify's prompt names");
   const [s] = w.sessions;
   assert.deepEqual([w.sessions.filter((x) => x.kind === "classify").length, s.kind, s.model, s.effort, s.tools, s.role, s.cwd], [1, "classify", "sonnet", "high", ["Read", "Grep", "Glob"], undefined, w.repo]);
   assert.equal((s.schema as ReturnType<SchemaOf>).properties.classes.items.properties.observations.items.enum.length, 8);
