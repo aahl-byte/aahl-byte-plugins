@@ -1,3 +1,4 @@
+import { execFileSync, spawnSync } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runGate } from "../jobs/shared/gate.ts";
@@ -22,9 +23,20 @@ test("the gate runs the repo's gate command in the worktree with its env, or gro
   assert.equal((await runGate({ io: plain.io, cfg: {} }, { worktree: "/wt", base: "origin/main" })).pass, true);
   assert.deepEqual([plain.calls[0].program, ...plain.calls[0].args], groundwork("check"), "with no gate.run, the gate is groundwork check");
 
+  const [program, ...args] = groundwork("check");
+  assert.equal(spawnSync(program, args).status, 1, "groundwork check fails until it is built, so the fallback gate never passes");
+
   const red = recorder(() => fail("[tsc] failed"));
   const r2 = await runGate({ io: red.io, cfg }, { worktree: "/wt", base: "origin/staging" });
   assert.deepEqual([r2.pass, /\[tsc\] failed/.test(r2.tail)], [false, true]);
+});
+
+test("the groundwork CLI prints its help, exits 0 for hooks, and fails every command not built yet", () => {
+  const [node, cli] = groundwork();
+  assert.match(execFileSync(node, [cli], { encoding: "utf8" }), /^groundwork: tune a repo/);
+  assert.equal(spawnSync(node, [cli, "hook", "stop"]).status, 0);
+  const prove = spawnSync(node, [cli, "rules", "prove", "x"], { encoding: "utf8" });
+  assert.deepEqual([prove.status, prove.stderr.trim()], [1, "groundwork rules: not built yet"]);
 });
 
 test("ship commits, pushes the branch and opens a PR into prBase from the change it is given", async () => {

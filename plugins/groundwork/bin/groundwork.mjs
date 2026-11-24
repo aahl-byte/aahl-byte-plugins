@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Skeleton: prints the interface below; every hook exits 0 until the engine exists.
+// Skeleton: prints the interface below. Hooks exit 0 and every other command fails until the engine exists.
 export const meta = {
   why: "Gives people, session hooks and git hooks one entry into groundwork's engine.",
   layer: "check",
@@ -23,8 +23,8 @@ Run
 
 Tune
   groundwork observe [--since <days>]      collect misses from the gate, todo, requests, reviews, transcripts and cleanup
-  groundwork tune [--until <job>]          convert each mistake seen twice into a proven enforcer (rh/tune.rh.mjs)
-  groundwork cleanup report|round          one scheduled cleanup round (rh/cleanup.rh.mjs)
+  groundwork tune [--round <round>]        convert each mistake seen twice into a proven enforcer (rh/tune.rh.ts)
+  groundwork cleanup [--round <round>]     one scheduled cleanup round (rh/cleanup.rh.ts)
 
 Hooks (from hooks/hooks.json)
   groundwork hook session-start|pre-tool-use|stop
@@ -32,7 +32,13 @@ Hooks (from hooks/hooks.json)
 Every command takes --help; read commands take --json.
 Exit 0 ok, 1 refused or failed (the message names the fix), 2 bad arguments.`;
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  if (process.argv[2] === "hook") process.exit(0);
-  console.log(HELP);
+if (import.meta.main) {
+  const command = process.argv[2];
+  if (command === "hook") process.exit(0);
+  if (!command || command === "--help" || command === "-h") {
+    console.log(HELP);
+  } else {
+    console.error(`groundwork ${command}: not built yet`);
+    process.exit(1);
+  }
 }
