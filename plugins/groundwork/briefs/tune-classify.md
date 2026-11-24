@@ -6,8 +6,8 @@ Glob, and the current directory is the repo's main checkout.
 
 ## Your input
 
-The round's observations are in `observations.jsonl`, in the round folder named at the end of this
-brief: one miss per line. Each miss has a `key`, its `source`, what went wrong (`what`), where it
+The round's observations are in `pending.json`, in the round folder named at the end of this
+brief: a JSON array, one miss per entry. Each miss has a `key`, its `source`, what went wrong (`what`), where it
 happened (`file`, `line`, and the gate `rule` or the requested `tool`), and what fixed it (`fix`) when
 that is known.
 
