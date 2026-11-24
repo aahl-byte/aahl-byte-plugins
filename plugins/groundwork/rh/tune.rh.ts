@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The tune runner harness: turns each mistake class seen twice into a fix proven on the real violation.
-import { harnessCli } from "../lib/harness.ts";
+import { harnessCli } from "../lib/harness/cli.ts";
 import { pickIds } from "../lib/rh.ts";
 import { readConfig } from "../lib/config.ts";
 import { tuneSummary } from "../lib/tune/summary.ts";
@@ -12,10 +12,8 @@ import { line } from "../jobs/tune/plan.ts";
 import { build } from "../jobs/tune/build.ts";
 import { prove } from "../jobs/tune/prove.ts";
 import { describe } from "../jobs/tune/describe.ts";
-import type { Harness, HarnessOptions, Io, Rh, RunLine } from "../lib/types.ts";
+import type { Harness, HarnessOptions, Io, Rh, RoundParams, RunLine } from "../lib/types.ts";
 import type { Built, Proof, TuneCache } from "../lib/tune/types.ts";
-
-type Params = { base: string; prBase: string; only: string[] };
 
 export const meta = {
   why: "Turns repeated agent mistakes into fixes proven on the real violation, with every git step in code.",
@@ -25,7 +23,8 @@ export const meta = {
 
 const BUILD_ATTEMPTS = 2;
 
-export async function tune(rh: Rh, { repo, base, prBase, only }: Params & { repo: string }): Promise<RunLine[]> {
+export async function tune(rh: Rh, { prBase, only }: RoundParams): Promise<RunLine[]> {
+  const { repo, base } = rh;
   const cache = rh.loadCache<TuneCache>({ items: {} });
 
   cache.pending ??= await collect(rh, { repo });
@@ -93,10 +92,10 @@ async function prepare(opts: HarnessOptions, io: Io) {
   const cfg = readConfig(opts.repo);
   const base = opts.base ?? cfg.worktrees?.base ?? cfg.gate?.base ?? "origin/main";
   await io.run("git", ["fetch", "--quiet", "origin"], { cwd: opts.repo });
-  return { cfg, base, prBase: base.replace(/^origin\//, ""), only: opts.classes ?? [] };
+  return { cfg, base, prBase: base.replace(/^origin\//, ""), only: opts.only ?? [] };
 }
 
-export const harness: Harness<Params> = {
+export const harness: Harness = {
   name: "tune",
   usage: "turn each mistake class seen twice into a fix proven on the real violation",
   list: { flag: "--classes", does: "build only these classes, in this order" },
@@ -104,4 +103,4 @@ export const harness: Harness<Params> = {
   run: tune,
 };
 
-harnessCli(import.meta.url, harness);
+if (import.meta.main) await harnessCli(harness);

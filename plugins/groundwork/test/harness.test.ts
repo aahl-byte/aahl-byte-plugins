@@ -2,13 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { harnessHelp, runHarness } from "../lib/harness.ts";
+import { harnessHelp } from "../lib/harness/cli.ts";
+import { runHarness } from "../lib/harness/run.ts";
 import type { Config, Harness, JobMeta, SessionSpec, RunLine } from "../lib/types.ts";
 import { answered, fakeIo, ok, readLines, tmpDir } from "./helpers.ts";
-
-interface Params {
-  base: string;
-}
 
 /** A world whose worktree commands make folders, and a record of every program run. */
 function world() {
@@ -21,11 +18,11 @@ function world() {
     now: "2026-11-24T00:00:00Z",
   });
   const cfg: Config = { worktrees: { run: { new: ["git", "wt", "new", "{name}"], rm: ["git", "wt", "rm", "{name}"] } } };
-  const harness = (run: Harness<Params>["run"], extra: Partial<Harness<Params>> = {}): Harness<Params> => ({
+  const harness = (run: Harness["run"], extra: Partial<Harness> = {}): Harness => ({
     name: "t",
     usage: "",
     list: { flag: "--items", does: "" },
-    prepare: async () => ({ cfg, base: "origin/main" }),
+    prepare: async () => ({ cfg, base: "origin/main", prBase: "main", only: [] }),
     run,
     ...extra,
   });
@@ -93,7 +90,7 @@ test("a session takes the job's settings, overridden by sessions[<id>], and gets
       asked = await rh.session(meta, { cwd: "/x", schema: {}, accept: (a) => ((a as { n: number }).n === 1 ? { errors: ["n must be 2"] } : { value: a }) });
       return [];
     },
-    { prepare: async () => ({ cfg: { sessions: { "t.ask": { effort: "low" } } }, base: "origin/main" }) }
+    { prepare: async () => ({ cfg: { sessions: { "t.ask": { effort: "low" } } }, base: "origin/main", prBase: "main", only: [] }) }
   );
   await runHarness(h, { repo: w.repo }, io);
   assert.deepEqual(specs.map((s) => [s.kind, s.model, s.effort, s.cwd]), [["ask", "sonnet", "low", "/x"], ["ask", "sonnet", "low", "/x"]]);

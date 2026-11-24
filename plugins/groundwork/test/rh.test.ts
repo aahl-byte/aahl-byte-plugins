@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { commitSubject, groundwork, nextRound, parseArgs, pickIds, roundRecords, worktrees } from "../lib/rh.ts";
+import { commitSubject, groundwork, pickIds, worktrees } from "../lib/rh.ts";
+import { nextRound, roundRecords } from "../lib/harness/run.ts";
+import { parseArgs } from "../lib/harness/cli.ts";
 import type { RunLine } from "../lib/types.ts";
 import { fakeIo, fail, ok, tmpDir, type FakeRun } from "./helpers.ts";
 
@@ -54,7 +56,7 @@ test("rounds are numbered past the highest taken, and their records sit under .g
   const repo = tmpDir();
   const root = path.join(repo, ".groundwork/rounds/tune");
   assert.equal(nextRound(root), "round-1");
-  const rec = roundRecords(repo, "tune", "round-1");
+  const rec = roundRecords(root, "round-1");
   rec.write("classes.json", { a: 1 });
   rec.append({ outcome: "pr-open" } as RunLine);
   fs.mkdirSync(path.join(root, "round-7"));
@@ -64,9 +66,9 @@ test("rounds are numbered past the highest taken, and their records sit under .g
 });
 
 test("the command line takes the shared flags and a harness's own list", () => {
-  const o = parseArgs(["--repo", ".", "--classes", "a,b", "--round", "round-2", "--keep"], { lists: ["--classes"] });
-  assert.deepEqual([path.isAbsolute(o.repo as string), o.classes, o.round, o.keep], [true, ["a", "b"], "round-2", true]);
-  assert.throws(() => parseArgs(["--bogus"]), /unknown argument --bogus/);
+  const o = parseArgs(["--repo", ".", "--classes", "a,b", "--round", "round-2", "--keep"], "--classes");
+  assert.deepEqual([path.isAbsolute(o.repo as string), o.only, o.round, o.keep], [true, ["a", "b"], "round-2", true]);
+  assert.throws(() => parseArgs(["--bogus"], "--classes"), /Unknown option '--bogus'/);
 });
 
 test("pickIds keeps every entry, or only the ids asked for in that order, and refuses an id not in the list", () => {

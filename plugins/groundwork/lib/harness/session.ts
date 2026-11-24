@@ -1,7 +1,15 @@
 // One headless session for a job: its brief, its settings, its schema, and one fresh retry when code rejects the answer.
 import { checkedSession, pick } from "../sessions.ts";
-import { brief, gateEnv, settingsSpec } from "../rh.ts";
+import { MINUTE, brief, gateEnv } from "../rh.ts";
 import type { AskSpec, Asked, JobMeta, Rh, SessionSettings, SessionSpec } from "../types.ts";
+
+/** The fields of a session spec its settings decide. */
+const settingsSpec = (s: SessionSettings) => ({
+  ...(s.role ? { role: s.role } : { tools: s.tools }),
+  model: s.model,
+  effort: s.effort,
+  timeoutMs: s.timeoutMin * MINUTE,
+});
 
 /**
  * Runs the session a job's `meta` declares: `meta.brief`, on `meta.session` settings that the config's

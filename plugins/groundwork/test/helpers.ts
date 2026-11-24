@@ -1,9 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { askSession } from "../lib/harness/session.ts";
-import { roundRecords, worktrees } from "../lib/rh.ts";
-import type { Config, Io, Rh, RunOptions, RunResult, SessionResult, SessionSpec } from "../lib/types.ts";
+import { makeRh, roundRecords } from "../lib/harness/run.ts";
+import type { Config, Io, RunOptions, RunResult, SessionResult, SessionSpec } from "../lib/types.ts";
 
 export const PLUGIN = path.resolve(import.meta.dirname, "..");
 
@@ -57,20 +56,6 @@ export function fakeIo({ run = () => ok(), session = () => ({}), now = "2026-11-
 export function fakeRh({ run, session, cfg = {}, rh: name = "test" }: { run?: FakeRun; session?: FakeSession; cfg?: Config; rh?: string } = {}) {
   const repo = tmpDir();
   const { io, calls, sessions } = fakeIo({ run, session });
-  const rh: Rh = {
-    io,
-    cfg,
-    repo,
-    round: "round-1",
-    base: "origin/main",
-    keep: false,
-    worktrees: worktrees(io, repo, cfg, "origin/main"),
-    rec: roundRecords(repo, name, "round-1"),
-    log: () => {},
-    loadCache: (empty) => empty,
-    saveCache: () => {},
-    inWorktree: () => Promise.reject(new Error("fakeRh has no worktrees")),
-    session: ((meta, spec) => askSession(rh, meta, spec)) as Rh["session"],
-  };
+  const rh = makeRh({ io, cfg, rec: roundRecords(path.join(repo, ".groundwork/rounds", name), "round-1"), repo, round: "round-1", base: "origin/main", keep: false });
   return { rh, repo, calls, sessions };
 }

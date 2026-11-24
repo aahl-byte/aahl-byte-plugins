@@ -112,7 +112,6 @@ export interface RunLine {
 
 /** A round's folder and the harness's runs.jsonl. */
 export interface Records {
-  root: string;
   dir: string;
   file(name: string): string;
   write(name: string, data: unknown): void;
@@ -197,7 +196,7 @@ export interface Rh {
   session<T>(meta: JobMeta, spec: AskSpec<T>): Promise<Asked<T>>;
 }
 
-/** The command-line options every harness takes, plus its own list as `classes` or `items`. */
+/** The command-line options every harness takes; `only` is its own list flag, --classes or --items. */
 export interface HarnessOptions {
   repo: string;
   round?: string;
@@ -205,16 +204,21 @@ export interface HarnessOptions {
   base?: string;
   keep?: boolean;
   help?: boolean;
-  classes?: string[];
-  items?: string[];
+  only?: string[];
+}
+
+/** What a harness's round takes beyond `rh`: the branch its PRs go into, and the ids to run. */
+export interface RoundParams {
+  prBase: string;
+  only: string[];
 }
 
 /** A runner harness: how it reads its config and params, and the function that runs a round. */
-export interface Harness<P extends { base: string }> {
+export interface Harness {
   name: string;
   usage: string;
   list: { flag: string; does: string };
-  prepare(opts: HarnessOptions, io: Io): Promise<P & { cfg: Config }>;
+  prepare(opts: HarnessOptions, io: Io): Promise<RoundParams & { cfg: Config; base: string }>;
   /** Runs the round and returns the latest line of every item. */
-  run(rh: Rh, params: P & { repo: string; round: string }): Promise<RunLine[]>;
+  run(rh: Rh, params: RoundParams): Promise<RunLine[]>;
 }

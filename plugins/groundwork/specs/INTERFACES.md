@@ -9,7 +9,6 @@ parent: ARCHITECTURE.md
 children: []
 sources:
   - bin/**
-  - lib/harness.ts
   - lib/harness/**
   - mcp/**
   - hooks/**

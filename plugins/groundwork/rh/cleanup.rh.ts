@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The cleanup runner harness: reports what got past the doors, cleans each real item in a fresh no-shell session,
 // has an independent evaluator judge each PR, and turns evidenced findings into observations.
-import { harnessCli } from "../lib/harness.ts";
+import { harnessCli } from "../lib/harness/cli.ts";
 import { pickIds } from "../lib/rh.ts";
 import { readConfig, readConfigAt } from "../lib/config.ts";
 import { cleanupSummary } from "../lib/cleanup/summary.ts";
@@ -15,10 +15,8 @@ import { describe } from "../jobs/cleanup/describe.ts";
 import { evaluate } from "../jobs/cleanup/evaluate.ts";
 import { merge } from "../jobs/cleanup/merge.ts";
 import { observeFindings } from "../jobs/cleanup/observe-findings.ts";
-import type { Harness, HarnessOptions, Io, Rh, RunLine } from "../lib/types.ts";
+import type { Harness, HarnessOptions, Io, Rh, RoundParams, RunLine } from "../lib/types.ts";
 import type { CleanupCache } from "../lib/cleanup/types.ts";
-
-type Params = { base: string; prBase: string; only: string[] };
 
 export const meta = {
   why: "Runs a cleanup round with every git step in code, a fresh cleaner and an independent evaluator per item.",
@@ -26,10 +24,8 @@ export const meta = {
   takes: ["run-cleanup-round"],
 };
 
-export async function cleanup(
-  rh: Rh,
-  { repo, round, base, prBase, only }: Params & { repo: string; round: string }
-): Promise<RunLine[]> {
+export async function cleanup(rh: Rh, { prBase, only }: RoundParams): Promise<RunLine[]> {
+  const { repo, round, base } = rh;
   const cache = rh.loadCache<CleanupCache>({ items: {} });
 
   if (!cache.report || !cache.triage) {
@@ -103,11 +99,11 @@ async function prepare(opts: HarnessOptions, io: Io) {
     cfg,
     base,
     prBase: cfg.cleanup?.prBase ?? base.replace(/^origin\//, ""),
-    only: opts.items ?? [],
+    only: opts.only ?? [],
   };
 }
 
-export const harness: Harness<Params> = {
+export const harness: Harness = {
   name: "cleanup",
   usage: "report, triage, and one fresh cleaner and evaluator per real item",
   list: { flag: "--items", does: "clean only these triaged-real ids, in this order" },
@@ -115,4 +111,4 @@ export const harness: Harness<Params> = {
   run: cleanup,
 };
 
-harnessCli(import.meta.url, harness);
+if (import.meta.main) await harnessCli(harness);
