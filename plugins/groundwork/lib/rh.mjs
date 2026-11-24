@@ -25,11 +25,6 @@ export function realIo() {
   };
 }
 
-/** Session settings per stage: the harness's defaults, overridden by the config's sessions["<rh>.<stage>"]. */
-export function sessionSettings(rh, defaults, cfg) {
-  return Object.fromEntries(Object.entries(defaults).map(([stage, d]) => [stage, { ...d, ...cfg.sessions?.[`${rh}.${stage}`] }]));
-}
-
 /** The fields of a session spec its settings decide. */
 export const settingsSpec = (s) => ({
   ...(s.role ? { role: s.role } : { tools: s.tools }),

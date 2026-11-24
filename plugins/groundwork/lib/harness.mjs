@@ -265,19 +265,24 @@ export async function runHarness(h, opts, io = realIo()) {
 /** The help text, from the harness itself: its jobs for --from and --until, and its own list flag. */
 export function harnessHelp(h, { usage, list }) {
   const ids = topJobs(h).map((j) => j.id.replace(`${h.name}.`, "")).join(", ");
-  return `groundwork ${h.name}: ${usage}
-
-  node ${h.name}.rh.mjs [--repo <main checkout>] [--round <name>] [--out <dir>] [--base <ref>]
-                     [--from <job>] [--until <job>] [${list.flag} <id,id>] [--keep]
-
-  --repo    the repo's main checkout (default: the one holding the current directory)
-  --round   the round's name (default: round-N, one past the highest)
-  --out     where rounds are written (default: <repo>/.groundwork/rounds/${h.name})
-  --base    the ref the round builds on (default: from the config)
-  --from    reuse this round's records of every job before this one: ${ids}
-  --until   stop after this job
-  ${list.flag.padEnd(8)}${list.does}
-  --keep    keep every worktree`;
+  const flags = [
+    ["--repo", "the repo's main checkout (default: the one holding the current directory)"],
+    ["--round", "the round's name (default: round-N, one past the highest)"],
+    ["--out", `where rounds are written (default: <repo>/.groundwork/rounds/${h.name})`],
+    ["--base", "the ref the round builds on (default: from the config)"],
+    ["--from", `reuse this round's records of every job before this one: ${ids}`],
+    ["--until", "stop after this job"],
+    [list.flag, list.does],
+    ["--keep", "keep every worktree"],
+  ];
+  return [
+    `groundwork ${h.name}: ${usage}`,
+    "",
+    `  node ${h.name}.rh.mjs [--repo <main checkout>] [--round <name>] [--out <dir>] [--base <ref>]`,
+    `         [--from <job>] [--until <job>] [${list.flag} <id,id>] [--keep]`,
+    "",
+    ...flags.map(([f, does]) => `  ${f.padEnd(11)}${does}`),
+  ].join("\n");
 }
 
 /** Runs the harness when its file is the program. */

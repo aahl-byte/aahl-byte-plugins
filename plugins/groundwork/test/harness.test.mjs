@@ -191,3 +191,15 @@ test("describeHarness gives env-map the pipeline as data: stages, each, retry, a
     ],
   });
 });
+
+test("a job sees only what it declares in needs, so an undeclared read comes back empty", async () => {
+  const w = world();
+  let seen;
+  const h = harness("t", {
+    params: ["base"],
+    prepare: w.prepare,
+    stages: [stage("s", [give("t.a", "a"), give("t.b", "b", ["repo"], async (env, needs) => ((seen = needs), "b"))])],
+  });
+  await runHarness(h, { repo: w.repo }, w.io);
+  assert.deepEqual(seen, { repo: w.repo });
+});

@@ -2,7 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { CLEANER_SCHEMA, VERDICT_SCHEMA, runCleanup } from "../rh/cleanup.rh.mjs";
+import cleanup from "../rh/cleanup.rh.mjs";
+import { CLEANER_SCHEMA } from "../jobs/cleanup/clean.mjs";
+import { VERDICT_SCHEMA } from "../jobs/cleanup/evaluate.mjs";
+import { runHarness } from "../lib/harness.mjs";
 import { triageSchema, validateTriage } from "../lib/cleanup/triage.mjs";
 import { PLUGIN, fail, ok, readLines, tmpDir } from "./helpers.mjs";
 
@@ -73,13 +76,14 @@ function world({ status = " M src/routes/findings.ts\n", gateExit = 0, verdict, 
   return { repo, calls, sessions, io: { run, session, now: () => new Date("2026-11-23T12:00:00Z"), log: () => {} } };
 }
 
+const runCleanup = (opts, io) => runHarness(cleanup, opts, io);
 const rounds = (repo) => path.join(repo, ".groundwork/rounds/cleanup");
 const read = (dir, f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
 const wtCalls = (w) => w.calls.filter((c) => c.args[0] === "scripts/wt.mjs").map((c) => c.args.slice(1).join(" "));
 
-test("a dry run makes the report and the triage at the base, plans the real items in rank order, and changes nothing", async () => {
+test("a run until plan makes the report and the triage at the base, plans the real items in rank order, and changes nothing", async () => {
   const w = world();
-  const result = await runCleanup({ repo: w.repo, round: "round-0", dryRun: true }, w.io);
+  const result = await runCleanup({ repo: w.repo, round: "round-0", until: "plan" }, w.io);
   const dir = path.join(rounds(w.repo), "round-0");
   assert.equal(result.roundDir, dir);
   assert.deepEqual(result.plan.map((p) => p.id), ["raw-components-screen", "seed-alert-dialog-unstyled"]);
@@ -93,7 +97,7 @@ test("a dry run makes the report and the triage at the base, plans the real item
 
 test("the triage session is read-only, on the configured model, and asked for the report's own schema", async () => {
   const w = world();
-  await runCleanup({ repo: w.repo, round: "round-0", dryRun: true }, w.io);
+  await runCleanup({ repo: w.repo, round: "round-0", until: "plan" }, w.io);
   const [s] = w.sessions;
   assert.deepEqual([s.model, s.effort, s.tools, s.role], ["opus", "high", ["Read", "Grep", "Glob"], undefined]);
   assert.deepEqual(s.schema, triageSchema(JSON.parse(fs.readFileSync(REPORT, "utf8"))));
@@ -104,14 +108,14 @@ test("the triage session is read-only, on the configured model, and asked for th
 test("a triage that fails validation gets one fresh session, told why, then the round stops", async () => {
   let n = 0;
   const w = world({ triage: () => (n++, { items: {} }) });
-  await assert.rejects(runCleanup({ repo: w.repo, round: "round-0", dryRun: true }, w.io), /triage is invalid after 2 sessions/);
+  await assert.rejects(runCleanup({ repo: w.repo, round: "round-0", until: "plan" }, w.io), /triage is invalid after 2 sessions/);
   assert.equal(n, 2);
   assert.match(w.sessions[1].prompt, /not triaged/);
 });
 
 test("--items narrows the plan to the ids asked for", async () => {
   const w = world();
-  const result = await runCleanup({ repo: w.repo, round: "round-0", dryRun: true, items: ["seed-alert-dialog-unstyled"] }, w.io);
+  const result = await runCleanup({ repo: w.repo, round: "round-0", until: "plan", items: ["seed-alert-dialog-unstyled"] }, w.io);
   assert.deepEqual(result.plan.map((p) => p.id), ["seed-alert-dialog-unstyled"]);
 });
 
@@ -131,7 +135,7 @@ test("an item that passes: fresh worktree, cleaner, gate, commit, push, PR into 
   assert.ok(w.calls.some((c) => c.program === "gh" && c.args.join(" ") === "pr merge https://github.com/o/r/pull/7 --merge"));
   assert.match(w.sessions[2].prompt, /diff --git a\/src\/routes\/findings\.ts/);
   const [line] = readLines(path.join(rounds(w.repo), "runs.jsonl"));
-  assert.deepEqual([line.item, line.gate.pass, line.pr, line.evaluate.verdict, line.evaluate.costUsd, line.clean.costUsd, line.outcome], ["raw-components-screen", true, "https://github.com/o/r/pull/7", "PASS", 1.25, 0.5, "merged"]);
+  assert.deepEqual([line.item, line.gate.pass, line.pr, line.evaluate.verdict, line.evaluate.session.costUsd, line.clean.session.costUsd, line.outcome], ["raw-components-screen", true, "https://github.com/o/r/pull/7", "PASS", 1.25, 0.5, "merged"]);
   assert.match(fs.readFileSync(path.join(rounds(w.repo), "round-1/summary.md"), "utf8"), /raw-components-screen/);
 });
 
@@ -196,5 +200,5 @@ test("a rerun of an item gets a fresh worktree and branch name, never the old on
 
 test("the config is read from the cleanup base, and a base without one stops the round", async () => {
   const w = world();
-  await assert.rejects(runCleanup({ repo: w.repo, round: "round-0", dryRun: true, base: "origin/main" }, w.io), /not committed at origin\/main/);
+  await assert.rejects(runCleanup({ repo: w.repo, round: "round-0", until: "plan", base: "origin/main" }, w.io), /not committed at origin\/main/);
 });
