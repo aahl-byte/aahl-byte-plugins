@@ -50,17 +50,23 @@ A job is a plain function: it takes `rh` and its inputs as arguments and returns
 harness keeps each value in a variable, passes it to the next job, and decides with plain `if`
 statements when an item ends. This is cleanup's loop over its plan:
 
-```js
+```ts
 for (const entry of plan) {
-  await rh.inWorktree(`cleanup-${entry.id}`, line(entry), async (wt) => {
-    const cleaned = wt.record("clean", await clean(rh, { entry, worktree: wt.path, base }));
-    if (!cleaned.answer) return wt.end("clean-failed", { keep: true });
-    const gate = wt.record("gate", await runGate(rh, { worktree: wt.path, base }));
-    if (!gate.pass) return wt.end("gate-failed", { keep: true });
+  const log = line(entry);
+  await rh.inWorktree(`cleanup-${entry.id}`, log, async (wt) => {
+    log.clean = await clean(rh, { entry, worktree: wt.path, base });
+    if (!log.clean.answer) return wt.end("clean-failed", { keep: true });
+    log.gate = await runGate(rh, { worktree: wt.path, base });
+    if (!log.gate.pass) return wt.end("gate-failed", { keep: true });
     // describe, ship, evaluate, then merge on PASS
   });
+  logs.push(log);
 }
 ```
+
+`log` is the item's line in `runs.jsonl`, typed as `CleanupLine`. The harness fills it as the item
+runs, and the round reads it back afterwards: `summary.md` builds its outcome table from the logs,
+a person reads one to see why an item failed, and cleanup hands them to `observeFindings`.
 
 `rh` holds what every job shares: `io`, the config, the round's records, and three calls from
 `lib/harness/`.
@@ -68,7 +74,7 @@ for (const entry of plan) {
 | Call | Does |
 |---|---|
 | `rh.step(name, fn)` | runs `fn` and saves its value as `<round>/<name>.json`. With `--from <name>`, the steps before it load their saved value instead of running; `--until <name>` ends the round after it |
-| `rh.inWorktree(stem, fields, fn)` | runs one item in a fresh worktree and appends its line to `runs.jsonl`: `fields`, every value `wt.record` saved, and the outcome `wt.end` gave. The worktree is removed unless the item ends with `keep: true` or throws |
+| `rh.inWorktree(stem, log, fn)` | runs one item in a fresh worktree, adds the worktree, the outcome `wt.end` gave and the finish time to `log`, and appends it to `runs.jsonl` however the item ends. The worktree is removed unless the item ends with `keep: true` or throws |
 | `rh.session(meta, spec)` | runs one headless session from the job's brief, on the settings in its `meta`, which the config's `sessions["<job id>"]` overrides. With `accept`, a rejected answer gets one fresh session told why |
 
 A job's file also declares an `export const meta` literal, which env-map reads without running it:

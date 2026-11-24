@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { harnessHelp, runHarness } from "../lib/harness.ts";
-import type { Config, Ended, Harness, JobMeta, SessionSpec } from "../lib/types.ts";
+import type { Config, Ended, Harness, JobMeta, SessionSpec, RunLine } from "../lib/types.ts";
 import { answered, fakeIo, ok, readLines, tmpDir } from "./helpers.ts";
 
 interface Params {
@@ -44,12 +44,13 @@ test("a step's value is saved as <round>/<name>.json and kept by name, and summa
   assert.equal(fs.readFileSync(path.join(r.roundDir, "summary.md"), "utf8"), "count 1");
 });
 
-test("inWorktree runs an item in a fresh worktree, writes its line, and keeps the worktree only on keep or an error", async () => {
+test("inWorktree runs an item in a fresh worktree, writes the log the harness filled, and keeps the worktree only on keep or an error", async () => {
   const w = world();
   const h = w.harness(async (rh) => {
     for (const id of ["a", "b", "c", "d"]) {
-      await rh.inWorktree(`t-${id}`, { item: id }, async (wt) => {
-        wt.record("seen", path.basename(wt.path));
+      const log: RunLine = { item: id };
+      await rh.inWorktree(`t-${id}`, log, async (wt) => {
+        log.seen = path.basename(wt.path);
         if (id === "b") return wt.end("red", { keep: true });
         if (id === "c") throw new Error("boom");
         if (id === "d") return "forgot to end" as unknown as Ended;

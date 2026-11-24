@@ -99,8 +99,8 @@ export interface JobMeta {
 
 /** One item's line in runs.jsonl: the harness's fields, what it recorded, and how the item ended. */
 export interface RunLine {
-  ts: string;
-  round: string;
+  ts?: string;
+  round?: string;
   branch?: string;
   worktree?: string;
   outcome?: string;
@@ -160,13 +160,10 @@ export interface Ended {
   error?: string;
 }
 
-/** One item's worktree, and its line in runs.jsonl. */
+/** One item's worktree. */
 export interface Wt {
   branch: string;
   path: string;
-  line: RunLine;
-  /** Puts `value` on the item's line as `name`, and returns it. */
-  record<T>(name: string, value: T): T;
   /** Ends the item with `outcome`; `keep` keeps the worktree to look at. */
   end(outcome: string, opts?: { keep?: boolean; error?: string }): Ended;
 }
@@ -185,7 +182,7 @@ export interface Rh {
   log(msg: string): void;
   writeSummary(): void;
   step<T>(name: string, fn: () => T | Promise<T>): Promise<T>;
-  inWorktree(stem: string, fields: Record<string, unknown>, fn: (wt: Wt) => Promise<Ended>): Promise<RunLine>;
+  inWorktree<L extends RunLine>(stem: string, log: L, fn: (wt: Wt) => Promise<Ended>): Promise<L>;
   session<T>(meta: JobMeta, spec: AskSpec<T> & { accept: (answer: unknown) => Verdict<T> }): Promise<Asked<T> & { answer: T }>;
   session<T>(meta: JobMeta, spec: AskSpec<T>): Promise<Asked<T>>;
 }

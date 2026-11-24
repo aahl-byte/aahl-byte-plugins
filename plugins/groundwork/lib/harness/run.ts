@@ -65,7 +65,7 @@ export async function runHarness<P extends { base: string }>(
       if (opts.until === name) throw new Until(name);
       return value;
     },
-    inWorktree: (stem, fields, fn) => inWorktree(rh, stem, fields, fn),
+    inWorktree: (stem, log, fn) => inWorktree(rh, stem, log, fn),
     session: (meta, spec) => askSession(rh, meta, spec),
   };
 

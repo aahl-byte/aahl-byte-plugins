@@ -34,40 +34,41 @@ export async function cleanup(rh: Rh, { repo, round, base, prBase, only }: Param
   }
   const plan = await rh.step("plan", () => planItems({ triage, report, only }));
 
-  const outcomes: CleanupLine[] = [];
-  // Each item gets one line in .groundwork/rounds/cleanup/runs.jsonl: line(entry), then each wt.record value, then how
-  // it ended. inWorktree writes it however the item ends. A whole line is in examples/records/rounds/cleanup/runs.jsonl:
+  // Each item's log becomes its line in .groundwork/rounds/cleanup/runs.jsonl. inWorktree adds the worktree, the outcome
+  // and the finish time, and writes it however the item ends. A whole line is in examples/records/rounds/cleanup/runs.jsonl:
   // {
   //   "ts": "2026-11-23T06:24:01Z", "round": "round-0", "item": "seed-stale-disables", "kind": "seed",
   //   "title": "Two eslint-disable comments disable nothing", "size": { "files": 1, "lines": 2 },
-  //   "triage": { "verdict": "real", "reason": "…", "plan": "Drop the two directives from src/db/index.ts." },
+  //   "triage": { "verdict": "real", "reason": "...", "plan": "Drop the two directives from src/db/index.ts." },
   //   "branch": "cleanup-seed-stale-disables", "worktree": ".claude/worktrees/cleanup-seed-stale-disables",
-  //   "clean": { "answer": { "outcome": "changed", "behavior": "Check: ok …", … }, "session": { "costUsd": 0.19, … }, "changed": true },
+  //   "clean": { "answer": { "outcome": "changed", "behavior": "Check: ok ...", ... }, "session": { "costUsd": 0.19, ... }, "changed": true },
   //   "gate": { "pass": true, "ms": 27484, "tail": "check: pass" },
-  //   "change": { "subject": "chore(db): drop two unused no-var eslint-disable directives", … },
+  //   "change": { "subject": "chore(db): drop two unused no-var eslint-disable directives", ... },
   //   "pr": "https://github.com/example/app/pull/170",
-  //   "evaluate": { "answer": { "verdict": "PASS", "findings": [], … }, "verdict": "PASS", "session": { "costUsd": 0.67, … } },
+  //   "evaluate": { "answer": { "verdict": "PASS", "findings": [], ... }, "verdict": "PASS", "session": { "costUsd": 0.67, ... } },
   //   "merge": { "ok": true },
   //   "outcome": "merged", "finished": "2026-11-23T06:31:40Z"
   // }
+  const logs: CleanupLine[] = [];
   for (const entry of plan) {
-    const outcome = await rh.inWorktree(`cleanup-${entry.id}`, line(entry), async (wt) => {
-      const cleaned = wt.record("clean", await clean(rh, { entry, worktree: wt.path, base }));
-      if (!cleaned.answer) return wt.end("clean-failed", { keep: true });
-      if (cleaned.answer.outcome === "no-change" || !cleaned.changed) return wt.end("no-change", { keep: cleaned.changed });
-      const gate = wt.record("gate", await runGate(rh, { worktree: wt.path, base }));
-      if (!gate.pass) return wt.end("gate-failed", { keep: true });
-      const change = wt.record("change", describe(entry, cleaned.answer));
-      const pr = wt.record("pr", await ship(rh, { worktree: wt.path, branch: wt.branch, prBase, change }));
-      const verdict = wt.record("evaluate", await evaluate(rh, { entry, cleaned: cleaned.answer, pr, worktree: wt.path, base }));
-      if (verdict.verdict !== "PASS") return wt.end("left-open");
-      const merged = wt.record("merge", await merge(rh, { pr, worktree: wt.path }));
-      return merged.ok ? wt.end("merged") : wt.end("merge-failed", { error: merged.error });
+    const log = line(entry);
+    await rh.inWorktree(`cleanup-${entry.id}`, log, async (wt) => {
+      log.clean = await clean(rh, { entry, worktree: wt.path, base });
+      if (!log.clean.answer) return wt.end("clean-failed", { keep: true });
+      if (log.clean.answer.outcome === "no-change" || !log.clean.changed) return wt.end("no-change", { keep: log.clean.changed });
+      log.gate = await runGate(rh, { worktree: wt.path, base });
+      if (!log.gate.pass) return wt.end("gate-failed", { keep: true });
+      log.change = describe(entry, log.clean.answer);
+      log.pr = await ship(rh, { worktree: wt.path, branch: wt.branch, prBase, change: log.change });
+      log.evaluate = await evaluate(rh, { entry, cleaned: log.clean.answer, pr: log.pr, worktree: wt.path, base });
+      if (log.evaluate.verdict !== "PASS") return wt.end("left-open");
+      log.merge = await merge(rh, { pr: log.pr, worktree: wt.path });
+      return log.merge.ok ? wt.end("merged") : wt.end("merge-failed", { error: log.merge.error });
     });
-    outcomes.push(outcome as CleanupLine);
+    logs.push(log);
   }
 
-  await observeFindings({ outcomes, plan, repo });
+  await observeFindings({ logs, plan, repo });
 }
 
 /** The base from --base or the working tree's cleanup.base; the config as committed at that base. */

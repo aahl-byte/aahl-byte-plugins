@@ -1,6 +1,6 @@
 // Chooses which classes this round builds.
 import type { JobMeta } from "../../lib/types.ts";
-import type { Classes, MistakeClass } from "../../lib/tune/types.ts";
+import type { Classes, MistakeClass, TuneLine } from "../../lib/tune/types.ts";
 
 export const meta = {
   id: "tune.plan",
@@ -19,4 +19,4 @@ export function planClasses({ classes, only }: { classes: Classes; only: string[
 }
 
 /** A class's fields on its runs.jsonl line; `observations` lets the next round skip misses a shipped class used. */
-export const line = (cls: MistakeClass) => ({ class: cls.id, fix: cls.fix.kind, observations: cls.observations });
+export const line = (cls: MistakeClass): TuneLine => ({ class: cls.id, fix: cls.fix.kind, observations: cls.observations });

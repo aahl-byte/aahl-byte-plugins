@@ -27,39 +27,42 @@ export async function tune(rh: Rh, { repo, base, prBase, only }: Params & { repo
   const classes = await rh.step("classes", () => classify(rh, { pending, repo }));
   const plan = await rh.step("plan", () => planClasses({ classes, only }));
 
-  // Each class gets one line in .groundwork/rounds/tune/runs.jsonl: line(cls), then each wt.record value, then how it
-  // ended. inWorktree writes it however the class ends. A whole line is in examples/records/rounds/tune/runs.jsonl:
+  // Each class's log becomes its line in .groundwork/rounds/tune/runs.jsonl. inWorktree adds the worktree, the outcome
+  // and the finish time, and writes it however the class ends. A whole line is in examples/records/rounds/tune/runs.jsonl:
   // {
   //   "ts": "2026-11-28T10:14:52Z", "round": "round-3", "class": "tsconfig-rewrite", "fix": "gate-rule",
   //   "observations": ["gate:3f2a9c1:tsconfig-untouched:tsconfig.json", "gate:8b41d07:tsconfig-untouched:tsconfig.json"],
   //   "branch": "tune-tsconfig-rewrite", "worktree": ".claude/worktrees/tune-tsconfig-rewrite",
-  //   "build": { "answer": { "outcome": "built", "rules": ["tsconfig-untouched"], … }, "session": { "costUsd": 0.41, … }, "changed": true },
+  //   "build": { "answer": { "outcome": "built", "rules": ["tsconfig-untouched"], ... }, "session": { "costUsd": 0.41, ... }, "changed": true },
   //   "prove": { "pass": true, "rules": [{ "id": "tsconfig-untouched", "pass": true }] },
   //   "gate": { "pass": true, "ms": 41200, "tail": "check: pass" },
-  //   "change": { "subject": "chore(rules): fail a change that edits tsconfig.json", … },
+  //   "change": { "subject": "chore(rules): fail a change that edits tsconfig.json", ... },
   //   "pr": "https://github.com/example/app/pull/1",
   //   "outcome": "pr-open", "finished": "2026-11-28T10:19:07Z"
   // }
   for (const cls of plan) {
-    await rh.inWorktree(`tune-${cls.id}`, line(cls), async (wt) => {
+    const log = line(cls);
+    await rh.inWorktree(`tune-${cls.id}`, log, async (wt) => {
       let failure: string | null = null;
       for (let attempt = 1; ; attempt++) {
-        const built: Built = wt.record("build", await build(rh, { cls, pending, worktree: wt.path, base, failure, attempt }));
+        const built: Built = await build(rh, { cls, pending, worktree: wt.path, base, failure, attempt });
+        log.build = built;
         if (!built.answer) return wt.end("build-failed", { keep: true });
         if (built.answer.outcome === "question") return wt.end("question", { keep: built.changed });
         if (built.answer.outcome === "no-change" || !built.changed) return wt.end("no-change", { keep: built.changed });
 
-        const proof: Proof = wt.record("prove", await prove(rh, { worktree: wt.path, rules: built.answer.rules ?? [] }));
+        const proof: Proof = await prove(rh, { worktree: wt.path, rules: built.answer.rules ?? [] });
+        log.prove = proof;
         if (!proof.pass) {
           if (attempt === BUILD_ATTEMPTS) return wt.end("prove-failed", { keep: true });
           failure = proof.detail ?? "a rule failed its proof";
           continue;
         }
 
-        const gate = wt.record("gate", await runGate(rh, { worktree: wt.path, base }));
-        if (!gate.pass) return wt.end("gate-failed", { keep: true });
-        const change = wt.record("change", describe(cls, built.answer));
-        wt.record("pr", await ship(rh, { worktree: wt.path, branch: wt.branch, prBase, change }));
+        log.gate = await runGate(rh, { worktree: wt.path, base });
+        if (!log.gate.pass) return wt.end("gate-failed", { keep: true });
+        log.change = describe(cls, built.answer);
+        log.pr = await ship(rh, { worktree: wt.path, branch: wt.branch, prBase, change: log.change });
         return wt.end("pr-open");
       }
     });

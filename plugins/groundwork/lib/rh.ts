@@ -55,7 +55,7 @@ export function worktrees(io: Io, repo: string, cfg: Config, base: string) {
     create: (name: string) => call("new", name),
     createDetached: (name: string) => call("newDetached", name),
     remove: (name: string) => call("rm", name),
-    /** `stem`, or stem-2, stem-3 …: the first name with no worktree, local branch or remote branch yet. */
+    /** `stem`, or stem-2, stem-3 ...: the first name with no worktree, local branch or remote branch yet. */
     async freshName(stem: string): Promise<string> {
       const short = stem.slice(0, 60);
       for (let n = 1; ; n++) {
@@ -80,7 +80,7 @@ export async function hasChanges(io: Io, wt: string): Promise<boolean> {
 /** A conventional commit subject: the session's own when it is one, else `fallback` cut to 100 characters. */
 export const commitSubject = (subject: string | undefined, fallback: string): string => (subject && CONVENTIONAL.test(subject) ? subject : fallback.slice(0, 100));
 
-/** The next round's name under a harness's rounds folder: round-1, round-2 … */
+/** The next round's name under a harness's rounds folder: round-1, round-2 ... */
 export function nextRound(root: string): string {
   const taken = fs.existsSync(root) ? fs.readdirSync(root).map((d) => /^round-(\d+)$/.exec(d)?.[1]).filter(Boolean).map(Number) : [];
   return `round-${taken.length ? Math.max(...taken) + 1 : 1}`;

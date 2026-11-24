@@ -11,8 +11,8 @@ export const meta = {
 } satisfies JobMeta;
 
 /** Appends each evidenced evaluator finding to cleanup.jsonl and returns the observations written. */
-export async function observeFindings({ outcomes, plan, repo }: { outcomes: CleanupLine[]; plan: PlanEntry[]; repo: string }) {
-  const lines = outcomes
+export async function observeFindings({ logs, plan, repo }: { logs: CleanupLine[]; plan: PlanEntry[]; repo: string }) {
+  const lines = logs
     .flatMap((o) => {
       const file = plan.find((p) => p.id === o.item)?.item.files[0];
       const findings: Finding[] = o.evaluate?.answer?.findings ?? [];
