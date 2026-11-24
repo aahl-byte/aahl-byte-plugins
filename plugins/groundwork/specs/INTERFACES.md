@@ -10,6 +10,7 @@ children: []
 sources:
   - bin/**
   - lib/harness.mjs
+  - lib/harness/**
   - mcp/**
   - hooks/**
 tags: [cli, mcp, hooks]

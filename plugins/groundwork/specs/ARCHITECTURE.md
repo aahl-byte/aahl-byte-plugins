@@ -69,7 +69,7 @@ running it:
   which the config's `sessions["<job id>"]` overrides.
 
 A harness whose job needs something nothing supplies fails when it loads, before any session
-starts. `lib/harness.mjs` composes jobs with four shapes:
+starts. `lib/harness/` composes jobs with four shapes, and `lib/harness.mjs` exports them:
 
 | Shape | Does |
 |---|---|
