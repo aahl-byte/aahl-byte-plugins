@@ -23,7 +23,7 @@ Start at [`specs/ARCHITECTURE.md`](specs/ARCHITECTURE.md).
 | `lib/` | the engine, one folder per mechanic, and `harness/`, which runs a runner harness and gives it `rh` and a command line |
 | `mcp/` | the typed tools agents call in place of the CLI |
 | `hooks/` | session hooks; each does nothing in a repo without `.groundwork/config.jsonc` |
-| `rh/` | runner harnesses (`*.rh.mjs`): tune and cleanup, each an async function that calls its jobs in order |
+| `rh/` | runner harnesses (`*.rh.ts`): tune and cleanup, each an async function that calls its jobs in order |
 | `jobs/` | one function per file, with a `meta` naming why it exists and what it changes; `shared/` holds the gate and ship |
 | `briefs/` | the brief each runner harness session starts from |
 | `skills/` | `adopt`, `tune` and `cleanup`, typed by a person |

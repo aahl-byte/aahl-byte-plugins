@@ -8,11 +8,11 @@ intent: >
 parent: TUNE.md
 children: []
 sources:
-  - rh/tune.rh.mjs
+  - rh/tune.rh.ts
   - jobs/tune/**
   - lib/tune/**
   - briefs/tune-*.md
-  - lib/rules/prove.mjs
+  - lib/rules/prove.ts
   - examples/tune/**
   - schemas/classes.schema.json
   - schemas/build.schema.json
@@ -28,13 +28,13 @@ told the failure.
 
 | Job | Done by | Returns |
 |---|---|---|
-| `jobs/tune/collect.mjs` | code | the misses no shipped class used |
-| `jobs/tune/classify.mjs` | a read-only session from `briefs/tune-classify.md` | mistake classes, each with its misses and the highest fix kind that can stop it |
-| `jobs/tune/plan.mjs` | code | the classes to build, narrowed by `--classes` |
-| `jobs/tune/build.mjs` | a session from `briefs/tune-build.md`, on the `dev` role, in the class's own worktree | the rule, tool, door or type, with the real violation as a fixture; a new rule joins the category file it belongs to |
-| `jobs/tune/prove.mjs` | `groundwork rules prove` per rule | whether each violation fails and the sanctioned code passes |
-| `jobs/shared/gate.mjs` | the repo's gate | pass or fail, with the output's tail |
-| `jobs/tune/describe.mjs`, `jobs/shared/ship.mjs` | code | the PR into the base branch, naming the misses it came from |
+| `jobs/tune/collect.ts` | code | the misses no shipped class used |
+| `jobs/tune/classify.ts` | a read-only session from `briefs/tune-classify.md` | mistake classes, each with its misses and the highest fix kind that can stop it |
+| `jobs/tune/plan.ts` | code | the classes to build, narrowed by `--classes` |
+| `jobs/tune/build.ts` | a session from `briefs/tune-build.md`, on the `dev` role, in the class's own worktree | the rule, tool, door or type, with the real violation as a fixture; a new rule joins the category file it belongs to |
+| `jobs/tune/prove.ts` | `groundwork rules prove` per rule | whether each violation fails and the sanctioned code passes |
+| `jobs/shared/gate.ts` | the repo's gate | pass or fail, with the output's tail |
+| `jobs/tune/describe.ts`, `jobs/shared/ship.ts` | code | the PR into the base branch, naming the misses it came from |
 
 `examples/tune/` walks two classes through: one that lands on a gate rule, one on a door.
 

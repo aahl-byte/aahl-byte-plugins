@@ -9,7 +9,7 @@ intent: >
 parent: TUNE.md
 children: []
 sources:
-  - rh/cleanup.rh.mjs
+  - rh/cleanup.rh.ts
   - jobs/cleanup/**
   - lib/cleanup/**
   - briefs/cleanup-*.md
@@ -18,7 +18,7 @@ tags: [cleanup, doors]
 ---
 # Cleanup
 
-`rh/cleanup.rh.mjs` runs a round. It reads `.groundwork/config.jsonc` as committed at the cleanup
+`rh/cleanup.rh.ts` runs a round. It reads `.groundwork/config.jsonc` as committed at the cleanup
 base (`cleanup.base`, `origin/cleanup` by default), so a round runs on the settings that branch was
 merged with.
 
@@ -28,16 +28,16 @@ records the evaluator's findings.
 
 | Job | Done by | Returns |
 |---|---|---|
-| `jobs/cleanup/checkout.mjs` | code | a detached checkout of the base, removed when the survey ends |
-| `jobs/cleanup/report.mjs` | `lib/cleanup/report.mjs` on that checkout | `report.json` and `report.md` |
-| `jobs/cleanup/triage.mjs` | a read-only session from `briefs/cleanup-triage.md`; its schema has one entry per report id | each item real or pedantic, with a reason and a plan |
-| `jobs/cleanup/plan.mjs` | code | the real items in rank order, narrowed by `--items` |
-| `jobs/cleanup/clean.mjs` | a session per item from `briefs/cleanup-clean.md`, on the agent-tools `cleanup` role, in the item's own worktree | the cleaner's account |
-| `jobs/shared/gate.mjs` | the repo's gate | pass or fail, with the output's tail |
-| `jobs/cleanup/describe.mjs`, `jobs/shared/ship.mjs` | code | a PR into `cleanup.prBase` |
-| `jobs/cleanup/evaluate.mjs` | a session from `briefs/cleanup-evaluate.md`, on the `verify` role | PASS, FAIL with evidence, or INVALID; anything but PASS leaves the PR open |
-| `jobs/cleanup/merge.mjs` | `gh pr merge` | the PR merged into the cleanup branch, or gh's refusal |
-| `jobs/cleanup/observe-findings.mjs` | code, once every item has run | each evidenced finding, on any verdict, appended to `.groundwork/observations/cleanup.jsonl` |
+| `jobs/cleanup/checkout.ts` | code | a detached checkout of the base, removed when the survey ends |
+| `jobs/cleanup/report.ts` | `lib/cleanup/report.mjs` on that checkout | `report.json` and `report.md` |
+| `jobs/cleanup/triage.ts` | a read-only session from `briefs/cleanup-triage.md`; its schema has one entry per report id | each item real or pedantic, with a reason and a plan |
+| `jobs/cleanup/plan.ts` | code | the real items in rank order, narrowed by `--items` |
+| `jobs/cleanup/clean.ts` | a session per item from `briefs/cleanup-clean.md`, on the agent-tools `cleanup` role, in the item's own worktree | the cleaner's account |
+| `jobs/shared/gate.ts` | the repo's gate | pass or fail, with the output's tail |
+| `jobs/cleanup/describe.ts`, `jobs/shared/ship.ts` | code | a PR into `cleanup.prBase` |
+| `jobs/cleanup/evaluate.ts` | a session from `briefs/cleanup-evaluate.md`, on the `verify` role | PASS, FAIL with evidence, or INVALID; anything but PASS leaves the PR open |
+| `jobs/cleanup/merge.ts` | `gh pr merge` | the PR merged into the cleanup branch, or gh's refusal |
+| `jobs/cleanup/observe-findings.ts` | code, once every item has run | each evidenced finding, on any verdict, appended to `.groundwork/observations/cleanup.jsonl` |
 
 A rejected triage gets one fresh session told why. A FAIL with no evidence is recorded as INVALID.
 A failed clean or gate keeps its worktree to look at, and a rerun of an item always gets a fresh

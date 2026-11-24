@@ -9,7 +9,7 @@ parent: ARCHITECTURE.md
 children: []
 sources:
   - bin/**
-  - lib/harness.mjs
+  - lib/harness.ts
   - lib/harness/**
   - mcp/**
   - hooks/**
@@ -27,7 +27,7 @@ tags: [cli, mcp, hooks]
 
 ## Runner harnesses
 
-`node rh/<name>.rh.mjs` runs one round; `groundwork tune` and `groundwork cleanup` will call them.
+`node rh/<name>.rh.ts` runs one round; `groundwork tune` and `groundwork cleanup` will call them.
 Both take the same flags. A step is a value the harness saves in the round folder, such as
 `report`, `triage` or `plan`:
 

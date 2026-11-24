@@ -40,10 +40,10 @@ Agents never call the CLI. See INTERFACES.md.
 
 ## Runner harnesses
 
-A runner harness (RH) is a Node script, named `*.rh.mjs`, that runs one round of multi-step work.
+A runner harness (RH) is a TypeScript file, named `*.rh.ts`, that runs one round of multi-step work.
 A person, a schedule or a count starts it; no AI decides which RH runs next. Code runs every git
 step, and each AI step is a fresh headless Claude session with no shell, returning JSON that code
-checks against a schema. groundwork has two, `rh/tune.rh.mjs` and `rh/cleanup.rh.mjs`.
+checks against a schema. groundwork has two, `rh/tune.rh.ts` and `rh/cleanup.rh.ts`.
 
 Each harness is an async function that calls its jobs in order, one job per file under `jobs/`.
 A job is a plain function: it takes `rh` and its inputs as arguments and returns a value. The
@@ -96,6 +96,8 @@ gate and ship, which both harnesses call.
 - **agent-tools** for typed access: roles, the no-shell launcher, and the missing-tool ledger.
 - **env-map** for visibility of every part acting on a session.
 - **todo** for parking a real decision on one item.
+- **Node 22.18 or later**, which runs the TypeScript in `lib/`, `jobs/` and `rh/` directly. `npm test`
+  type-checks it with `tsc` before the tests run.
 
 ## Open
 

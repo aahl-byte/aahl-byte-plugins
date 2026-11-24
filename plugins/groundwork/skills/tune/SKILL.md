@@ -8,5 +8,5 @@ disable-model-invocation: true
 
 Skeleton. The contract is `specs/TUNE.md`.
 
-1. Run `groundwork tune`. Its runner harness, `rh/tune.rh.mjs`, does every step.
+1. Run `groundwork tune`. Its runner harness, `rh/tune.rh.ts`, does every step.
 2. Report each class, its enforcer, its proof and its PR, and any question it filed.

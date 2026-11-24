@@ -9,7 +9,7 @@ parent: ARCHITECTURE.md
 children: [OBSERVE.md, CONVERT.md, CLEANUP.md]
 sources:
   - skills/tune/**
-  - rh/tune.rh.mjs
+  - rh/tune.rh.ts
 tags: [tune]
 ---
 # Tune
