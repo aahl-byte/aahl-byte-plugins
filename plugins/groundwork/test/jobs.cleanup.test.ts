@@ -76,6 +76,13 @@ test("evaluate reads the PR's diff, saves it in the round, runs with the gate's 
   assert.equal((await evaluate(bare.rh, needs)).verdict, "INVALID");
 });
 
+test("evaluate stops before any session when the PR's diff cannot be read", async () => {
+  const needs = { entry: ENTRY, cleaned: { changes: [], behavior: "" } as unknown as CleanAnswer, pr: "p", wt: { path: "/wt/x", branch: "x" }, base: "origin/cleanup" };
+  const w = await rh({ run: async () => fail("", "bad revision") });
+  await assert.rejects(evaluate(w.rh, needs), /git diff .* failed: bad revision/);
+  assert.equal(w.sessions.length, 0);
+});
+
 test("merge merges the PR, and a refused merge returns gh's message", async () => {
   const w = await rh();
   assert.deepEqual(await merge(w.rh, { pr: "https://x/pull/7", worktree: "/wt" }), { ok: true });
