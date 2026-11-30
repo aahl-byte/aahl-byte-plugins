@@ -38,7 +38,7 @@ function classBlock(cls: MistakeClass, pending: Observation[]): string {
 const failureBlock = (failure: string) =>
   ["", "## The last attempt failed", "", "Its changes are still in this worktree. Fix them so the check below passes.", "", "```", failure, "```"].join("\n");
 
-/** Builds one class's fix in `wt`. Returns the session's answer, the session, and whether the worktree changed. */
+/** Builds one class's fix in `wt`; a retry's prompt carries why the last attempt failed. */
 export async function build(
   rh: Pick<Rh, "io" | "session">,
   { cls, pending, wt, base, failure, attempt }: { cls: MistakeClass; pending: Observation[]; wt: Wt; base: string; failure: string | null; attempt: number }

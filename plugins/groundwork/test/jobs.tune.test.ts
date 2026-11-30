@@ -43,7 +43,7 @@ test("pendingObservations reports a line that is not JSON or lacks a key, time o
   assert.deepEqual([r.observations.length, r.unreadable], [kept, [`todo.jsonl:${kept + 1}`, `todo.jsonl:${kept + 2}`]]);
 });
 
-test("classify asks one read-only session with the keys pinned, and stamps the round on the accepted answer", async () => {
+test("classify asks one read-only session with the keys pinned, and returns the accepted answer with its session", async () => {
   const source = await withObservations(["gate", "requests", "todo", "cleanup"]);
   const pending = await collect(source.rh, { repo: source.repo });
   const w = await fakeRh({ session: () => ({ exit: 0, structured: structuredClone(CLASSES), costUsd: 0.09 }) });
