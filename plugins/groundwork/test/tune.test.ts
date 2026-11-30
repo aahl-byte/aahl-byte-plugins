@@ -135,7 +135,7 @@ test("the example classes pass the check, and each kind of misuse is named", () 
 });
 
 test("a classify answer that misuses keys gets one fresh session, told why, then the round stops", async () => {
-  const w = world({ classify: () => ({ round: "x", classes: [], skipped: [], questions: [] }) });
+  const w = world({ classify: () => ({ classes: [], skipped: [], questions: [] }) });
   await assert.rejects(runTune({ repo: w.repo }, w.io), /classify is invalid after 2 sessions/);
   assert.equal(w.sessions.length, 2);
   assert.match(w.sessions[1].prompt, /rejected for:\n- gate:3f2a9c1:tsconfig-untouched:tsconfig\.json is in no class/);

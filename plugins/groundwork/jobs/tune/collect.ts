@@ -13,7 +13,19 @@ export const meta = {
 
 const DAY = 24 * 60 * MINUTE;
 
-/** Misses still waiting: one per key, within sinceDays, minus keys a shipped class already used. */
+/** The observation on one line, or null when the line is not JSON or lacks a key, time or description. */
+function readObservation(text: string): Observation | null {
+  let o: Partial<Observation>;
+  try {
+    o = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof o.key !== "string" || typeof o.at !== "string" || typeof o.what !== "string") return null;
+  return o as Observation;
+}
+
+/** Misses still waiting: one per key with the last line winning, within sinceDays, minus keys a shipped class already used. */
 export function pendingObservations(
   repo: string,
   { now, sinceDays, shipped }: { now: Date; sinceDays: number; shipped: Set<string> }
@@ -24,22 +36,20 @@ export function pendingObservations(
   const unreadable: string[] = [];
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".jsonl")).sort() : [];
   for (const f of files) {
-    fs.readFileSync(path.join(dir, f), "utf8")
-      .split("\n")
-      .forEach((line, n) => {
-        if (!line.trim()) return;
-        let o: Observation;
-        try {
-          o = JSON.parse(line);
-        } catch {
-          unreadable.push(`${f}:${n + 1}`);
-          return;
-        }
-        if (!o.key || !o.what || shipped.has(o.key) || Date.parse(o.at) < since) return;
-        byKey.set(o.key, o);
-      });
+    const lines = fs.readFileSync(path.join(dir, f), "utf8").split("\n");
+    for (const [n, text] of lines.entries()) {
+      if (!text.trim()) continue;
+      const o = readObservation(text);
+      if (!o) {
+        unreadable.push(`${f}:${n + 1}`);
+        continue;
+      }
+      if (shipped.has(o.key)) continue;
+      if (Date.parse(o.at) < since) continue;
+      byKey.set(o.key, o);
+    }
   }
-  return { observations: [...byKey.values()].sort((a, b) => String(a.at).localeCompare(String(b.at))), unreadable };
+  return { observations: [...byKey.values()].sort((a, b) => a.at.localeCompare(b.at)), unreadable };
 }
 
 /** The misses waiting to be classified, oldest first. */

@@ -9,19 +9,17 @@ export const meta = {
   effects: ["runs:groundwork rules prove"],
 } satisfies JobMeta;
 
-/** Returns `{ pass, rules, detail }`; `detail` is the failing rules' output, for the next build attempt. */
+/** Runs `groundwork rules prove` on each rule; a failed proof's detail is the failing rules' output, for the next build attempt. */
 export async function prove(rh: Pick<Rh, "io">, { worktree, rules }: { worktree: string; rules: string[] }): Promise<Proof> {
   if (!rules.length) return { pass: true, rules: [], note: "no rule to prove; the gate is the check" };
-  const results = [];
+  const results: { id: string; pass: boolean; tail: string }[] = [];
   for (const id of rules) {
     const [program, ...args] = groundwork("rules", "prove", id, "--json");
     const r = await rh.io.run(program, args, { cwd: worktree, timeoutMs: 10 * MINUTE });
     results.push({ id, pass: r.exit === 0, tail: tail(`${r.stdout}\n${r.stderr}`, 20) });
   }
+  const summary = results.map(({ id, pass }) => ({ id, pass }));
   const failed = results.filter((r) => !r.pass);
-  return {
-    pass: failed.length === 0,
-    rules: results.map(({ id, pass }) => ({ id, pass })),
-    ...(failed.length ? { detail: failed.map((r) => `${r.id}:\n${r.tail}`).join("\n\n") } : {}),
-  };
+  if (!failed.length) return { pass: true, rules: summary };
+  return { pass: false, rules: summary, detail: failed.map((r) => `${r.id}:\n${r.tail}`).join("\n\n") };
 }

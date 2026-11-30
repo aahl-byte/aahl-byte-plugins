@@ -9,7 +9,7 @@ export const meta = {
   effects: [],
 } satisfies JobMeta;
 
-/** `{ subject, bullets, body }` for ship, from the class and the build session's answer. */
+/** What ship commits and opens for one class; the subject falls back to the class summary when the session's is not conventional. */
 export function describe(cls: MistakeClass, built: BuildAnswer): Change {
   const changes = built.changes ?? [];
   return {
