@@ -27,7 +27,8 @@ export async function tune(rh: Rh, { prBase, only }: RoundParams): Promise<RunLi
   const { repo, base } = rh;
   const cache = rh.loadCache<TuneCache>({ items: {} });
 
-  cache.pending ??= await collect(rh, { repo });
+  const sinceDays = rh.cfg.observe?.sinceDays ?? 30;
+  cache.pending ??= await collect(rh, { repo, sinceDays });
   rh.saveCache(cache);
   const pending = cache.pending;
   const repeats = rh.cfg.observe?.repeatsBeforeConvert ?? 2;
@@ -52,7 +53,7 @@ export async function tune(rh: Rh, { prBase, only }: RoundParams): Promise<RunLi
     await rh.inWorktree(`tune-${cls.id}`, log, async (wt) => {
       let failure: string | null = null;
 
-      for (let attempt = 1; ; attempt++) {
+      for (let attempt = 1; attempt <= BUILD_ATTEMPTS; attempt++) {
         const built: Changed<BuildAnswer> = await build(rh, { cls, pending, wt, base, failure, attempt });
         log.build = built;
         if (!built.answer) return { outcome: "build-failed", keep: true };
@@ -64,8 +65,7 @@ export async function tune(rh: Rh, { prBase, only }: RoundParams): Promise<RunLi
         const proof: Proof = await prove(rh, { worktree: wt.path, rules: built.answer.rules ?? [] });
         log.prove = proof;
         if (!proof.pass) {
-          if (attempt === BUILD_ATTEMPTS) return { outcome: "prove-failed", keep: true };
-          failure = proof.detail ?? "a rule failed its proof";
+          failure = proof.detail;
           continue;
         }
 
@@ -77,6 +77,7 @@ export async function tune(rh: Rh, { prBase, only }: RoundParams): Promise<RunLi
 
         return { outcome: "pr-open" };
       }
+      return { outcome: "prove-failed", keep: true };
     });
 
     cache.items[cls.id] = log;

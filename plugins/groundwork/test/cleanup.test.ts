@@ -200,7 +200,7 @@ test("a FAIL with evidence leaves the PR open and becomes an observation; a FAIL
   const bare = world({ verdict: { verdict: "FAIL", summary: "looks risky", findings: [{ claim: "looks risky", evidence: { kind: "behavior", detail: "  " } }], checked: [] } });
   await runCleanup({ repo: bare.repo, round: "round-1", only: ["raw-components-screen"] }, bare.io);
   const [line2] = readLines(path.join(rounds(bare.repo), "runs.jsonl"));
-  assert.deepEqual([line2.evaluate.verdict, line2.outcome], ["INVALID", "left-open"]);
+  assert.deepEqual([line2.evaluate.verdict, line2.outcome], ["INVALID", "evaluate-failed"]);
   assert.ok(!fs.existsSync(path.join(bare.repo, ".groundwork/observations/cleanup.jsonl")), "a finding with no evidence is not an observation");
 });
 

@@ -24,12 +24,12 @@ async function withObservations(sources: string[]) {
 
 test("collect returns every miss in the window once, minus the misses a shipped class used", async () => {
   const w = await withObservations(["gate", "requests", "todo", "cleanup"]);
-  assert.equal((await collect(w.rh, { repo: w.repo })).length, 8);
+  assert.equal((await collect(w.rh, { repo: w.repo, sinceDays: 30 })).length, 8);
   const shippedLine: TuneLine = { ...line(TSCONFIG), round: "round-1", outcome: "pr-open" };
   const failedLine: TuneLine = { ...line(TSCONFIG), observations: ["cleanup:2026-11-20:raw-components-screen:1"], outcome: "gate-failed" };
   w.rh.rec.append(shippedLine);
   w.rh.rec.append(failedLine);
-  const after = await collect(w.rh, { repo: w.repo });
+  const after = await collect(w.rh, { repo: w.repo, sinceDays: 30 });
   assert.equal(after.length, 6);
   assert.ok(!after.some((o) => TSCONFIG.observations.includes(o.key)));
 });
@@ -45,7 +45,7 @@ test("pendingObservations reports a line that is not JSON or lacks a key, time o
 
 test("classify asks one read-only session with the keys pinned, and returns the accepted answer with its session", async () => {
   const source = await withObservations(["gate", "requests", "todo", "cleanup"]);
-  const pending = await collect(source.rh, { repo: source.repo });
+  const pending = await collect(source.rh, { repo: source.repo, sinceDays: 30 });
   const w = await fakeRh({ session: () => ({ exit: 0, structured: structuredClone(CLASSES), costUsd: 0.09 }) });
   const r = await classify(w.rh, { pending, repo: w.repo, repeats: 2 });
   assert.deepEqual([r.classes.length, r.session.costUsd], [3, 0.09]);

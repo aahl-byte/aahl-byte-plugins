@@ -67,7 +67,8 @@ export async function cleanup(rh: Rh, { prBase, only }: RoundParams): Promise<Ru
       log.pr = await ship(rh, { wt, prBase, change: log.change });
 
       log.evaluate = await evaluate(rh, { entry, cleaned: log.clean.answer, pr: log.pr, wt, base });
-      if (log.evaluate.verdict !== "PASS") return { outcome: "left-open" };
+      if (log.evaluate.verdict === "INVALID") return { outcome: "evaluate-failed", keep: true };
+      if (log.evaluate.verdict === "FAIL") return { outcome: "left-open" };
 
       log.merge = await merge(rh, { pr: log.pr, worktree: wt.path });
       if (!log.merge.ok) return { outcome: "merge-failed", error: log.merge.error };
@@ -77,10 +78,10 @@ export async function cleanup(rh: Rh, { prBase, only }: RoundParams): Promise<Ru
 
     cache.items[entry.id] = log;
     rh.saveCache(cache);
+    observeFindings({ logs: [log], repo });
     rh.rec.write("summary.md", cleanupSummary(rh, cache));
   }
 
-  observeFindings({ logs: Object.values(cache.items), repo });
   return Object.values(cache.items);
 }
 

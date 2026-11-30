@@ -52,15 +52,18 @@ export function pendingObservations(
   return { observations: [...byKey.values()].sort((a, b) => a.at.localeCompare(b.at)), unreadable };
 }
 
-/** The misses waiting to be classified, oldest first. */
-export async function collect(rh: Pick<Rh, "io" | "cfg" | "rec" | "log">, { repo }: { repo: string }): Promise<Observation[]> {
+/** The misses within sinceDays waiting to be classified, oldest first. */
+export async function collect(
+  rh: Pick<Rh, "io" | "rec" | "log">,
+  { repo, sinceDays }: { repo: string; sinceDays: number }
+): Promise<Observation[]> {
   const shipped = new Set(
     rh.rec
       .runs<TuneLine>()
       .filter((r) => r.outcome === "pr-open")
       .flatMap((r) => r.observations)
   );
-  const { observations, unreadable } = pendingObservations(repo, { now: rh.io.now(), sinceDays: rh.cfg.observe?.sinceDays ?? 30, shipped });
+  const { observations, unreadable } = pendingObservations(repo, { now: rh.io.now(), sinceDays, shipped });
   for (const at of unreadable) rh.log(`skipping the unreadable observation at ${at}`);
   return observations;
 }
