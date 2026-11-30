@@ -55,6 +55,10 @@ const cleanupReport = script("cleanup/report.mjs");
 
 /** Every command that runs; any other name in HELP is not built yet. */
 const COMMANDS: Record<string, Command> = {
+  assess: async (argv) => (await import("./adopt/cli.ts")).assessCommand(argv),
+  init: async (argv) => (await import("./adopt/cli.ts")).initCommand(argv),
+  install: async (argv) => (await import("./adopt/cli.ts")).installCommand(argv),
+  doctor: async (argv) => (await import("./adopt/cli.ts")).doctorCommand(argv),
   tune: harness("../rh/tune.rh.ts"),
   cleanup: async (argv) => (argv[0] === "report" ? cleanupReport(argv.slice(1)) : runCleanup(argv)),
   doors: subcommands("doors", { check: script("doors/check.mjs"), install: script("doors/install.mjs") }),

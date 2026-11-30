@@ -1,1 +1,169 @@
-// Skeleton. Writes .groundwork/config.jsonc from an assessment, marking every gap TODO.
+// Writes .groundwork/config.jsonc from an assessment: each section explained in place, each gap marked TODO.
+import { COMMAND_NAMES, type Assessment } from "./assess.ts";
+
+export const TODO_MARK = "// TODO:";
+
+/** One key in the config; a todo is written above it as a TODO comment for a person to settle. */
+interface Field {
+  key: string;
+  value: unknown;
+  todo?: string;
+}
+
+/** One top-level section: what it turns on, then its fields. */
+interface Section {
+  key: string;
+  about: string[];
+  fields: Field[];
+}
+
+const LINE_WIDTH = 100;
+
+/** The config text for the assessed repo. Parts with no section are off; the header names them. */
+export function configText(a: Assessment): string {
+  const sections = [commandsSection(a), e2eSection(a), worktreesSection(a), gateSection(a), questionsSection(a)].filter(
+    (s): s is Section => s !== null,
+  );
+  const on = new Set(sections.map((s) => s.key));
+  const off = ["rules", "guard", "observe", "doors", "cleanup", "questions"].filter((k) => !on.has(k));
+  const header = [
+    `// groundwork config for ${a.repo}, written by groundwork init from the assessment.`,
+    "// Settle each TODO, then run groundwork install and groundwork doctor.",
+    `// Off because their sections are absent: ${off.join(", ")}.`,
+    "// Add a section to turn a part on.",
+  ];
+  return [...header, "{", sections.map(renderSection).join(",\n"), "}", ""].join("\n");
+}
+
+function commandsSection(a: Assessment): Section {
+  const fields: Field[] = COMMAND_NAMES.flatMap((name): Field[] => {
+    const argv = a.commands[name];
+    if (argv) return [{ key: name, value: argv }];
+    if (name === "typecheck" && a.stack.language === "typescript")
+      return [{ key: name, value: ["npx", "tsc", "--noEmit"], todo: "no typecheck script; confirm tsc runs the repo's typecheck" }];
+    if (name === "test") return [{ key: name, value: [], todo: "no test command found; name the command that runs the unit tests" }];
+    return [];
+  });
+  return {
+    key: "commands",
+    about: [
+      "The repo's own commands, each an argv array run without a shell. Adopt fills these from the",
+      "repo's scripts. The gate adds the changed files to typecheck, lint and testRelated.",
+    ],
+    fields,
+  };
+}
+
+function e2eSection(a: Assessment): Section | null {
+  if (!a.tests.e2eSpecDir) return null;
+  return {
+    key: "e2e",
+    about: ["Where e2e specs live, and the projects a run may name. The gate's e2e step and the E2E", "tool read this."],
+    fields: [{ key: "specDir", value: a.tests.e2eSpecDir }],
+  };
+}
+
+function worktreesSection(a: Assessment): Section {
+  const base = baseField(a);
+  const servesPort = a.stack.framework === "next" || a.stack.framework === "vite" || a.stack.framework === "express";
+  const fields: Field[] = [
+    { key: "dir", value: ".claude/worktrees" },
+    { ...base, key: "base" },
+    { key: "mergeTargets", value: [base.value] },
+  ];
+  if (a.envFiles.length) fields.push({ key: "copy", value: a.envFiles });
+  if (a.stack.packageManager && !["uv", "poetry"].includes(a.stack.packageManager)) fields.push({ key: "sharedDeps", value: true });
+  fields.push({ key: "idleDays", value: 7 });
+  if (servesPort)
+    fields.push({
+      key: "ports",
+      value: { env: "PORT", from: 3100, step: 10, blocks: 80 },
+      todo: "name the variable the dev server and e2e read for their port",
+    });
+  const script = a.existing.worktrees;
+  if (script)
+    fields.push({
+      key: "run",
+      value: {
+        new: ["node", script, "new", "{name}", "--base", "{base}"],
+        newDetached: ["node", script, "new", "{name}", "--base", "{base}", "--detach"],
+        rm: ["node", script, "rm", "{name}"],
+      },
+      todo: `confirm ${script} takes these arguments`,
+    });
+  return {
+    key: "worktrees",
+    about: [
+      "Isolation. `groundwork wt new <name>` makes each agent's worktree in `dir` from `base`, copies",
+      "the `copy` files in, links node_modules when sharedDeps is on, and reserves `step` ports for",
+      "it. `groundwork wt gc` removes a worktree once its work is in a merge target, or after",
+      "idleDays idle.",
+      ...(script ? [`\`run\` replaces groundwork wt with the repo's own ${script}.`] : []),
+    ],
+    fields,
+  };
+}
+
+function gateSection(a: Assessment): Section {
+  const hasTypecheck = a.commands.typecheck !== null || a.stack.language === "typescript";
+  const steps = [
+    ...(hasTypecheck ? ["typecheck"] : []),
+    ...(a.commands.lint ? ["lint"] : []),
+    a.commands.testRelated ? "testRelated" : "test",
+  ];
+  const fields: Field[] = [{ ...baseField(a), key: "base" }, { key: "steps", value: steps }, { key: "hookBlocks", value: 3 }];
+  const script = a.existing.gate;
+  if (script) fields.push({ key: "run", value: ["node", script], todo: `confirm ${script} runs the changed-files gate; add {base} if it takes the base` });
+  return {
+    key: "gate",
+    about: [
+      "What the gate runs. `steps` run on changed files in `groundwork check` and the Stop hook. After",
+      "hookBlocks failed tries, the Stop hook lets the agent stop and report what still fails.",
+      ...(script ? [`\`run\` replaces groundwork check with the repo's own ${script}.`] : []),
+    ],
+    fields,
+  };
+}
+
+function questionsSection(a: Assessment): Section | null {
+  if (!a.existing.todo) return null;
+  return {
+    key: "questions",
+    about: ["Where an agent's real decision is parked: a todo question on that one item, so the rest", "of the run carries on."],
+    fields: [{ key: "via", value: "todo" }],
+  };
+}
+
+/** origin's default branch, with a TODO when another long-lived branch might be the real base. */
+function baseField(a: Assessment): Omit<Field, "key"> {
+  const [other] = a.git.otherBases;
+  if (!a.git.defaultBase) return { value: "origin/main", todo: "origin has no default branch; name the ref work branches from" };
+  if (other) return { value: a.git.defaultBase, todo: `${other} also exists; keep whichever one work branches from` };
+  return { value: a.git.defaultBase };
+}
+
+function renderSection(s: Section): string {
+  const about = s.about.map((l) => `  // ${l}`);
+  const oneLine = `  ${JSON.stringify(s.key)}: ${inline(Object.fromEntries(s.fields.map((f) => [f.key, f.value])))}`;
+  if (s.fields.length === 1 && !s.fields[0].todo && oneLine.length <= LINE_WIDTH) return [...about, oneLine].join("\n");
+  const fields = s.fields.map((f) => [...(f.todo ? [`    ${TODO_MARK} ${f.todo}`] : []), `    ${JSON.stringify(f.key)}: ${render(f.value, 4)}`].join("\n"));
+  return [...about, `  ${JSON.stringify(s.key)}: {`, fields.join(",\n"), "  }"].join("\n");
+}
+
+/** A value on one line when it fits, else one entry per line at `indent`. */
+function render(value: unknown, indent: number): string {
+  const flat = inline(value);
+  if (indent + flat.length <= LINE_WIDTH || value === null || typeof value !== "object") return flat;
+  const pad = " ".repeat(indent + 2);
+  const close = " ".repeat(indent);
+  if (Array.isArray(value)) return `[\n${value.map((v) => pad + render(v, indent + 2)).join(",\n")}\n${close}]`;
+  const entries = Object.entries(value).map(([k, v]) => `${pad}${JSON.stringify(k)}: ${render(v, indent + 2)}`);
+  return `{\n${entries.join(",\n")}\n${close}}`;
+}
+
+function inline(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(inline).join(", ")}]`;
+  if (value !== null && typeof value === "object")
+    return `{ ${Object.entries(value).map(([k, v]) => `${JSON.stringify(k)}: ${inline(v)}`).join(", ")} }`;
+  return JSON.stringify(value);
+}

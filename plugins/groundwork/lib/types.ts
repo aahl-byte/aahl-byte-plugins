@@ -77,16 +77,37 @@ export interface Io {
 /** The worktree commands a repo may replace in worktrees.run. */
 export type WorktreeCommand = "new" | "newDetached" | "rm";
 
-/** The parts of .groundwork/config.jsonc the harnesses read (schemas/config.schema.json has all of it). */
+/** The repo's own commands that a config names. */
+export type CommandName = "install" | "build" | "typecheck" | "lint" | "test" | "testRelated" | "e2e";
+
+/** A gate step: one of the repo's commands, or one of groundwork's checks. */
+export type GateStep = "rules" | "ratchet" | "typecheck" | "lint" | "test" | "testRelated" | "build" | "e2e" | "doors";
+
+/** The parts of .groundwork/config.jsonc that groundwork reads (schemas/config.schema.json has all of it). */
 export interface Config {
+  commands?: Partial<Record<CommandName, string[]>>;
+  e2e?: { specDir?: string; projects?: string[] };
   worktrees?: {
     dir?: string;
     base?: string;
+    copy?: string[];
     run?: Partial<Record<WorktreeCommand, string[]>>;
   };
-  gate?: { base?: string; run?: string[]; env?: Record<string, string>; timeoutMin?: number };
-  observe?: { sinceDays?: number; repeatsBeforeConvert?: number };
+  gate?: {
+    base?: string;
+    steps?: GateStep[];
+    preCommit?: GateStep[];
+    prePush?: GateStep[];
+    run?: string[];
+    env?: Record<string, string>;
+    timeoutMin?: number;
+  };
+  rules?: { dir?: string; baselines?: string };
+  guard?: { protect?: (string | { path: string; editableBy: string[] })[] };
+  doors?: { helper?: string };
+  observe?: { sources?: string[]; sinceDays?: number; repeatsBeforeConvert?: number };
   cleanup?: { base?: string; prBase?: string };
+  questions?: { via: "todo" };
   sessions?: Record<string, Partial<SessionSettings>>;
 }
 

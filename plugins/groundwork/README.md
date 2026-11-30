@@ -1,6 +1,6 @@
 # groundwork
 
-> Working name. The tune and cleanup harnesses run; the files still marked Skeleton state the job they will do.
+> Working name. Adopt and the tune and cleanup harnesses run; the files still marked Skeleton state the job they will do.
 
 Install the CLI with `npm link` in this folder; it needs Node 22.18 or later.
 

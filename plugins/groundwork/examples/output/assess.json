@@ -8,21 +8,35 @@
   "commands": {
     "install": ["npm", "ci"],
     "build": ["npm", "run", "build"],
+    "typecheck": null,
     "lint": ["npm", "run", "lint"],
     "test": ["npm", "test"],
-    "e2e": ["npm", "run", "e2e"],
-    "typecheck": null
+    "testRelated": ["npx", "vitest", "related", "--run"],
+    "e2e": ["npm", "run", "e2e"]
   },
   "tests": {
     "unit": "vitest",
     "e2e": "playwright",
-    "e2eConfig": "e2e/playwright.config.ts"
+    "e2eConfig": "e2e/playwright.config.ts",
+    "e2eSpecDir": "e2e"
+  },
+  "git": {
+    "defaultBase": "origin/main",
+    "otherBases": ["origin/staging"]
   },
   "hooks": {
     "claude": [
       {
         "event": "SessionStart",
-        "runs": "scripts/wt.mjs gc"
+        "runs": "scripts/wt.mjs"
+      },
+      {
+        "event": "WorktreeCreate",
+        "runs": "scripts/wt.mjs"
+      },
+      {
+        "event": "WorktreeRemove",
+        "runs": "scripts/wt.mjs"
       },
       {
         "event": "PreToolUse",
@@ -30,12 +44,12 @@
         "runs": "scripts/guard.mjs"
       },
       {
-        "event": "Stop",
-        "runs": "scripts/check.mjs --hook"
+        "event": "SubagentStop",
+        "runs": "scripts/check.mjs"
       },
       {
-        "event": "SubagentStop",
-        "runs": "scripts/check.mjs --hook"
+        "event": "Stop",
+        "runs": "scripts/check.mjs"
       }
     ],
     "git": {
@@ -44,15 +58,21 @@
     }
   },
   "existing": {
+    "config": null,
     "worktrees": "scripts/wt.mjs",
     "gate": "scripts/check.mjs",
     "guard": "scripts/guard.mjs",
-    "doors": "doors/config.json",
-    "cleanup": "cleanup/config.json"
+    "doors": null,
+    "cleanup": null,
+    "todo": ".TODO"
   },
+  "envFiles": [".env.elevenlabs", ".env.local"],
   "todo": [
-    "no typecheck script; the gate runs tsc directly",
-    "no pre-push hook",
-    "scripts/check.mjs holds 4 rules; move them into .groundwork/rules or keep the script as a command rule"
+    "no typecheck script; init proposes npx tsc --noEmit",
+    "origin/staging exists beside origin/main; confirm which one work branches from",
+    "scripts/wt.mjs is the repo's own worktree script; init points worktrees.run at it",
+    "scripts/check.mjs is the repo's own gate; init points gate.run at it",
+    "scripts/guard.mjs is the repo's own guard; it stays in the repo's hooks",
+    "no pre-push hook"
   ]
 }

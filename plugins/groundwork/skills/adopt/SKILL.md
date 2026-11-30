@@ -6,8 +6,11 @@ disable-model-invocation: true
 
 # Adopt
 
-Skeleton. The contract is `specs/ADOPT.md`.
+The contract is `specs/ADOPT.md`.
 
-1. `groundwork assess`, then `groundwork init`.
-2. Settle each TODO in `.groundwork/config.jsonc` with the person.
-3. `groundwork install`, then `groundwork doctor`; report each part on, off or broken.
+1. `groundwork assess`, and read its todo list.
+2. `groundwork init`. It refuses when `.groundwork/config.jsonc` exists; then edit that config instead.
+3. Settle each `// TODO:` line in the config with the person, then delete the line. Read the repo's
+   own scripts before confirming a `run` command's arguments.
+4. `groundwork install`, then `groundwork doctor`; report each part on, off or broken, with the fix
+   for each broken one.

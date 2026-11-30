@@ -1,1 +1,144 @@
-// Skeleton. Reports each part as on, off, or broken with the fix.
+// Reports each part of a repo's groundwork setup: on, off, or broken with the fix.
+import fs from "node:fs";
+import path from "node:path";
+import { CONFIG_FILE, parseJsonc } from "../config.ts";
+import { TODO_MARK } from "./init.ts";
+import { IGNORED_RECORDS } from "./install.ts";
+import type { Config } from "../types.ts";
+
+export type PartState = "on" | "off" | "broken";
+
+export interface PartReport {
+  part: string;
+  state: PartState;
+  detail?: string;
+  fix?: string;
+}
+
+export interface DoctorReport {
+  ok: boolean;
+  parts: PartReport[];
+}
+
+const on = (part: string, detail?: string): PartReport => ({ part, state: "on", ...(detail ? { detail } : {}) });
+const off = (part: string): PartReport => ({ part, state: "off", fix: `add a ${part} section to ${CONFIG_FILE} to turn it on` });
+const broken = (part: string, fix: string): PartReport => ({ part, state: "broken", fix });
+
+/** A part whose engine is not built yet: off while its section is absent, broken while present. */
+const unbuilt = (part: string, present: boolean, command: string): PartReport =>
+  present ? broken(part, `${command} is not built yet; remove the ${part} section until it is`) : off(part);
+
+/** Checks every part against the repo's working tree. */
+export function doctor(repo: string): DoctorReport {
+  const file = path.join(repo, CONFIG_FILE);
+  if (!fs.existsSync(file)) return report([broken("config", "run groundwork init, or /groundwork:adopt")]);
+  const text = fs.readFileSync(file, "utf8");
+  let cfg: Config;
+  try {
+    cfg = parseJsonc(text) as Config;
+  } catch (e) {
+    return report([broken("config", `${CONFIG_FILE} does not parse: ${(e as Error).message}`)]);
+  }
+  const scripts = packageScripts(repo);
+  return report([
+    configPart(text),
+    commandsPart(cfg, scripts),
+    worktreesPart(repo, cfg),
+    gatePart(repo, cfg),
+    ...(cfg.gate?.prePush?.length ? [broken("pre-push hook", "groundwork check is not built yet; remove gate.prePush until it is")] : []),
+    unbuilt("rules", cfg.rules !== undefined, "groundwork rules"),
+    ...(cfg.gate?.steps?.includes("ratchet") ? [broken("ratchet", "groundwork ratchet is not built yet; remove ratchet from gate.steps")] : []),
+    unbuilt("guard", cfg.guard !== undefined, "the guard"),
+    doorsPart(repo, cfg),
+    cleanupPart(repo, cfg),
+    unbuilt("observe", cfg.observe !== undefined, "groundwork observe"),
+    recordsPart(repo),
+  ]);
+}
+
+function report(parts: PartReport[]): DoctorReport {
+  return { ok: parts.every((p) => p.state !== "broken"), parts };
+}
+
+/** Broken while a TODO from init is left unsettled. */
+function configPart(text: string): PartReport {
+  const todos = text.split("\n").filter((l) => l.trim().startsWith(TODO_MARK));
+  if (todos.length) return broken("config", `settle the ${todos.length} TODO${todos.length > 1 ? "s" : ""} in ${CONFIG_FILE}, then delete each TODO line`);
+  return on("config");
+}
+
+/** Broken when a command is empty or names a package script the repo lacks. */
+function commandsPart(cfg: Config, scripts: Record<string, string>): PartReport {
+  const entries = Object.entries(cfg.commands ?? {});
+  for (const [name, argv] of entries) {
+    if (!argv.length) return broken("commands", `commands.${name} is empty; name the command or remove it`);
+    const script = packageScript(argv);
+    if (script && !scripts[script]) return broken("commands", `commands.${name} runs the package script "${script}", which package.json lacks`);
+  }
+  return on("commands", entries.map(([name]) => name).join(", "));
+}
+
+function worktreesPart(repo: string, cfg: Config): PartReport {
+  const wt = cfg.worktrees;
+  if (!wt) return off("worktrees");
+  const missingCopy = (wt.copy ?? []).filter((f) => !fs.existsSync(path.join(repo, f)));
+  if (missingCopy.length) return broken("worktrees", `worktrees.copy names ${missingCopy.join(", ")}, which the checkout lacks; create it or drop it`);
+  if (!wt.run?.new || !wt.run.rm) return broken("worktrees", "groundwork wt is not built yet; set worktrees.run.new and .rm to the repo's own commands");
+  const missing = Object.values(wt.run).flatMap((argv) => missingFiles(repo, argv));
+  if (missing.length) return broken("worktrees", `worktrees.run names ${missing[0]}, which does not exist`);
+  return on("worktrees", `the repo's own ${scriptOf(wt.run.new)}, from ${wt.base ?? "origin/main"}`);
+}
+
+function gatePart(repo: string, cfg: Config): PartReport {
+  const gate = cfg.gate;
+  if (!gate) return off("gate");
+  if (!gate.run) return broken("gate", "groundwork check is not built yet; set gate.run to the repo's own gate command");
+  const missing = missingFiles(repo, gate.run);
+  if (missing.length) return broken("gate", `gate.run names ${missing[0]}, which does not exist`);
+  return on("gate", `the repo's own ${scriptOf(gate.run)}, against ${gate.base ?? "origin/main"}`);
+}
+
+function doorsPart(repo: string, cfg: Config): PartReport {
+  if (!cfg.doors) return off("doors");
+  const missing = ["doors/config.json", "doors/flags.json"].filter((f) => !fs.existsSync(path.join(repo, f)));
+  if (missing.length) return broken("doors", `${missing.join(" and ")} missing; run groundwork install --part doors`);
+  const flags = (parseJsonc(fs.readFileSync(path.join(repo, "doors/flags.json"), "utf8")) as { flags?: unknown[] }).flags ?? [];
+  return on("doors", `${flags.length} flag${flags.length === 1 ? "" : "s"}`);
+}
+
+function cleanupPart(repo: string, cfg: Config): PartReport {
+  if (!cfg.cleanup) return off("cleanup");
+  if (!fs.existsSync(path.join(repo, "cleanup/config.json"))) return broken("cleanup", "cleanup/config.json is missing; run groundwork install --part doors");
+  return on("cleanup");
+}
+
+/** Broken until .gitignore lists every local record folder. */
+function recordsPart(repo: string): PartReport {
+  const file = path.join(repo, ".gitignore");
+  const lines = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n") : [];
+  const missing = IGNORED_RECORDS.filter((entry) => !lines.includes(entry));
+  if (missing.length) return broken("records", `.gitignore lacks ${missing.join(" and ")}; run groundwork install`);
+  return on("records", "observations and rounds are git-ignored");
+}
+
+/** The package script an argv runs, such as "lint" for npm run lint or "test" for npm test. */
+function packageScript(argv: string[]): string | null {
+  const [program, first, second] = argv;
+  if (!["npm", "pnpm", "yarn", "bun"].includes(program)) return null;
+  if (first === "run" || first === "run-script") return second ?? null;
+  if (first === "test" || first === "t") return "test";
+  if (program === "npm" || first === undefined || first.startsWith("-")) return null;
+  return ["install", "ci", "exec", "x", "dlx"].includes(first) ? null : first;
+}
+
+/** The repo files an argv names, by extension, that are absent. */
+function missingFiles(repo: string, argv: string[]): string[] {
+  return argv.filter((a) => /\.(mjs|cjs|js|ts|sh|py)$/.test(a) && !fs.existsSync(path.join(repo, a)));
+}
+
+const scriptOf = (argv: string[]): string => argv.find((a) => /\.(mjs|cjs|js|ts|sh|py)$/.test(a)) ?? argv.join(" ");
+
+function packageScripts(repo: string): Record<string, string> {
+  const file = path.join(repo, "package.json");
+  return fs.existsSync(file) ? ((JSON.parse(fs.readFileSync(file, "utf8")) as { scripts?: Record<string, string> }).scripts ?? {}) : {};
+}
