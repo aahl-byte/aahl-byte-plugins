@@ -5,8 +5,11 @@ import type { Config, Io } from "./types.ts";
 
 export const CONFIG_FILE = ".groundwork/config.jsonc";
 
-/** Scans `text` outside JSON strings, calling `step(i)` for each position; `step` returns the next index to look at. */
-function outsideStrings(text: string, step: (i: number) => [string, number]): string {
+/** What to write in place of the text at a position, and the index to read next. */
+type Rewrite = [emit: string, next: number];
+
+/** Copies `text` with JSON strings kept as they are, and every other position rewritten by `step`. */
+function rewriteOutsideStrings(text: string, step: (i: number) => Rewrite): string {
   let out = "";
   for (let i = 0; i < text.length; ) {
     if (text[i] === '"') {
@@ -25,7 +28,7 @@ function outsideStrings(text: string, step: (i: number) => [string, number]): st
 
 /** Parses JSONC: `//` and block comments are dropped, and so is a comma before a closing bracket. */
 export function parseJsonc(text: string): unknown {
-  const bare = outsideStrings(text, (i) => {
+  const bare = rewriteOutsideStrings(text, (i) => {
     if (text.startsWith("//", i)) {
       const end = text.indexOf("\n", i);
       return ["", end === -1 ? text.length : end];
@@ -36,7 +39,7 @@ export function parseJsonc(text: string): unknown {
     }
     return [text[i], i + 1];
   });
-  const noTrailing = outsideStrings(bare, (i) => {
+  const noTrailing = rewriteOutsideStrings(bare, (i) => {
     if (bare[i] === ",") {
       const rest = bare.slice(i + 1).trimStart();
       if (rest.startsWith("}") || rest.startsWith("]")) return ["", i + 1];
