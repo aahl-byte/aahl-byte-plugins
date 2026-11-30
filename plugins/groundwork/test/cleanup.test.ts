@@ -7,7 +7,8 @@ import { CLEANER_SCHEMA } from "../jobs/cleanup/clean.ts";
 import { VERDICT_SCHEMA } from "../jobs/cleanup/evaluate.ts";
 import { runHarness } from "../lib/harness/run.ts";
 import { triageSchema, validateTriage } from "../lib/cleanup/triage.ts";
-import type { CleanupCache, CleanupLine, Report } from "../lib/cleanup/types.ts";
+import { cleanupSummary } from "../lib/cleanup/summary.ts";
+import type { CleanupCache, CleanupLine, Report, Triage } from "../lib/cleanup/types.ts";
 import type { HarnessOptions, Io } from "../lib/types.ts";
 import { REPORT_FILE, answered, fakeIo, fail, ok, readLines, tmpDir, type FakeRun, type FakeSession } from "./helpers.ts";
 
@@ -245,6 +246,19 @@ test("a rerun of an item gets a fresh worktree and branch name, never the old on
 test("the config is read from the cleanup base, and a base without one stops the round", async () => {
   const w = world();
   await assert.rejects(runCleanup({ repo: w.repo, round: "round-0", base: "origin/main" }, w.io), /not committed at origin\/main/);
+});
+
+test("the summary counts only real items as waiting on a question, and lists every question", () => {
+  const triage: Triage = {
+    items: [
+      { id: "a", verdict: "real", reason: "r", plan: "p", question: "which logger?" },
+      { id: "b", verdict: "real", reason: "r", plan: "p" },
+      { id: "c", verdict: "pedantic", reason: "r", question: "keep it?" },
+    ],
+  };
+  const summary = cleanupSummary({ round: "round-1" }, { triage, items: {} });
+  assert.match(summary, /triage: 2 real \(1 waiting on a question\), 1 pedantic/);
+  assert.match(summary, /- `a`: which logger\?\n- `c`: keep it\?/);
 });
 
 test("a refused merge is recorded as merge-failed with gh's message", async () => {
