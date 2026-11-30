@@ -1,0 +1,128 @@
+// groundwork tests: run and time the suites, report them, guard test cost, share the build, lease databases.
+import { parseArgs } from "node:util";
+import { checkoutRoot } from "../checkout.ts";
+import { readConfig } from "../config.ts";
+import { ensureBuild } from "./build.ts";
+import { dotenv, lease, release } from "./db.ts";
+import { addedLines, checkGuards } from "./guards.ts";
+import { describe, latestRecords, runSuite, suiteNames, verdict } from "./suites.ts";
+import type { Config, SuiteName } from "../types.ts";
+
+const HELP = `groundwork tests: every suite inside its budget, every behavior at its cheapest layer
+
+  groundwork tests run <suite>... | --all | --pre-push    run, time and record suites; exit 1 if one fails or runs over
+  groundwork tests report [--json]                         each suite's latest run against its budget; runs nothing
+  groundwork tests check [--files <f,...>] [--base <ref>] [--json]
+                                                           the test-cost guards on the change's added lines
+  groundwork tests build                                   link the build for this source fingerprint, building it once
+  groundwork tests lease db [--owner-pid <pid>] [--json]   a database clone from the pool, as env lines
+  groundwork tests release db <identity>                   give a clone back
+
+Suites, budgets, the build and the pool are configured under "tests" in .groundwork/config.jsonc.
+specs/TESTS.md is the contract.`;
+
+type Ctx = { checkout: string; cfg: Config; values: Record<string, string | boolean | undefined>; rest: string[] };
+
+export async function testsCommand(argv: string[]): Promise<number> {
+  const [sub, ...args] = argv;
+  if (!sub || sub === "--help" || sub === "-h") {
+    console.log(HELP);
+    return sub ? 0 : 2;
+  }
+  let ctx: Ctx;
+  try {
+    const { values, positionals } = parseArgs({
+      args,
+      strict: true,
+      allowPositionals: true,
+      options: {
+        all: { type: "boolean" },
+        "pre-push": { type: "boolean" },
+        json: { type: "boolean" },
+        files: { type: "string" },
+        base: { type: "string" },
+        "owner-pid": { type: "string" },
+        repo: { type: "string" },
+      },
+    });
+    const checkout = checkoutRoot(typeof values.repo === "string" ? values.repo : process.cwd());
+    ctx = { checkout, cfg: readConfig(checkout), values, rest: positionals };
+  } catch (e) {
+    console.error(`groundwork tests ${sub}: ${(e as Error).message}`);
+    return 2;
+  }
+  try {
+    if (sub === "run") return run(ctx);
+    if (sub === "report") return report(ctx);
+    if (sub === "check") return check(ctx);
+    if (sub === "build") return build(ctx);
+    if (sub === "lease" && ctx.rest[0] === "db") return leaseDb(ctx);
+    if (sub === "release" && ctx.rest[0] === "db") return releaseDb(ctx);
+  } catch (e) {
+    console.error(`groundwork tests ${sub}: ${(e as Error).message}`);
+    return 1;
+  }
+  console.error(`groundwork tests: unknown command ${[sub, ...ctx.rest].join(" ")}\n\n${HELP}`);
+  return 2;
+}
+
+/** Runs every named suite, even after one fails, so each gets a record. */
+function run({ checkout, cfg, values, rest }: Ctx): number {
+  const configured = suiteNames(cfg);
+  const prePush = (cfg.gate?.prePush ?? []).filter((s): s is SuiteName => (configured as string[]).includes(s));
+  const suites = values.all ? configured : values["pre-push"] ? prePush : (rest as SuiteName[]);
+  const unknown = suites.filter((s) => !configured.includes(s));
+  if (unknown.length) {
+    console.error(`groundwork tests run: no tests.suites entry for ${unknown.join(", ")}; configured: ${configured.join(", ") || "none"}`);
+    return 2;
+  }
+  if (!suites.length) {
+    console.error("groundwork tests run: name a suite, or pass --all or --pre-push");
+    return 2;
+  }
+  let exit = 0;
+  for (const suite of suites) {
+    const record = runSuite(checkout, cfg, suite);
+    console.error(describe(record));
+    if (verdict(record) !== "pass") exit = 1;
+  }
+  return exit;
+}
+
+function report({ checkout, cfg, values }: Ctx): number {
+  const latest = latestRecords(checkout, cfg);
+  if (values.json) console.log(JSON.stringify(latest, null, 2));
+  else for (const suite of suiteNames(cfg)) console.log(latest[suite] ? describe(latest[suite]) : `${suite}: no run recorded; groundwork tests run ${suite}`);
+  return Object.values(latest).every((r) => verdict(r) === "pass") ? 0 : 1;
+}
+
+function check({ checkout, cfg, values }: Ctx): number {
+  const base = (values.base as string | undefined) ?? cfg.gate?.base ?? cfg.worktrees?.base ?? "origin/main";
+  const files = typeof values.files === "string" ? values.files.split(",").filter(Boolean) : undefined;
+  const failures = checkGuards(checkout, cfg, addedLines(checkout, base, files));
+  if (values.json) console.log(JSON.stringify({ ok: failures.length === 0, base, failures }, null, 2));
+  else for (const f of failures) console.log(`${f.file}:${f.line}  ${f.guard}  ${f.text}\n  fix: ${f.fix}`);
+  return failures.length ? 1 : 0;
+}
+
+function build({ checkout, cfg }: Ctx): number {
+  if (!cfg.tests?.build) throw new Error("tests.build is not configured");
+  const r = ensureBuild(checkout, cfg.tests.build, (l) => console.error(l));
+  console.log(r.dir);
+  return 0;
+}
+
+function leaseDb({ checkout, cfg, values }: Ctx): number {
+  if (!cfg.tests?.db) throw new Error("tests.db is not configured");
+  const owner = typeof values["owner-pid"] === "string" ? Number(values["owner-pid"]) : process.ppid;
+  const l = lease(checkout, cfg.tests.db, owner);
+  console.log(values.json ? JSON.stringify(l, null, 2) : dotenv(l));
+  return 0;
+}
+
+function releaseDb({ checkout, cfg, rest }: Ctx): number {
+  if (!cfg.tests?.db) throw new Error("tests.db is not configured");
+  const identity = rest[1];
+  if (!identity) throw new Error("name the identity to release: groundwork tests release db <identity>");
+  return release(checkout, cfg.tests.db, identity);
+}

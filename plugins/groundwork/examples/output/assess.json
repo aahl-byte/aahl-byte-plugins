@@ -20,6 +20,37 @@
     "e2eConfig": "e2e/playwright.config.ts",
     "e2eSpecDir": "e2e"
   },
+  "testCosts": {
+    "unitFiles": 149,
+    "e2eFiles": 43,
+    "e2eTests": 252,
+    "junit": {
+      "unit": false,
+      "e2e": false
+    },
+    "standing": {
+      "sleep": {
+        "count": 7,
+        "first": [
+          "scripts/help-capture/capture.spec.ts:313 await page.waitForTimeout(300);",
+          "scripts/help-capture/capture.spec.ts:474 await page.waitForTimeout(150);",
+          "scripts/help-capture/capture.spec.ts:679 await page.waitForTimeout(500);"
+        ]
+      },
+      "serial": {
+        "count": 3,
+        "first": [
+          "vitest.config.mts:41 fileParallelism: false,",
+          "e2e/playwright.config.ts:16 fullyParallel: false,",
+          "e2e/playwright.config.ts:17 workers: 2,"
+        ]
+      },
+      "trace": {
+        "count": 1,
+        "first": ["e2e/playwright.config.ts:20 trace: \"retain-on-failure\","]
+      }
+    }
+  },
   "git": {
     "defaultBase": "origin/main",
     "otherBases": ["origin/staging"]
@@ -66,13 +97,24 @@
     "cleanup": null,
     "todo": ".TODO"
   },
+  "hints": {
+    "base": "origin/staging",
+    "portEnv": "E2E_PORT",
+    "gateBaseEnv": "CHECK_BASE"
+  },
   "envFiles": [".env.elevenlabs", ".env.local"],
   "todo": [
     "no typecheck script; init proposes npx tsc --noEmit",
-    "origin/staging exists beside origin/main; confirm which one work branches from",
+    "the repo's own scripts branch from origin/staging; init uses it",
     "scripts/wt.mjs is the repo's own worktree script; init points worktrees.run at it",
     "scripts/check.mjs is the repo's own gate; init points gate.run at it",
     "scripts/guard.mjs is the repo's own guard; it stays in the repo's hooks",
-    "no pre-push hook"
+    "no pre-push hook; install writes one that runs the suites inside their budgets",
+    "no JUnit reporter in the vitest config; add one so every run records its times",
+    "no JUnit reporter in e2e/playwright.config.ts; add one so every run records its times",
+    "7 standing sleep costs in the tests, e.g. scripts/help-capture/capture.spec.ts:313 await page.waitForTimeout(300);",
+    "3 standing serial costs in the tests, e.g. vitest.config.mts:41 fileParallelism: false,",
+    "1 standing trace cost in the tests, e.g. e2e/playwright.config.ts:20 trace: \"retain-on-failure\",",
+    "252 e2e tests in 43 files; check each needs a browser"
   ]
 }

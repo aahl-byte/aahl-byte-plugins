@@ -1,0 +1,130 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { ensureBuild, fingerprint } from "../lib/tests/build.ts";
+import { dotenv, lease } from "../lib/tests/db.ts";
+import { addedLines, checkGuards, parseAddedLines } from "../lib/tests/guards.ts";
+import { latestRecords, parseJunit, runSuite, verdict } from "../lib/tests/suites.ts";
+import type { Config } from "../lib/types.ts";
+import { PLUGIN, tmpDir } from "./helpers.ts";
+
+function gitRepo(): string {
+  const repo = tmpDir();
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "ignore" });
+  git("init", "-q", "-b", "main");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init");
+  return repo;
+}
+
+function write(repo: string, rel: string, text: string): void {
+  fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
+  fs.writeFileSync(path.join(repo, rel), text);
+}
+
+/** A command that writes `xml` to `junit`, then exits with `exit`. */
+const suiteCommand = (junit: string, xml: string, exit = 0): string[] => [
+  process.execPath,
+  "-e",
+  `const fs=require("fs");fs.mkdirSync(require("path").dirname(${JSON.stringify(junit)}),{recursive:true});fs.writeFileSync(${JSON.stringify(junit)},${JSON.stringify(xml)});process.exit(${exit})`,
+];
+
+const XML = `<testsuites>
+  <testsuite name="review">
+    <testcase classname="review.spec.ts" name="approve all &amp; send" file="e2e/review.spec.ts" time="2.5"/>
+    <testcase classname="review.spec.ts" name="loads" time="0.4"></testcase>
+    <testcase classname="status.test.ts" name="maps words" time="0.01"><failure message="x">boom</failure></testcase>
+  </testsuite>
+</testsuites>`;
+
+test("a JUnit report gives each test's name, file, time and whether it failed", () => {
+  assert.deepEqual(parseJunit(XML), [
+    { name: "review.spec.ts > approve all & send", file: "e2e/review.spec.ts", ms: 2500, failed: false },
+    { name: "review.spec.ts > loads", file: null, ms: 400, failed: false },
+    { name: "status.test.ts > maps words", file: null, ms: 10, failed: true },
+  ]);
+});
+
+test("a run is recorded with its wall time and slowest tests; over budget and unmeasured runs do not pass", () => {
+  const repo = gitRepo();
+  const passing = XML.replace(/<failure[^<]*<\/failure>/, "");
+  const cfg: Config = {
+    commands: { test: suiteCommand("out/junit.xml", passing), e2e: [process.execPath, "-e", ""] },
+    tests: { budgetSec: 60, suites: { test: { junit: "out/junit.xml" }, e2e: { junit: "out/e2e.xml" } } },
+  };
+  const r = runSuite(repo, cfg, "test");
+  assert.equal(verdict(r), "pass");
+  assert.equal(r.tests, 3);
+  assert.equal(r.slowest[0].name, "review.spec.ts > approve all & send");
+  assert.deepEqual(latestRecords(repo, cfg).test, r);
+
+  assert.equal(verdict({ ...r, wallMs: 61_000 }), "over-budget");
+  assert.equal(verdict(runSuite(repo, cfg, "e2e")), "unmeasured");
+  assert.equal(verdict(runSuite(repo, { ...cfg, commands: { test: suiteCommand("out/junit.xml", XML) } }, "test")), "failed");
+});
+
+test("the CLI runs the pre-push suites and exits 1 when one goes over its budget", () => {
+  const repo = gitRepo();
+  const cfg: Config = {
+    commands: { test: suiteCommand("out/junit.xml", "<testcase name='a' time='0'/>") },
+    tests: { budgetSec: 0, suites: { test: { junit: "out/junit.xml" } } },
+    gate: { prePush: ["test"] },
+  };
+  write(repo, ".groundwork/config.jsonc", JSON.stringify(cfg));
+  const r = spawnSync(process.execPath, [path.join(PLUGIN, "bin/groundwork.mjs"), "tests", "run", "--pre-push"], { cwd: repo, encoding: "utf8" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /test: over-budget/);
+  assert.match(r.stderr, /slowest:/);
+});
+
+test("each guard fails its added line, and a reason comment on the line or above lets it through", () => {
+  const repo = gitRepo();
+  const cfg: Config = { e2e: { specDir: "e2e" } };
+  write(repo, "e2e/review.spec.ts", ["test('a', async () => {", "  await page.waitForTimeout(500);", "});", "// browser: canvas strokes", "test('b', async () => {});"].join("\n"));
+  write(repo, "playwright.config.ts", ["workers: 2,", "fullyParallel: false, // serial: one shared mail stub", "trace: 'retain-on-failure',"].join("\n"));
+  write(repo, "src/status.test.ts", "it('maps', () => {});");
+  const failures = checkGuards(repo, cfg, addedLines(repo, "HEAD"));
+  assert.deepEqual(
+    failures.map((f) => `${f.guard} ${f.file}:${f.line}`).sort(),
+    ["browser-test e2e/review.spec.ts:1", "serial playwright.config.ts:1", "sleep e2e/review.spec.ts:2", "trace playwright.config.ts:3"],
+  );
+});
+
+test("added lines are numbered as in the new file", () => {
+  const diff = ["diff --git a/x.ts b/x.ts", "--- a/x.ts", "+++ b/x.ts", "@@ -3,0 +4,2 @@ ctx", "+one", "+two", "@@ -10 +12 @@", "-old", "+new"].join("\n");
+  assert.deepEqual(parseAddedLines(diff), [
+    { file: "x.ts", line: 4, text: "one" },
+    { file: "x.ts", line: 5, text: "two" },
+    { file: "x.ts", line: 12, text: "new" },
+  ]);
+});
+
+test("the build is made once per fingerprint and linked into every checkout after", () => {
+  const repo = gitRepo();
+  write(repo, "src/a.ts", "export const a = 1;");
+  const command = [process.execPath, "-e", `const fs=require("fs");fs.mkdirSync("dist");fs.writeFileSync("dist/out.txt",String(Date.now()));fs.appendFileSync("builds.log","x")`];
+  const build = { command, out: "dist", inputs: ["src"] };
+
+  const first = ensureBuild(repo, build);
+  assert.equal(first.hit, false);
+  assert.ok(fs.lstatSync(path.join(repo, "dist")).isSymbolicLink());
+  const second = ensureBuild(repo, build);
+  assert.deepEqual([second.hit, second.dir], [true, first.dir]);
+  assert.equal(fs.readFileSync(path.join(repo, "builds.log"), "utf8"), "x");
+
+  write(repo, "src/a.ts", "export const a = 2;");
+  assert.notEqual(fingerprint(repo, ["src"], command), first.fingerprint);
+  assert.equal(ensureBuild(repo, build).hit, false);
+});
+
+test("a lease maps the pool's JSON into the repo's env names, with the prepare key filled in", () => {
+  const repo = gitRepo();
+  write(repo, "docs/db/1.sql", "select 1;");
+  const acquire = [process.execPath, "-e", `console.log(JSON.stringify({identity:"pool-1",url:"postgres://x/{y}",key:process.argv[1]}))`, "{prepareKey}"];
+  const l = lease(repo, { acquire, release: ["true"], env: { WRITE_DATABASE_URI: "{url}", PREPARED: "{key}" }, prepareInputs: ["docs/db"] }, process.pid);
+  assert.equal(l.identity, "pool-1");
+  assert.equal(l.env.WRITE_DATABASE_URI, "postgres://x/{y}");
+  assert.equal(l.env.PREPARED, fingerprint(repo, ["docs/db"]));
+  assert.match(dotenv(l), /^WRITE_DATABASE_URI="postgres:\/\/x\/\{y\}"\nPREPARED="[0-9a-f]{16}"\nGROUNDWORK_DB_IDENTITY="pool-1"$/);
+});

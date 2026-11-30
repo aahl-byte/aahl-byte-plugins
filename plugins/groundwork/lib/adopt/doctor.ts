@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { CONFIG_FILE, parseJsonc } from "../config.ts";
 import { TODO_MARK } from "./init.ts";
-import { IGNORED_RECORDS } from "./install.ts";
+import { IGNORED_RECORDS, PRE_PUSH_RUNS, hooksDir, prePushSuites } from "./install.ts";
+import { describe, latestRecords, suiteNames, verdict } from "../tests/suites.ts";
 import type { Config } from "../types.ts";
 
 export type PartState = "on" | "off" | "broken";
@@ -45,7 +46,8 @@ export function doctor(repo: string): DoctorReport {
     commandsPart(cfg, scripts),
     worktreesPart(repo, cfg),
     gatePart(repo, cfg),
-    ...(cfg.gate?.prePush?.length ? [broken("pre-push hook", "groundwork check is not built yet; remove gate.prePush until it is")] : []),
+    ...(cfg.gate?.prePush?.length ? [prePushPart(repo, cfg)] : []),
+    testsPart(repo, cfg),
     unbuilt("rules", cfg.rules !== undefined, "groundwork rules"),
     ...(cfg.gate?.steps?.includes("ratchet") ? [broken("ratchet", "groundwork ratchet is not built yet; remove ratchet from gate.steps")] : []),
     unbuilt("guard", cfg.guard !== undefined, "the guard"),
@@ -98,6 +100,28 @@ function gatePart(repo: string, cfg: Config): PartReport {
   return on("gate", `the repo's own ${scriptOf(gate.run)}, against ${gate.base ?? "origin/main"}`);
 }
 
+/** On once the installed hook runs gate.prePush, which only suites can be until groundwork check is built. */
+function prePushPart(repo: string, cfg: Config): PartReport {
+  const others = (cfg.gate?.prePush ?? []).filter((s) => !prePushSuites(cfg).includes(s));
+  if (others.length) return broken("pre-push hook", `gate.prePush names ${others.join(", ")}; only tests.suites can run before a push until groundwork check is built`);
+  const file = path.join(hooksDir(repo), "pre-push");
+  if (!fs.existsSync(file) || !fs.readFileSync(file, "utf8").includes(PRE_PUSH_RUNS)) return broken("pre-push hook", "run groundwork install --part hooks");
+  return on("pre-push hook", `runs ${(cfg.gate?.prePush ?? []).join(", ")}`);
+}
+
+/** On while every suite's latest run passed inside its budget; broken naming the suite and its fix otherwise. */
+function testsPart(repo: string, cfg: Config): PartReport {
+  if (!cfg.tests) return off("tests");
+  const suites = suiteNames(cfg);
+  if (!suites.length) return broken("tests", "name each suite's JUnit report under tests.suites");
+  const latest = latestRecords(repo, cfg);
+  const missing = suites.filter((s) => !latest[s]);
+  if (missing.length) return broken("tests", `no run recorded for ${missing.join(", ")}; run groundwork tests run ${missing.join(" ")}`);
+  const bad = suites.map((s) => latest[s]!).find((r) => verdict(r) !== "pass");
+  if (bad) return broken("tests", describe(bad).replace(/\n\s*/g, "; "));
+  return on("tests", suites.map((s) => `${s} ${Math.round(latest[s]!.wallMs / 1000)}s of ${Math.round(latest[s]!.budgetMs / 1000)}s`).join(", "));
+}
+
 function doorsPart(repo: string, cfg: Config): PartReport {
   if (!cfg.doors) return off("doors");
   const missing = ["doors/config.json", "doors/flags.json"].filter((f) => !fs.existsSync(path.join(repo, f)));
@@ -117,8 +141,8 @@ function recordsPart(repo: string): PartReport {
   const file = path.join(repo, ".gitignore");
   const lines = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n") : [];
   const missing = IGNORED_RECORDS.filter((entry) => !lines.includes(entry));
-  if (missing.length) return broken("records", `.gitignore lacks ${missing.join(" and ")}; run groundwork install`);
-  return on("records", "observations and rounds are git-ignored");
+  if (missing.length) return broken("records", `.gitignore lacks ${missing.join(", ")}; run groundwork install`);
+  return on("records", "observations, rounds, timings and the build cache are git-ignored");
 }
 
 /** The package script an argv runs, such as "lint" for npm run lint or "test" for npm test. */

@@ -21,7 +21,7 @@ const LINE_WIDTH = 100;
 
 /** The config text for the assessed repo. Parts with no section are off; the header names them. */
 export function configText(a: Assessment): string {
-  const sections = [commandsSection(a), e2eSection(a), worktreesSection(a), gateSection(a), questionsSection(a)].filter(
+  const sections = [commandsSection(a), e2eSection(a), testsSection(a), worktreesSection(a), gateSection(a), questionsSection(a)].filter(
     (s): s is Section => s !== null,
   );
   const on = new Set(sections.map((s) => s.key));
@@ -63,13 +63,35 @@ function e2eSection(a: Assessment): Section | null {
   };
 }
 
+/** The suites, each timed from its JUnit report against the budget, with a TODO where no reporter writes one yet. */
+function testsSection(a: Assessment): Section | null {
+  const suites: [suite: "test" | "e2e", runner: string | null, hasJunit: boolean][] = [
+    ["test", a.tests.unit, a.testCosts.junit.unit],
+    ["e2e", a.tests.e2e, a.testCosts.junit.e2e],
+  ];
+  const present = suites.filter(([suite]) => a.commands[suite]);
+  const fields: Field[] = present.map(([suite, runner]) => ({ key: suite, value: { junit: `test-results/junit-${suite === "e2e" ? "e2e" : (runner ?? "test")}.xml` } }));
+  const missing = present.filter(([, , hasJunit]) => !hasJunit).map(([suite, runner]) => runner ?? suite);
+  if (!fields.length) return null;
+  return {
+    key: "tests",
+    about: [
+      "The test architecture (specs/TESTS.md). Each suite runs inside budgetSec, timed from the JUnit",
+      "report it writes, and gate.prePush runs them before every push. `build` shares one build per",
+      "source fingerprint and `db` leases a database clone per worker; add them when the e2e suite has",
+      "a build or a database.",
+    ],
+    fields: [{ key: "budgetSec", value: 180 }, { key: "suites", value: Object.fromEntries(fields.map((f) => [f.key, f.value])), todo: missing.length ? `add a JUnit reporter to ${missing.join(" and ")} writing the junit path below` : undefined }],
+  };
+}
+
 function worktreesSection(a: Assessment): Section {
   const base = baseField(a);
   const servesPort = a.stack.framework === "next" || a.stack.framework === "vite" || a.stack.framework === "express";
   const fields: Field[] = [
     { key: "dir", value: ".claude/worktrees" },
     { ...base, key: "base" },
-    { key: "mergeTargets", value: [base.value] },
+    { key: "mergeTargets", value: [...new Set([base.value, ...[a.git.defaultBase, ...a.git.otherBases].filter(Boolean)])] },
   ];
   if (a.envFiles.length) fields.push({ key: "copy", value: a.envFiles });
   if (a.stack.packageManager && !["uv", "poetry"].includes(a.stack.packageManager)) fields.push({ key: "sharedDeps", value: true });
@@ -77,8 +99,8 @@ function worktreesSection(a: Assessment): Section {
   if (servesPort)
     fields.push({
       key: "ports",
-      value: { env: "PORT", from: 3100, step: 10, blocks: 80 },
-      todo: "name the variable the dev server and e2e read for their port",
+      value: { env: a.hints.portEnv ?? "PORT", from: 3100, step: 10, blocks: 80 },
+      ...(a.hints.portEnv ? {} : { todo: "name the variable the dev server and e2e read for their port" }),
     });
   const script = a.existing.worktrees;
   if (script)
@@ -111,14 +133,25 @@ function gateSection(a: Assessment): Section {
     ...(a.commands.lint ? ["lint"] : []),
     a.commands.testRelated ? "testRelated" : "test",
   ];
-  const fields: Field[] = [{ ...baseField(a), key: "base" }, { key: "steps", value: steps }, { key: "hookBlocks", value: 3 }];
+  const suites = (["test", "e2e"] as const).filter((s) => a.commands[s]);
+  const fields: Field[] = [
+    { ...baseField(a), key: "base" },
+    { key: "steps", value: steps },
+    ...(suites.length ? [{ key: "prePush", value: suites }] : []),
+    { key: "hookBlocks", value: 3 },
+  ];
   const script = a.existing.gate;
-  if (script) fields.push({ key: "run", value: ["node", script], todo: `confirm ${script} runs the changed-files gate; add {base} if it takes the base` });
+  if (script) {
+    fields.push({ key: "run", value: ["node", script], todo: `confirm ${script} runs the changed-files gate` });
+    if (a.hints.gateBaseEnv) fields.push({ key: "env", value: { [a.hints.gateBaseEnv]: "{base}" } });
+    else fields[fields.length - 1].todo += ", and how it takes the base";
+  }
   return {
     key: "gate",
     about: [
-      "What the gate runs. `steps` run on changed files in `groundwork check` and the Stop hook. After",
-      "hookBlocks failed tries, the Stop hook lets the agent stop and report what still fails.",
+      "What the gate runs. `steps` run on changed files in `groundwork check` and the Stop hook, and",
+      "`prePush` names the suites the pre-push hook runs. After hookBlocks failed tries, the Stop hook",
+      "lets the agent stop and report what still fails.",
       ...(script ? [`\`run\` replaces groundwork check with the repo's own ${script}.`] : []),
     ],
     fields,
@@ -134,8 +167,9 @@ function questionsSection(a: Assessment): Section | null {
   };
 }
 
-/** origin's default branch, with a TODO when another long-lived branch might be the real base. */
+/** The base the repo's own scripts name, else origin's default branch with a TODO when another long-lived branch might be it. */
 function baseField(a: Assessment): Omit<Field, "key"> {
+  if (a.hints.base) return { value: a.hints.base };
   const [other] = a.git.otherBases;
   if (!a.git.defaultBase) return { value: "origin/main", todo: "origin has no default branch; name the ref work branches from" };
   if (other) return { value: a.git.defaultBase, todo: `${other} also exists; keep whichever one work branches from` };

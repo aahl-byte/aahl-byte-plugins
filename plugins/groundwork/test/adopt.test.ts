@@ -6,7 +6,8 @@ import path from "node:path";
 import { assess } from "../lib/adopt/assess.ts";
 import { doctor } from "../lib/adopt/doctor.ts";
 import { TODO_MARK, configText } from "../lib/adopt/init.ts";
-import { installRecords, installRules, partsOn } from "../lib/adopt/install.ts";
+import { installHooks, installRecords, installRules, partsOn } from "../lib/adopt/install.ts";
+import { runSuite } from "../lib/tests/suites.ts";
 import { parseJsonc } from "../lib/config.ts";
 import type { Config } from "../lib/types.ts";
 import { PLUGIN, tmpDir } from "./helpers.ts";
@@ -46,6 +47,13 @@ function writeConfig(repo: string, text: string): void {
   fs.mkdirSync(path.join(repo, ".groundwork"), { recursive: true });
   fs.writeFileSync(path.join(repo, ".groundwork/config.jsonc"), text);
 }
+
+/** A suite command that passes one test and writes its JUnit report to `junit`. */
+export const passingSuite = (junit: string): string[] => [
+  process.execPath,
+  "-e",
+  `require("fs").mkdirSync(require("path").dirname(${JSON.stringify(junit)}),{recursive:true});require("fs").writeFileSync(${JSON.stringify(junit)},'<testsuite><testcase classname="a" name="b" time="0.01"/></testsuite>')`,
+];
 
 const settled = (text: string) => text.split("\n").filter((l) => !l.trim().startsWith(TODO_MARK)).join("\n");
 
@@ -89,13 +97,14 @@ test("install appends the record folders to .gitignore once, and a rerun keeps i
   const once = fs.readFileSync(path.join(repo, ".gitignore"), "utf8");
   assert.deepEqual(installRecords(repo), [{ path: ".gitignore", did: "kept" }]);
   assert.equal(fs.readFileSync(path.join(repo, ".gitignore"), "utf8"), once);
-  assert.match(once, /^\.env\*\n\n# groundwork's local records\n\.groundwork\/observations\/\n\.groundwork\/rounds\/\n$/);
+  assert.equal(once, ".env*\n\n# groundwork's local records\n.groundwork/observations/\n.groundwork/rounds/\n.groundwork/timings/\n.groundwork/cache/\n");
 });
 
 test("install makes the rules folders only when the config has a rules section", () => {
   const repo = nextRepo();
   assert.deepEqual(partsOn({}), ["records"]);
   assert.deepEqual(partsOn({ rules: {} }), ["records", "rules"]);
+  assert.deepEqual(partsOn({ gate: { prePush: ["test"] } }), ["records", "hooks"]);
   assert.deepEqual(installRules(repo, { rules: {} }).map((s) => s.did), ["wrote", "wrote"]);
   assert.ok(fs.existsSync(path.join(repo, ".groundwork/baselines/.gitkeep")));
   assert.deepEqual(installRules(repo, { rules: {} }).map((s) => s.did), ["kept", "kept"]);
@@ -109,24 +118,42 @@ test("doctor: no config, unsettled TODOs, and a settled install that runs the re
   writeConfig(repo, text);
   const fresh = doctor(repo);
   assert.equal(fresh.ok, false);
-  assert.match(fresh.parts[0].fix ?? "", /settle the 6 TODOs/);
+  assert.match(fresh.parts[0].fix ?? "", /settle the 7 TODOs/);
   assert.equal(fresh.parts.find((p) => p.part === "records")?.state, "broken");
 
-  writeConfig(repo, settled(text));
+  const cfg = parseJsonc(settled(text)) as Config;
+  cfg.commands = { ...cfg.commands, test: passingSuite("test-results/junit-vitest.xml"), e2e: passingSuite("test-results/junit-e2e.xml") };
+  writeConfig(repo, JSON.stringify(cfg));
   installRecords(repo);
+  installHooks(repo, cfg);
+  runSuite(repo, cfg, "test");
+  runSuite(repo, cfg, "e2e");
   const done = doctor(repo);
   assert.equal(done.ok, true, JSON.stringify(done.parts));
   const state = Object.fromEntries(done.parts.map((p) => [p.part, p.state]));
-  assert.deepEqual(state, { config: "on", commands: "on", worktrees: "on", gate: "on", rules: "off", guard: "off", doors: "off", cleanup: "off", observe: "off", records: "on" });
+  assert.deepEqual(state, {
+    config: "on",
+    commands: "on",
+    worktrees: "on",
+    gate: "on",
+    "pre-push hook": "on",
+    tests: "on",
+    rules: "off",
+    guard: "off",
+    doors: "off",
+    cleanup: "off",
+    observe: "off",
+    records: "on",
+  });
 });
 
 test("doctor: a part whose engine is not built is broken while its section is present", () => {
   const repo = nextRepo();
   installRecords(repo);
-  writeConfig(repo, JSON.stringify({ commands: { test: ["npm", "test"] }, gate: { prePush: ["test"] }, rules: {}, observe: {} }));
+  writeConfig(repo, JSON.stringify({ commands: { test: ["npm", "test"] }, gate: { prePush: ["lint"] }, rules: {}, observe: {} }));
   const byPart = Object.fromEntries(doctor(repo).parts.map((p) => [p.part, p]));
   assert.match(byPart.gate.fix ?? "", /groundwork check is not built yet; set gate.run/);
-  assert.match(byPart["pre-push hook"].fix ?? "", /remove gate.prePush/);
+  assert.match(byPart["pre-push hook"].fix ?? "", /gate.prePush names lint; only tests.suites can run/);
   assert.match(byPart.rules.fix ?? "", /groundwork rules is not built yet/);
   assert.match(byPart.observe.fix ?? "", /groundwork observe is not built yet/);
 });

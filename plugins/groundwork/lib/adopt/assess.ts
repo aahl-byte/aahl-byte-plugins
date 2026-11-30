@@ -1,13 +1,25 @@
 // Reads a repo and reports its stack, package manager, commands, test and e2e runners, existing hooks and scripts.
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { git } from "../checkout.ts";
 import { CONFIG_FILE } from "../config.ts";
+import { type GuardFailure, type GuardId, checkGuards } from "../tests/guards.ts";
 import type { CommandName } from "../types.ts";
 
 export const COMMAND_NAMES: CommandName[] = ["install", "build", "typecheck", "lint", "test", "testRelated", "e2e"];
 
 export type PackageManager = "npm" | "pnpm" | "yarn" | "bun" | "uv" | "poetry";
+
+/** A suite's shape: how many tests sit at each kind of file, and the standing settings that slow it. */
+export interface TestCosts {
+  unitFiles: number;
+  e2eFiles: number;
+  e2eTests: number;
+  /** the runner configs that already name a JUnit reporter */
+  junit: { unit: boolean; e2e: boolean };
+  /** settings and calls in the repo's tests that a guard would refuse if added today, by guard */
+  standing: Partial<Record<Exclude<GuardId, "browser-test">, { count: number; first: string[] }>>;
+}
 
 export interface ClaudeHook {
   event: string;
@@ -30,6 +42,8 @@ export interface Assessment {
     e2eConfig: string | null;
     e2eSpecDir: string | null;
   };
+  /** what the suites hold and what makes them costly, before anything runs */
+  testCosts: TestCosts;
   git: {
     /** origin's default branch, as a ref such as origin/main */
     defaultBase: string | null;
@@ -48,6 +62,15 @@ export interface Assessment {
     doors: string | null;
     cleanup: string | null;
     todo: string | null;
+  };
+  /** what the repo's own scripts declare, which beats a guess from git */
+  hints: {
+    /** the long-lived base the repo's worktree and gate scripts name most */
+    base: string | null;
+    /** the env var the dev server and e2e read for their port */
+    portEnv: string | null;
+    /** the env var the repo's own gate reads its base from */
+    gateBaseEnv: string | null;
   };
   /** untracked env files a new worktree needs copied in */
   envFiles: string[];
@@ -99,6 +122,8 @@ export function assess(repo: string): Assessment {
   const defaultBase = git(repo, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
   const otherBases = LONG_LIVED.filter((b) => b !== defaultBase && git(repo, ["rev-parse", "--verify", "--quiet", `refs/remotes/${b}`]));
 
+  const e2eSpecDir = e2e ? findE2eSpecDir(repo, e2eConfig) : null;
+
   const commands = packageManager === "uv" || packageManager === "poetry"
     ? pythonCommands(packageManager, unit)
     : nodeCommands(packageManager, scripts, unit, e2eScript);
@@ -107,7 +132,8 @@ export function assess(repo: string): Assessment {
     repo: repoName(repo),
     stack: { language, framework, packageManager },
     commands,
-    tests: { unit, e2e, e2eConfig, e2eSpecDir: e2e ? findE2eSpecDir(repo, e2eConfig) : null },
+    tests: { unit, e2e, e2eConfig, e2eSpecDir },
+    testCosts: testCosts(repo, e2eSpecDir, e2eConfig),
     git: { defaultBase, otherBases },
     hooks: { claude: claudeHooks(repo), git: gitHooks(repo) },
     existing: {
@@ -119,11 +145,42 @@ export function assess(repo: string): Assessment {
       cleanup: existingFile(repo, ["cleanup/config.json"]),
       todo: existingFile(repo, [".TODO"]),
     },
+    hints: { base: null, portEnv: null, gateBaseEnv: null },
     envFiles: untrackedEnvFiles(repo),
     todo: [],
   };
+  assessment.hints = hints(repo, assessment);
   assessment.todo = todos(assessment);
   return assessment;
+}
+
+/** Reads the repo's own worktree, gate and e2e code for the base and env names they use. */
+function hints(repo: string, a: Assessment): Assessment["hints"] {
+  const read = (f: string | null) => (f && exists(repo, f) ? fs.readFileSync(path.join(repo, f), "utf8") : "");
+  const scripts = read(a.existing.worktrees) + read(a.existing.gate);
+  const e2eCode = a.tests.e2eSpecDir
+    ? (git(repo, ["ls-files", "--", a.tests.e2eSpecDir]) ?? "").split("\n").filter((f) => /\.[cm]?[jt]sx?$/.test(f)).map(read).join("\n")
+    : "";
+  const bases = [a.git.defaultBase, ...a.git.otherBases].filter((b): b is string => !!b);
+  return {
+    base: mostNamed(scripts, bases.map((b) => new RegExp(`["'\`]${b.replace("/", "\\/")}["'\`]`, "g")), bases),
+    portEnv: mostCaptured(scripts + e2eCode, /\b([A-Z][A-Z0-9]*_PORT|PORT)\b/g),
+    gateBaseEnv: mostCaptured(read(a.existing.gate), /process\.env\.(\w*BASE\w*)/g),
+  };
+}
+
+/** The candidate whose pattern matches `text` most often, or null when none does. */
+function mostNamed(text: string, patterns: RegExp[], names: string[]): string | null {
+  const counts = patterns.map((p) => (text.match(p) ?? []).length);
+  const best = Math.max(0, ...counts);
+  return best ? names[counts.indexOf(best)] : null;
+}
+
+/** The capture that `re` finds most often in `text`. */
+function mostCaptured(text: string, re: RegExp): string | null {
+  const counts = new Map<string, number>();
+  for (const m of text.matchAll(re)) counts.set(m[1], (counts.get(m[1]) ?? 0) + 1);
+  return [...counts.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null;
 }
 
 /** The gaps a person settles: each is a line of what is missing and what init does about it. */
@@ -133,11 +190,16 @@ function todos(a: Assessment): string[] {
   if (!a.commands.test) out.push("no test command; the gate has nothing to prove changes with");
   if (a.stack.language === "typescript" && !a.commands.typecheck) out.push("no typecheck script; init proposes npx tsc --noEmit");
   if (!a.git.defaultBase) out.push("origin has no default branch; init leaves the base to settle");
-  for (const other of a.git.otherBases) out.push(`${other} exists beside ${a.git.defaultBase ?? "no default"}; confirm which one work branches from`);
+  if (a.hints.base) out.push(`the repo's own scripts branch from ${a.hints.base}; init uses it`);
+  else for (const other of a.git.otherBases) out.push(`${other} exists beside ${a.git.defaultBase ?? "no default"}; confirm which one work branches from`);
   if (a.existing.worktrees) out.push(`${a.existing.worktrees} is the repo's own worktree script; init points worktrees.run at it`);
   if (a.existing.gate) out.push(`${a.existing.gate} is the repo's own gate; init points gate.run at it`);
   if (a.existing.guard) out.push(`${a.existing.guard} is the repo's own guard; it stays in the repo's hooks`);
-  if (!a.hooks.git.hooks.includes("pre-push")) out.push("no pre-push hook");
+  if (!a.hooks.git.hooks.includes("pre-push")) out.push("no pre-push hook; install writes one that runs the suites inside their budgets");
+  if (a.tests.unit && !a.testCosts.junit.unit) out.push(`no JUnit reporter in the ${a.tests.unit} config; add one so every run records its times`);
+  if (a.tests.e2e && !a.testCosts.junit.e2e) out.push(`no JUnit reporter in ${a.tests.e2eConfig ?? "the e2e config"}; add one so every run records its times`);
+  for (const [guard, s] of Object.entries(a.testCosts.standing)) out.push(`${s.count} standing ${guard} cost${s.count > 1 ? "s" : ""} in the tests, e.g. ${s.first[0]}`);
+  if (a.testCosts.e2eTests) out.push(`${a.testCosts.e2eTests} e2e tests in ${a.testCosts.e2eFiles} files; check each needs a browser`);
   return out;
 }
 
@@ -165,6 +227,38 @@ function pythonCommands(pm: "uv" | "poetry", unit: Assessment["tests"]["unit"]):
     test: unit === "pytest" ? [pm, "run", "pytest", "-q"] : null,
     testRelated: null,
     e2e: null,
+  };
+}
+
+const UNIT_CONFIGS = ["vitest.config.ts", "vitest.config.mts", "vitest.config.js", "vitest.config.mjs", "jest.config.ts", "jest.config.js", "jest.config.mjs"];
+const TEST_FILES = ["*.test.*", "*.spec.*", "test_*.py", "*_test.py", "*_test.go"].flatMap((g) => [g, `**/${g}`]);
+
+/** Counts the tests and finds the costs already standing in them, by running the guards over every line. */
+function testCosts(repo: string, e2eSpecDir: string | null, e2eConfig: string | null): TestCosts {
+  const listed = git(repo, ["ls-files", "--", ...TEST_FILES]) ?? "";
+  const testFiles = listed.split("\n").filter(Boolean);
+  const inE2e = (f: string) => !!e2eSpecDir && f.startsWith(`${e2eSpecDir}/`);
+  const e2eFiles = testFiles.filter(inE2e);
+  const unitConfig = existingFile(repo, UNIT_CONFIGS);
+  const configs = [unitConfig, e2eConfig].filter((f): f is string => !!f && exists(repo, f));
+  const read = (f: string) => fs.readFileSync(path.join(repo, f), "utf8");
+
+  const everyLine = [...testFiles, ...configs].flatMap((file) => read(file).split("\n").map((text, i) => ({ file, line: i + 1, text })));
+  const found = checkGuards(repo, { e2e: e2eSpecDir ? { specDir: e2eSpecDir } : undefined }, everyLine).filter(
+    (f): f is GuardFailure & { guard: Exclude<GuardId, "browser-test"> } => f.guard !== "browser-test",
+  );
+  const standing: TestCosts["standing"] = {};
+  for (const f of found) {
+    const s = (standing[f.guard] ??= { count: 0, first: [] });
+    s.count++;
+    if (s.first.length < 3) s.first.push(`${f.file}:${f.line} ${f.text}`);
+  }
+  return {
+    unitFiles: testFiles.length - e2eFiles.length,
+    e2eFiles: e2eFiles.length,
+    e2eTests: e2eFiles.reduce((n, f) => n + read(f).split("\n").filter((l) => /^\s*(test|it)(\.(only|fixme|fail|slow))?\s*\(/.test(l)).length, 0),
+    junit: { unit: !!unitConfig && /junit/i.test(read(unitConfig)), e2e: !!e2eConfig && exists(repo, e2eConfig) && /junit/i.test(read(e2eConfig)) },
+    standing,
   };
 }
 
@@ -234,14 +328,4 @@ function readPackageJson(repo: string): PackageJson | null {
 function pyprojectMentions(repo: string, word: string): boolean {
   const file = path.join(repo, "pyproject.toml");
   return fs.existsSync(file) && fs.readFileSync(file, "utf8").includes(word);
-}
-
-/** git's trimmed output, or null when the command fails or prints nothing. */
-function git(repo: string, args: string[]): string | null {
-  try {
-    const out = execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-    return out || null;
-  } catch {
-    return null;
-  }
 }

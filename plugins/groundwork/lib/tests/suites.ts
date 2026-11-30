@@ -1,0 +1,143 @@
+// Runs a repo's test suites, times them from their JUnit reports, and keeps one record per run.
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { git, mainCheckout } from "../checkout.ts";
+import type { Config, SuiteName } from "../types.ts";
+
+export const DEFAULT_BUDGET_SEC = 180;
+export const TIMINGS_DIR = ".groundwork/timings";
+const SLOWEST = 10;
+
+export interface TestTime {
+  name: string;
+  file: string | null;
+  ms: number;
+}
+
+/** One run of one suite, as a line in .groundwork/timings/<suite>.jsonl. */
+export interface SuiteRecord {
+  ts: string;
+  suite: SuiteName;
+  branch: string | null;
+  commit: string | null;
+  checkout: string;
+  wallMs: number;
+  budgetMs: number;
+  exit: number;
+  /** null when the run left no JUnit report */
+  tests: number | null;
+  failures: number | null;
+  slowest: TestTime[];
+}
+
+/** What a run came to: passed, failed, over its budget, or unmeasured because no report was written. */
+export type Verdict = "pass" | "failed" | "over-budget" | "unmeasured";
+
+export function verdict(r: SuiteRecord): Verdict {
+  if (r.exit !== 0 || (r.failures ?? 0) > 0) return "failed";
+  if (r.tests === null) return "unmeasured";
+  if (r.wallMs > r.budgetMs) return "over-budget";
+  return "pass";
+}
+
+export const suiteNames = (cfg: Config): SuiteName[] => Object.keys(cfg.tests?.suites ?? {}) as SuiteName[];
+
+export const budgetMs = (cfg: Config, suite: SuiteName): number =>
+  (cfg.tests?.suites?.[suite]?.budgetSec ?? cfg.tests?.budgetSec ?? DEFAULT_BUDGET_SEC) * 1000;
+
+/** Runs one suite's command in `checkout`, its output going straight to the terminal, and records the run. */
+export function runSuite(checkout: string, cfg: Config, suite: SuiteName, now: () => Date = () => new Date()): SuiteRecord {
+  const argv = cfg.commands?.[suite];
+  const junit = cfg.tests?.suites?.[suite]?.junit;
+  if (!argv?.length) throw new Error(`commands.${suite} is not set; name the command that runs the ${suite} suite`);
+  if (!junit) throw new Error(`tests.suites.${suite}.junit is not set; name the JUnit report the suite writes`);
+
+  const report = path.join(checkout, junit);
+  fs.rmSync(report, { force: true });
+  const started = Date.now();
+  const r = spawnSync(argv[0], argv.slice(1), { cwd: checkout, stdio: "inherit" });
+  const wallMs = Date.now() - started;
+  const cases = fs.existsSync(report) ? parseJunit(fs.readFileSync(report, "utf8")) : null;
+
+  const record: SuiteRecord = {
+    ts: now().toISOString(),
+    suite,
+    branch: git(checkout, ["branch", "--show-current"]),
+    commit: git(checkout, ["rev-parse", "--short", "HEAD"]),
+    checkout,
+    wallMs,
+    budgetMs: budgetMs(cfg, suite),
+    exit: r.status ?? 1,
+    tests: cases ? cases.length : null,
+    failures: cases ? cases.filter((c) => c.failed).length : null,
+    slowest: cases ? [...cases].sort((a, b) => b.ms - a.ms).slice(0, SLOWEST).map(({ name, file, ms }) => ({ name, file, ms })) : [],
+  };
+  appendRecord(checkout, record);
+  return record;
+}
+
+/** Each suite's latest run, from the records every checkout of the repo shares. */
+export function latestRecords(checkout: string, cfg: Config): Partial<Record<SuiteName, SuiteRecord>> {
+  const out: Partial<Record<SuiteName, SuiteRecord>> = {};
+  for (const suite of suiteNames(cfg)) {
+    const lines = readRecords(checkout, suite);
+    if (lines.length) out[suite] = lines[lines.length - 1];
+  }
+  return out;
+}
+
+export function readRecords(checkout: string, suite: SuiteName): SuiteRecord[] {
+  const file = recordsFile(checkout, suite);
+  if (!fs.existsSync(file)) return [];
+  return fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as SuiteRecord);
+}
+
+function appendRecord(checkout: string, record: SuiteRecord): void {
+  const file = recordsFile(checkout, record.suite);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.appendFileSync(file, `${JSON.stringify(record)}\n`);
+}
+
+const recordsFile = (checkout: string, suite: SuiteName) => path.join(mainCheckout(checkout), TIMINGS_DIR, `${suite}.jsonl`);
+
+interface TestCase extends TestTime {
+  failed: boolean;
+}
+
+/** Every <testcase> in a JUnit report: its name, file, time and whether it failed or errored. */
+export function parseJunit(xml: string): TestCase[] {
+  const cases: TestCase[] = [];
+  const re = /<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g;
+  for (const m of xml.matchAll(re)) {
+    const attrs = attributes(m[1]);
+    const body = m[3] ?? "";
+    cases.push({
+      name: [attrs.classname, attrs.name].filter(Boolean).join(" > "),
+      file: attrs.file ?? null,
+      ms: Math.round(Number(attrs.time ?? 0) * 1000),
+      failed: /<(failure|error)\b/.test(body),
+    });
+  }
+  return cases;
+}
+
+function attributes(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of text.matchAll(/([\w:-]+)\s*=\s*"([^"]*)"/g)) out[m[1]] = unescapeXml(m[2]);
+  return out;
+}
+
+const unescapeXml = (s: string) =>
+  s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+
+/** One line per run: the verdict, wall time against budget, counts, and the slowest tests when it went over. */
+export function describe(r: SuiteRecord): string {
+  const secs = (ms: number) => `${Math.round(ms / 100) / 10}s`;
+  const v = verdict(r);
+  const head = `${r.suite}: ${v}, ${secs(r.wallMs)} of ${secs(r.budgetMs)}, ${r.tests ?? "?"} tests${r.failures ? `, ${r.failures} failed` : ""} (${r.branch ?? "?"} ${r.commit ?? ""})`.trimEnd();
+  if (v === "unmeasured") return `${head}\n  fix: the run wrote no JUnit report; configure the runner's junit reporter to write tests.suites.${r.suite}.junit`;
+  if (v !== "over-budget") return head;
+  const slow = r.slowest.map((t) => `  ${secs(t.ms).padStart(7)}  ${t.name}${t.file ? ` (${path.basename(t.file)})` : ""}`);
+  return [head, "  slowest:", ...slow, "  fix: move these to a cheaper layer, or remove the cost they share (setup, waits, serial settings)"].join("\n");
+}

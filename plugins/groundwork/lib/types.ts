@@ -83,6 +83,27 @@ export type CommandName = "install" | "build" | "typecheck" | "lint" | "test" | 
 /** A gate step: one of the repo's commands, or one of groundwork's checks. */
 export type GateStep = "rules" | "ratchet" | "typecheck" | "lint" | "test" | "testRelated" | "build" | "e2e" | "doors";
 
+/** A suite is one of the repo's commands whose runs write a JUnit report. */
+export type SuiteName = Extract<CommandName, "test" | "e2e">;
+
+/** The test architecture: suites and their budgets, the shared build, and the database pool. */
+export interface TestsConfig {
+  /** each suite's default wall-time budget */
+  budgetSec?: number;
+  suites?: Partial<Record<SuiteName, { junit: string; budgetSec?: number }>>;
+  build?: { command: string[]; out: string; inputs: string[]; env?: Record<string, string> };
+  db?: {
+    /** prints the lease as one JSON object; {pid} and {prepareKey} are filled in */
+    acquire: string[];
+    /** {identity} is filled in */
+    release: string[];
+    /** env name to a template of the lease's JSON fields, such as "{url}" */
+    env: Record<string, string>;
+    /** files whose content keys the prepared base, hashed into {prepareKey} */
+    prepareInputs?: string[];
+  };
+}
+
 /** The parts of .groundwork/config.jsonc that groundwork reads (schemas/config.schema.json has all of it). */
 export interface Config {
   commands?: Partial<Record<CommandName, string[]>>;
@@ -102,6 +123,7 @@ export interface Config {
     env?: Record<string, string>;
     timeoutMin?: number;
   };
+  tests?: TestsConfig;
   rules?: { dir?: string; baselines?: string };
   guard?: { protect?: (string | { path: string; editableBy: string[] })[] };
   doors?: { helper?: string };

@@ -1,13 +1,13 @@
 // The adopt commands' command lines: assess, init, install and doctor.
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { checkoutRoot } from "../checkout.ts";
 import { CONFIG_FILE, readConfig } from "../config.ts";
 import { assess, type Assessment } from "./assess.ts";
 import { doctor } from "./doctor.ts";
 import { TODO_MARK, configText } from "./init.ts";
-import { INSTALL_PARTS, type InstallPart, type Step, installDoors, installRecords, installRules, partsOn, prePushSkipped } from "./install.ts";
+import { INSTALL_PARTS, type InstallPart, type Step, installDoors, installHooks, installRecords, installRules, partsOn } from "./install.ts";
 
 const HELP = {
   assess: `groundwork assess: the repo's stack, commands, runners, hooks and existing scripts; changes nothing
@@ -46,15 +46,6 @@ function flags(name: keyof typeof HELP, argv: string[]): { opts: Flags; repo: st
   } catch (e) {
     console.error(`groundwork ${name}: ${(e as Error).message}\n\n${HELP[name]}`);
     return { exit: 2 };
-  }
-}
-
-/** The top of the checkout holding `dir`, or `dir` itself outside git. */
-function checkoutRoot(dir: string): string {
-  try {
-    return execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-  } catch {
-    return path.resolve(dir);
   }
 }
 
@@ -103,10 +94,10 @@ export async function installCommand(argv: string[]): Promise<number> {
   let exit = 0;
   for (const part of parts) {
     if (part === "records") printSteps(installRecords(repo));
+    if (part === "hooks") printSteps(installHooks(repo, cfg));
     if (part === "rules") printSteps(installRules(repo, cfg));
     if (part === "doors") exit = Math.max(exit, installDoors(repo, cfg));
   }
-  if (!opts.part) printSteps(prePushSkipped(cfg));
   console.log("next: groundwork doctor");
   return exit;
 }
@@ -137,7 +128,7 @@ function describe(a: Assessment): string {
     "commands",
     ...Object.entries(a.commands).map(([k, v]) => `  ${k.padEnd(12)}${argv(v)}`),
     "",
-    `tests: unit ${a.tests.unit ?? "-"}, e2e ${a.tests.e2e ?? "-"}${a.tests.e2eConfig ? ` (${a.tests.e2eConfig})` : ""}`,
+    `tests: unit ${a.tests.unit ?? "-"} in ${a.testCosts.unitFiles} files, e2e ${a.tests.e2e ?? "-"}${a.tests.e2eConfig ? ` (${a.tests.e2eConfig})` : ""} with ${a.testCosts.e2eTests} tests in ${a.testCosts.e2eFiles} files`,
     `git hooks in ${a.hooks.git.hooksPath}: ${a.hooks.git.hooks.join(", ") || "none"}`,
     "claude hooks",
     ...(a.hooks.claude.length ? a.hooks.claude.map((h) => `  ${h.event}${h.matcher ? ` (${h.matcher})` : ""}: ${h.runs}`) : ["  none"]),

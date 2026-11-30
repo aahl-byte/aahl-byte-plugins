@@ -2,21 +2,33 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { git } from "../checkout.ts";
+import { PLUGIN } from "../rh.ts";
 import type { Config } from "../types.ts";
 
 /** The parts install can scaffold. */
-export const INSTALL_PARTS = ["records", "rules", "doors"] as const;
+export const INSTALL_PARTS = ["records", "hooks", "rules", "doors"] as const;
 export type InstallPart = (typeof INSTALL_PARTS)[number];
 
 /** What one step did to one path; `skipped` says why nothing was written. */
 export type Step = { path: string; did: "wrote" | "kept" | "appended" } | { path: string; did: "skipped"; why: string };
 
 /** The records groundwork keeps locally, which git ignores. */
-export const IGNORED_RECORDS = [".groundwork/observations/", ".groundwork/rounds/"];
+export const IGNORED_RECORDS = [".groundwork/observations/", ".groundwork/rounds/", ".groundwork/timings/", ".groundwork/cache/"];
+
+/** The line that marks a pre-push hook as groundwork's. */
+export const PRE_PUSH_RUNS = "groundwork tests run --pre-push";
+
+/** Gate steps the pre-push hook can run today: the configured suites. */
+export const prePushSuites = (cfg: Config): string[] => (cfg.gate?.prePush ?? []).filter((s) => s in (cfg.tests?.suites ?? {}));
 
 /** The parts the config turns on, in install order. Records are on for every adopted repo. */
 export function partsOn(cfg: Config): InstallPart[] {
-  return INSTALL_PARTS.filter((part) => part === "records" || cfg[part] !== undefined);
+  return INSTALL_PARTS.filter((part) => {
+    if (part === "records") return true;
+    if (part === "hooks") return (cfg.gate?.prePush ?? []).length > 0;
+    return cfg[part] !== undefined;
+  });
 }
 
 /** Adds each ignored record folder that .gitignore does not list yet. */
@@ -50,8 +62,25 @@ export function installDoors(repo: string, cfg: Config): number {
   return spawnSync(process.execPath, [script, "--repo", repo, ...helper], { stdio: "inherit" }).status ?? 1;
 }
 
-/** The pre-push hook install leaves out while `groundwork check` is not built, when the config asks for one. */
-export function prePushSkipped(cfg: Config): Step[] {
-  if (!cfg.gate?.prePush?.length) return [];
-  return [{ path: "pre-push hook", did: "skipped", why: "groundwork check is not built yet, so there is no whole-repo gate to run" }];
+/** The folder git runs hooks from in this checkout. */
+export function hooksDir(repo: string): string {
+  return path.resolve(repo, git(repo, ["rev-parse", "--git-path", "hooks"]) ?? ".git/hooks");
+}
+
+/** Writes the pre-push hook that runs gate.prePush's suites; keeps a hook groundwork did not write. */
+export function installHooks(repo: string, cfg: Config): Step[] {
+  const steps = cfg.gate?.prePush ?? [];
+  const suites = prePushSuites(cfg);
+  const others = steps.filter((s) => !suites.includes(s));
+  const file = path.join(hooksDir(repo), "pre-push");
+  const shown = path.relative(repo, file);
+  if (others.length) return [{ path: shown, did: "skipped", why: `gate.prePush names ${others.join(", ")}, which only groundwork check can run, and it is not built yet` }];
+  if (fs.existsSync(file)) {
+    if (fs.readFileSync(file, "utf8").includes(PRE_PUSH_RUNS)) return [{ path: shown, did: "kept" }];
+    return [{ path: shown, did: "skipped", why: `a pre-push hook groundwork did not write is there; add \`${PRE_PUSH_RUNS}\` to it` }];
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.copyFileSync(path.join(PLUGIN, "templates/githooks/pre-push"), file);
+  fs.chmodSync(file, 0o755);
+  return [{ path: shown, did: "wrote" }];
 }
