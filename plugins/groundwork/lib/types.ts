@@ -27,12 +27,13 @@ export interface SessionSettings {
   timeoutMin: number;
 }
 
+/** A session runs under an agent-tools role, or with only the listed built-in tools. */
+export type SessionAccess = { role: string; tools?: undefined } | { tools: string[]; role?: undefined };
+
 /** Everything a session needs to start. */
-export interface SessionSpec {
+export type SessionSpec = SessionAccess & {
   kind: string;
   cwd: string;
-  role?: string;
-  tools?: string[];
   model: string;
   effort: Effort;
   timeoutMs: number;
@@ -41,7 +42,7 @@ export interface SessionSpec {
   env?: Record<string, string>;
   prompt: string;
   logFile: string;
-}
+};
 
 /** What a finished session reports. `structured` is its answer, checked against the spec's schema. */
 export interface SessionResult {

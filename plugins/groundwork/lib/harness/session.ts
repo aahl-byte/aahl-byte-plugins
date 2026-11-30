@@ -3,9 +3,9 @@ import { checkedSession, sessionSummary } from "../sessions.ts";
 import { MINUTE, brief, gateEnv } from "../rh.ts";
 import type { AskSpec, Asked, JobMeta, Rh, SessionSettings, SessionSpec } from "../types.ts";
 
-/** The fields of a session spec its settings decide. */
+/** The fields of a session spec its settings decide; settings with no role and no tools give a session no tools. */
 const settingsSpec = (s: SessionSettings) => ({
-  ...(s.role ? { role: s.role } : { tools: s.tools }),
+  ...(s.role ? { role: s.role } : { tools: s.tools ?? [] }),
   model: s.model,
   effort: s.effort,
   timeoutMs: s.timeoutMin * MINUTE,

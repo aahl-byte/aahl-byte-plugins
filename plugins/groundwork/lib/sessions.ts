@@ -78,21 +78,21 @@ export function agentToolsDir(env: NodeJS.ProcessEnv = process.env): string {
 
 /** The command for a session: a role's restricted command line through agent-tools, or claude with only the listed built-in tools. */
 export function sessionCommand(s: SessionSpec): { program: string; args: string[] } {
-  const tail = [
+  const outputArgs = [
     "--output-format",
     "stream-json",
     "--verbose",
     ...(s.schema ? ["--json-schema", JSON.stringify(s.schema)] : []),
     ...(s.addDirs ?? []).flatMap((d) => ["--add-dir", d]),
   ];
-  if (s.role) {
+  if (s.role !== undefined) {
     const bin = path.join(agentToolsDir(), "bin", "agent-tools.mjs");
-    return { program: process.execPath, args: [bin, "run", "--role", s.role, "--cwd", s.cwd, "--model", s.model, "--effort", s.effort, "--", ...tail] };
+    return { program: process.execPath, args: [bin, "run", "--role", s.role, "--cwd", s.cwd, "--model", s.model, "--effort", s.effort, "--", ...outputArgs] };
   }
-  const tools = (s.tools ?? []).join(",");
+  const tools = s.tools.join(",");
   return {
     program: "claude",
-    args: ["-p", "--tools", tools, "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--allowedTools", tools, "--permission-mode", "dontAsk", "--model", s.model, "--effort", s.effort, ...tail],
+    args: ["-p", "--tools", tools, "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--allowedTools", tools, "--permission-mode", "dontAsk", "--model", s.model, "--effort", s.effort, ...outputArgs],
   };
 }
 
