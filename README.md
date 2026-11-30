@@ -10,6 +10,7 @@ Claude Code plugins, served from this repo as the `aahl-byte` marketplace.
 - **research** — a research programme that makes a wrong result expensive: catalogued questions ranked by kill-risk, criteria audited before they freeze, mutation-tested instruments, adversarial review by tier, results re-derived at fold, a literature scout per question, standing experts, and cloud compute through the `gpu` CLI
 - **env-map** — a deterministic map of the agent environment: every hook, script, rule, skill, CLAUDE.md and deny rule acting on a session, drawn as lifecycle, responsibility, dependency and compare views with pattern flags; `env-map check` gates missing why, layer and takes. Page at `.claude/env-map/index.html`, redrawn on each session start
 - **agent-tools** — typed MCP tools so agent sessions run with no shell: each tool is one file with zod input and a fixed program, grouped into dev, verify and ops roles; `agent-tools run --role dev --cwd <worktree>` builds the restricted `claude` command line, and every call lands in a ledger
+- **groundwork** — tunes a repo into an environment agents can work in unattended: one gate they cannot skip, rules with enforcers and a ratchet, doors and flags, and tune and cleanup harnesses that turn a mistake seen twice into a check. The `groundwork` CLI installs with `npm link` in `plugins/groundwork`
 
 # Plan Clarity
 

@@ -43,6 +43,11 @@
       "name": "agent-tools",
       "source": "./plugins/agent-tools",
       "description": "Typed MCP tools so agent sessions run with no shell — one file per tool with zod input and a fixed program, servers for tests, git reads, e2e, todo, Jira, Watchtower sessions, explore-db, db-request and plugin scripts, dev/verify/ops roles, a launcher for the restricted claude command line, and a ledger of every call and every missing-tool request."
+    },
+    {
+      "name": "groundwork",
+      "source": "./plugins/groundwork",
+      "description": "Tunes a repo into an environment agents can work in unattended — a gate they cannot skip, rules with enforcers and a ratchet, doors and flags, and tune and cleanup harnesses that turn a mistake seen twice into a check. Install the CLI with npm link in the plugin folder."
     }
   ]
 }
