@@ -1,13 +1,13 @@
 ---
 name: all
-description: The whole thinking toolkit in one load — right-to-left planning, explanation structure, sentence craft, and the machine-writing habits to strip. Load this instead of right-to-left, explaining, and writing-style individually whenever a task needs more than one of them: a design doc, a plan, a PR body, onboarding material, a report, or any answer that has to both build understanding and read well. Also load for an edit pass over existing text or an existing plan.
+description: The whole thinking toolkit in one load — right-to-left planning, explanation structure, sentence craft, code whose every block tells its story, and the machine-writing habits to strip. Load this instead of right-to-left, explaining, writing-style and story-code individually whenever a task needs more than one of them: a design doc, a plan, a PR body, onboarding material, a report, or any answer that has to both build understanding and read well. Also load for an edit pass over existing text or an existing plan.
 ---
 
 # Thinking on the page
 
-This merges `right-to-left`, `explaining`, and `writing-style`. Load those individually for a narrow task; load this when the work needs more than one, which is most work worth doing carefully.
+This merges `right-to-left`, `explaining`, `writing-style` and `story-code`. Load those individually for a narrow task; load this when the work needs more than one, which is most work worth doing carefully.
 
-The order below is the order to apply it: settle where you are going, order what you say so it builds understanding, then make the sentences carry it. The first layer is Bent Flyvbjerg's (*How Big Things Get Done*), the sentence craft is Joseph Williams' (*Style: Toward Clarity and Grace*), and the last section is a field guide to your own reflexes.
+The order below is the order to apply it: settle where you are going, order what you say so it builds understanding, then make the sentences carry it, and when the page is code, make every block tell its story. The first layer is Bent Flyvbjerg's (*How Big Things Get Done*), the sentence craft is Joseph Williams' (*Style: Toward Clarity and Grace*), and the last section is a field guide to your own reflexes.
 
 ## 1. Fix the destination, then work leftward
 
@@ -56,7 +56,7 @@ This shape repeats at every scale: a document, a section, a paragraph, a five-li
 
 **Concrete before abstract.** A worked example earns the right to state the general rule — show one real case end to end, then generalize, so the abstraction lands against an instance the reader can check it against. For code: introduce the concept, then show the code as its example. Leading with a code block makes the reader reverse-engineer the point.
 
-**Contrast where options compete.** Where several things do the same job, the choice is the lesson: give the condition that selects one. "Use the streaming client when the response exceeds a few MB — the buffered one loads it all into memory." This works only when both sides are real and the deciding factor is observable; §4 covers the habit of inventing the other side.
+**Contrast where options compete.** Where several things do the same job, the choice is the lesson: give the condition that selects one. "Use the streaming client when the response exceeds a few MB — the buffered one loads it all into memory." This works only when both sides are real and the deciding factor is observable; §5 covers the habit of inventing the other side.
 
 ## 3. How sentences work
 
@@ -90,7 +90,29 @@ The rewrite the reviewer approved keeps its subjects on the reader and the repor
 
 > When an inspector emails you a report on a unit, you decide which of its repairs go ahead. The report lists every problem the inspector found, with the hours, parts and price to fix each one. Each of those problems is called a **finding**. You approve or deny each finding, then send your decisions back.
 
-## 4. Machine habits to unlearn
+## 4. When the page is code, every block tells its story
+
+Every block of code tells its whole story at its own level. Someone who reads only that block, meaning its names, its order and its branches, can say what it does, to what, and what happens when it fails, without opening any function it calls.
+
+```ts
+for (const item of plan.items) {
+  if (alreadyDone(item)) continue
+  const result = await runJob(item)
+  await record(item, result)
+}
+```
+
+This reads as "for each item, skip what's already done, run it, record the result." That sentence is the story, and nobody has to open `runJob` to get it.
+
+**Lower layers add how, never a different what.** Opening `runJob` should show *how* a job runs and nothing that contradicts the call site. Suppose `runJob` also quietly skips items that fail validation. Then the loop told a false story, because a skip that decides the outcome was hidden one level down. That rule leads to three working practices:
+
+- **Make each decision visible where it matters.** If a skip, retry, early exit, swallowed error or side effect changes the block's outcome, it belongs in the block. Helpers group steps, but they don't hide decisions.
+- **Name each call after what it does in the problem's terms.** The name says what happens, the arguments say to what, and the return value says what came of it. A name like `process` or `handle` forces the reader to go down a layer.
+- **Keep one level of detail per block.** If `runJob(item)` sits next to byte-twiddling, the reader has to switch between levels mid-sentence, so move the low-level code down a layer.
+
+When a callee makes a decision the caller's story depends on, move the decision up: have the callee return what it found, and let the caller branch on it where the reader can see. Leave the decision inside only when it truly belongs to the callee's job, and then make the callee's name say so.
+
+## 5. Machine habits to unlearn
 
 Organized by the reflex underneath, because the surface forms mutate. Recognize the reflex and the whole family dies.
 
@@ -145,7 +167,7 @@ Over-emphasis is the same reflex in formatting: bold on every third phrase, ALL 
 
 The reflex: qualifying every claim to avoid being wrong. Stacked hedges ("it could potentially, in some cases..."), "arguably", both-sides paragraphs where one answer is correct, and ending with "ultimately, it depends" when it doesn't. Commit to the claim you can defend and state the actual uncertainty once, precisely: e.g. "untested above 10k rows."
 
-## 5. Edit pass
+## 6. Edit pass
 
 For cleaning existing text, in order:
 
@@ -160,7 +182,7 @@ For cleaning existing text, in order:
 9. Cut restatements and the closing recap — sentences that add no new fact. Keep clauses that carry the reason, the what-to-do counterpart of a don't, or the principle behind an example.
 10. Audit bold: keep it only on what a scanner must not miss.
 
-## 6. Self-check
+## 7. Self-check
 
 - **Destination.** Can you state the end state in one sentence someone else could verify? Can you name what consumes each item in the plan?
 - **Opening.** Does the piece — and each section — start with an outcome someone wants, or with a primitive? A primitive means it is backwards.
@@ -169,3 +191,5 @@ For cleaning existing text, in order:
 - **Cohesion test.** Read only the opening words of each sentence in a paragraph. Do they follow one thread, each naming something the reader already holds, with events in the order they happened?
 - **Orphan test.** Is any detail attached to nothing — a parameter, limit, or flag with no stated purpose? Attach it or cut it.
 - **Jargon test.** Does any term appear before the thing it names was described?
+- **Cover test (code).** Hide the body of every function a block calls. Can you still predict what happens for a given input, including when something fails?
+- **Surprise test (code).** Does opening any callee reveal something the call site didn't announce? Rename the callee or move that behavior up to the call site.
