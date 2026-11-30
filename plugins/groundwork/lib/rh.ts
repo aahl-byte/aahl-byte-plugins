@@ -1,7 +1,7 @@
 // What several jobs and harnesses share: worktrees, the gate's environment, commit subjects and picking ids.
 import fs from "node:fs";
 import path from "node:path";
-import type { Config, Io, RunOptions, RunResult, Worktrees } from "./types.ts";
+import type { Config, Io, RunOptions, RunResult, WorktreeCommand, Worktrees } from "./types.ts";
 
 export const MINUTE = 60_000;
 export const PLUGIN = path.resolve(import.meta.dirname, "..");
@@ -29,23 +29,28 @@ export async function must(io: Io, program: string, args: string[], opts: RunOpt
 /** The repo's worktrees, made and removed by `groundwork wt` or by the repo's own commands in worktrees.run. */
 export function worktrees(io: Io, repo: string, cfg: Config, base: string): Worktrees {
   const dir = cfg.worktrees?.dir ?? ".claude/worktrees";
-  const run: Record<"new" | "newDetached" | "rm", string[]> = {
+  const run: Record<WorktreeCommand, string[]> = {
     new: groundwork("wt", "new", "{name}", "--base", "{base}"),
     newDetached: groundwork("wt", "new", "{name}", "--base", "{base}", "--detach"),
     rm: groundwork("wt", "rm", "{name}"),
     ...cfg.worktrees?.run,
   };
   const at = (name: string) => path.resolve(repo, dir, name);
-  async function call(kind: "new" | "newDetached" | "rm", name: string) {
+  async function runCommand(kind: WorktreeCommand, name: string): Promise<void> {
     const [program, ...args] = fill(run[kind], { name, base });
     await must(io, program, args, { cwd: repo, timeoutMs: 15 * MINUTE }, `worktree ${kind} ${name}`);
-    return at(name);
   }
   return {
     at,
-    create: (name: string) => call("new", name),
-    createDetached: (name: string) => call("newDetached", name),
-    remove: (name: string) => call("rm", name),
+    async create(name: string) {
+      await runCommand("new", name);
+      return at(name);
+    },
+    async createDetached(name: string) {
+      await runCommand("newDetached", name);
+      return at(name);
+    },
+    remove: (name: string) => runCommand("rm", name),
     async freshName(stem: string): Promise<string> {
       const short = stem.slice(0, 60);
       for (let n = 1; ; n++) {

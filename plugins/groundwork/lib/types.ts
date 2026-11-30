@@ -74,12 +74,15 @@ export interface Io {
   log(line: string): void;
 }
 
+/** The worktree commands a repo may replace in worktrees.run. */
+export type WorktreeCommand = "new" | "newDetached" | "rm";
+
 /** The parts of .groundwork/config.jsonc the harnesses read (schemas/config.schema.json has all of it). */
 export interface Config {
   worktrees?: {
     dir?: string;
     base?: string;
-    run?: Partial<Record<"new" | "newDetached" | "rm", string[]>>;
+    run?: Partial<Record<WorktreeCommand, string[]>>;
   };
   gate?: { base?: string; run?: string[]; env?: Record<string, string>; timeoutMin?: number };
   observe?: { sinceDays?: number; repeatsBeforeConvert?: number };
@@ -178,7 +181,7 @@ export interface Worktrees {
   at(name: string): string;
   create(name: string): Promise<string>;
   createDetached(name: string): Promise<string>;
-  remove(name: string): Promise<string>;
+  remove(name: string): Promise<void>;
   /** `stem`, or stem-2, stem-3 ...: the first name with no worktree, local branch or remote branch yet. */
   freshName(stem: string): Promise<string>;
 }
