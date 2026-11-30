@@ -8,7 +8,7 @@ export const meta = {
   effects: ["git:commit", "git:push", "gh:pr-create"],
 } satisfies JobMeta;
 
-/** Returns the PR's URL. `change` is `{ subject, bullets, body }`. */
+/** Returns the PR's URL. Throws when any step fails, leaving the steps before it done. */
 export async function ship(
   rh: Pick<Rh, "io">,
   { wt, prBase, change: { subject, bullets, body } }: { wt: Wt; prBase: string; change: Change }
