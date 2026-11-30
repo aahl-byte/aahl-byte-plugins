@@ -50,7 +50,7 @@ test("line names the class, its fix and the misses it used", () => {
 });
 
 test("build runs one session in the worktree on the dev role, marks the fixture, passes on a failure, and says whether the worktree changed", async () => {
-  const pending = TSCONFIG.observations.map((key, n) => ({ key, at: `2026-11-1${n}T00:00:00Z`, source: "gate", what: "edited tsconfig" }));
+  const pending = TSCONFIG.observations.map((key, n) => ({ key, at: `2026-11-1${n}T00:00:00Z`, source: "gate" as const, what: "edited tsconfig" }));
   const answer: BuildAnswer = { class: TSCONFIG.id, outcome: "built", subject: "chore(rules): x", changes: ["adding x"], rules: ["tsconfig-untouched"], proof: "proved" };
   const w = await fakeRh({ session: () => ({ exit: 0, structured: answer }), run: async () => ok(" M a\n"), cfg: { gate: { env: { CHECK_BASE: "{base}" } } } });
   const r = await build(w.rh, { cls: TSCONFIG, pending, wt: { path: "/wt/tune-x", branch: "tune-x" }, base: "origin/staging", failure: "rule r let the violation pass", attempt: 2 });
@@ -74,7 +74,7 @@ test("prove runs groundwork rules prove per rule, passes with no rule, and retur
   const red = await fakeRh({ run: async (program, args) => (args[3] === "b" ? fail('{"ok":false}', "the violation passed") : ok()) });
   const r = await prove(red.rh, { worktree: "/wt", rules: ["a", "b"] });
   assert.deepEqual([r.pass, r.rules], [false, [{ id: "a", pass: true }, { id: "b", pass: false }]]);
-  assert.ok(r.detail);
+  assert.ok(!r.pass);
   assert.match(r.detail, /^b:\n[\s\S]*the violation passed/);
   assert.deepEqual(red.calls.map((c) => [c.args.slice(1, 4), c.cwd]), [[["rules", "prove", "a"], "/wt"], [["rules", "prove", "b"], "/wt"]]);
 });

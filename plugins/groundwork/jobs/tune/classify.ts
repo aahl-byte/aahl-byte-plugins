@@ -31,7 +31,7 @@ export function checkClasses(answer: Partial<Classes>, keys: string[], repeats: 
     else if (usedBy.has(key)) errors.push(`${where}: ${key} is already in ${usedBy.get(key)}`);
     else usedBy.set(key, where);
   };
-  const ids = new Set();
+  const ids = new Set<string>();
   for (const c of answer.classes ?? []) {
     const where = `class ${c.id}`;
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(c.id ?? "")) errors.push(`${where}: the id must be kebab-case`);
