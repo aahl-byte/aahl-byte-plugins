@@ -5,6 +5,7 @@ import { readConfig } from "../config.ts";
 import { ensureBuild } from "./build.ts";
 import { dotenv, lease, release } from "./db.ts";
 import { addedLines, checkGuards } from "./guards.ts";
+import { observeGuard, observeOverBudget } from "./observe.ts";
 import { describe, latestRecords, runSuite, suiteNames, verdict } from "./suites.ts";
 import type { Config, SuiteName } from "../types.ts";
 
@@ -84,6 +85,7 @@ function run({ checkout, cfg, values, rest }: Ctx): number {
   for (const suite of suites) {
     const record = runSuite(checkout, cfg, suite);
     console.error(describe(record));
+    if (verdict(record) === "over-budget") observeOverBudget(checkout, record);
     if (verdict(record) !== "pass") exit = 1;
   }
   return exit;
@@ -100,6 +102,7 @@ function check({ checkout, cfg, values }: Ctx): number {
   const base = (values.base as string | undefined) ?? cfg.gate?.base ?? cfg.worktrees?.base ?? "origin/main";
   const files = typeof values.files === "string" ? values.files.split(",").filter(Boolean) : undefined;
   const failures = checkGuards(checkout, cfg, addedLines(checkout, base, files));
+  for (const f of failures) observeGuard(checkout, f, new Date());
   if (values.json) console.log(JSON.stringify({ ok: failures.length === 0, base, failures }, null, 2));
   else for (const f of failures) console.log(`${f.file}:${f.line}  ${f.guard}  ${f.text}\n  fix: ${f.fix}`);
   return failures.length ? 1 : 0;

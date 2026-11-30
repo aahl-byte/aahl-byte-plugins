@@ -63,7 +63,9 @@ comment sits on the line or the line above. The reason names why the cheaper cho
 | sleep | a fixed wait in a test: `waitForTimeout`, `setTimeout` with a literal, `time.sleep` | `sleep: <why no condition can be awaited>` |
 | trace | a trace or video kept for passing tests: `trace` or `video` set to `on` or `retain-on-failure` | `trace: <why>` |
 
-`/groundwork:tune` adds repo-specific guards as rules when the same expensive choice recurs.
+Each refused line and each over-budget run is appended to `.groundwork/observations/gate.jsonl` as
+rule `tests-<guard>` or `tests-budget-<suite>`, so `/groundwork:tune` can turn a recurring cost into
+a repo-specific rule.
 
 ## Config
 
