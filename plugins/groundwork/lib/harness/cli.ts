@@ -21,7 +21,7 @@ export function harnessHelp(def: Pick<Harness, "name" | "usage" | "list">): stri
   return [
     `groundwork ${def.name}: ${def.usage}`,
     "",
-    `  node ${def.name}.rh.ts [--repo <main checkout>] [--round <name>] [--out <dir>] [--base <ref>]`,
+    `  groundwork ${def.name} [--repo <main checkout>] [--round <name>] [--out <dir>] [--base <ref>]`,
     `         [${def.list.flag} <id,id>] [--keep]`,
     "",
     ...flags.map(([f, does]) => `  ${f.padEnd(11)}${does}`),
@@ -63,8 +63,8 @@ function mainCheckout(cwd: string): string {
   return path.dirname(common);
 }
 
-/** Runs the harness as the program: kills its sessions on SIGINT or SIGTERM, exits 1 when an item errored and 2 when the round failed. */
-export async function harnessCli(def: Harness): Promise<void> {
+/** Runs the harness as the program: kills its sessions on SIGINT or SIGTERM; returns 1 when an item errored and 2 when the round failed. */
+export async function harnessCli(def: Harness, argv: string[]): Promise<number> {
   for (const sig of ["SIGINT", "SIGTERM"] as const) {
     process.on(sig, () => {
       killActive();
@@ -72,16 +72,16 @@ export async function harnessCli(def: Harness): Promise<void> {
     });
   }
   try {
-    const opts = parseArgs(process.argv.slice(2), def.list.flag);
+    const opts = parseArgs(argv, def.list.flag);
     if (opts.help) {
       console.log(harnessHelp(def));
-      return;
+      return 0;
     }
     const r = await runHarness(def, { ...opts, repo: mainCheckout(opts.repo ?? process.cwd()) });
     console.log(`${def.name}: done; summary ${path.join(r.roundDir, "summary.md")}`);
-    process.exitCode = r.lines.some((l) => l.outcome === "error") ? 1 : 0;
+    return r.lines.some((l) => l.outcome === "error") ? 1 : 0;
   } catch (e) {
     process.stderr.write(`${def.name}: ${(e as Error).message}\n`);
-    process.exitCode = 2;
+    return 2;
   }
 }

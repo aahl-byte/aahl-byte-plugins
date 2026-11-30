@@ -1,6 +1,8 @@
 # groundwork
 
-> Skeleton. Every file states the job it will do; nothing runs yet. Working name.
+> Working name. The tune and cleanup harnesses run; the files still marked Skeleton state the job they will do.
+
+Install the CLI with `npm link` in this folder; it needs Node 22.18 or later.
 
 groundwork tunes a repo into an environment where an agent with no shell can work unattended. The
 agent's work comes out small, proven and safe to run beside other agents, because the environment

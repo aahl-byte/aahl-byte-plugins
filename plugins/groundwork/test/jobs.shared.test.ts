@@ -27,9 +27,11 @@ test("the gate runs the repo's gate command in the worktree with its env, or gro
   assert.deepEqual([r2.pass, /\[tsc\] failed/.test(r2.tail)], [false, true]);
 });
 
-test("the groundwork CLI prints its help, exits 0 for hooks, and fails every command not built yet", () => {
+test("the groundwork CLI prints its help, runs each harness, exits 0 for hooks, and fails every command not built yet", () => {
   const [node, cli] = groundwork();
   assert.match(execFileSync(node, [cli], { encoding: "utf8" }), /^groundwork: tune a repo/);
+  assert.match(execFileSync(node, [cli, "cleanup", "--help"], { encoding: "utf8" }), /^groundwork cleanup: /);
+  assert.equal(spawnSync(node, [cli, "tune", "--no-such-flag"]).status, 2);
   assert.equal(spawnSync(node, [cli, "hook", "stop"]).status, 0);
   const prove = spawnSync(node, [cli, "rules", "prove", "x"], { encoding: "utf8" });
   assert.deepEqual([prove.status, prove.stderr.trim()], [1, "groundwork rules: not built yet"]);

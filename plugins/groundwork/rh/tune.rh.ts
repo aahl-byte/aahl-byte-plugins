@@ -104,4 +104,4 @@ export const harness: Harness = {
   run: tune,
 };
 
-if (import.meta.main) await harnessCli(harness);
+if (import.meta.main) process.exitCode = await harnessCli(harness, process.argv.slice(2));

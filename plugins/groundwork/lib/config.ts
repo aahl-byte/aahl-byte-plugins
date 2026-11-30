@@ -52,7 +52,7 @@ export function parseJsonc(text: string): unknown {
 /** The config in a checkout's working tree. */
 export function readConfig(repo: string): Config {
   const file = path.join(repo, CONFIG_FILE);
-  if (!fs.existsSync(file)) throw new Error(`${file} is missing; run groundwork adopt`);
+  if (!fs.existsSync(file)) throw new Error(`${file} is missing; run /groundwork:adopt`);
   return parseJsonc(fs.readFileSync(file, "utf8")) as Config;
 }
 

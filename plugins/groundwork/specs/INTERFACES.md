@@ -22,11 +22,11 @@ tags: [cli, mcp, hooks]
 - A refusal names the fix. Exit 0 ok, 1 refused or failed, 2 bad arguments.
 - Results go to stdout, counts and progress to stderr; read commands take `--json`.
 - In a repo without `.groundwork/config.jsonc`, every hook exits 0 and every other command says to
-  run `groundwork adopt`.
+  run `/groundwork:adopt`.
 
 ## Runner harnesses
 
-`node rh/<name>.rh.ts` runs one round; `groundwork tune` and `groundwork cleanup` will call them.
+`groundwork tune` and `groundwork cleanup` each run one round of their harness.
 Both take the same flags:
 
 | Flag | Does |

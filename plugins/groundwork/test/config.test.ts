@@ -24,7 +24,7 @@ test("every example config parses as JSONC", () => {
 
 test("the working tree's config is read from .groundwork/config.jsonc, and a missing one says to adopt", () => {
   const repo = tmpDir();
-  assert.throws(() => readConfig(repo), /run groundwork adopt/);
+  assert.throws(() => readConfig(repo), /run \/groundwork:adopt/);
   fs.mkdirSync(path.join(repo, ".groundwork"));
   fs.writeFileSync(path.join(repo, ".groundwork/config.jsonc"), '// mine\n{ "commands": { "test": ["npm", "test"] }, }');
   assert.deepEqual(readConfig(repo), { commands: { test: ["npm", "test"] } });
