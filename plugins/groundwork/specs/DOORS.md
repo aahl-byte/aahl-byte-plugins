@@ -9,11 +9,13 @@ parent: RUN.md
 children: []
 sources:
   - lib/doors/**
+  - templates/doors/**
 tags: [doors, flags]
 ---
 # Doors
 
-Moves here from `plugins/pstack/scripts/doors` with its behaviour unchanged: the signing helper,
-the flag registry, the checker and the installer. groundwork reads
+`lib/doors/` holds the flag registry, the checker and the installer; `templates/doors/` holds the
+signing helper and the e2e request recorder that `groundwork doors install` writes into a repo.
+groundwork reads
 `doors/config.json` and `doors/flags.json` as JSON with comments, so people can explain a door or a flag
 in place.

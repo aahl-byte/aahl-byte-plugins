@@ -1,6 +1,6 @@
 // Flags: patterns worth watching. When unsigned code uses a flag's pattern, the gate fails and
 // lists the flag's authorities, the doors allowed to use it, then asks the flag's questions.
-// Cleanup and tune rounds add and sharpen flags; a person may too. Real, from pstack's doors
+// Cleanup and tune rounds add and sharpen flags; a person may too. Real, from groundwork's doors
 // tests: one flag of each kind.
 {
   "flags": [

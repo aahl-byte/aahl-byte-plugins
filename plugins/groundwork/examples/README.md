@@ -54,7 +54,7 @@ nothing else can catch the mistake. The specs call this order the ladder.
 These are samples of every file groundwork writes into a repo, in the folders they'd sit in. Files
 people edit are JSON with comments (`.jsonc`), and their comments explain each part. Files code
 writes stay strict JSON or JSON lines, and each folder's README explains them. Files
-marked *real* are copied from inspection-app or pstack and trimmed. The rest are illustrative: they
+marked *real* are copied from inspection-app or groundwork's own test fixtures and trimmed. The rest are illustrative: they
 follow the formats in `schemas/`, built around inspection-app's real rules and tools.
 
 | Sample | Where it lives in a repo | Written by | Data |
@@ -65,7 +65,7 @@ follow the formats in `schemas/`, built around inspection-app's real rules and t
 | [`records/rounds/cleanup/`](records/rounds/cleanup/) | `.groundwork/rounds/cleanup/` | the cleanup RH: report, triage and one run record per item | real, from inspection-app's round 0 |
 | [`records/cleanup/seeds.jsonc`](records/cleanup/seeds.jsonc) | the path in `cleanup.seeds` | a person, listing known leaks for the first round | real, from inspection-app |
 | [`records/doors/config.jsonc`](records/doors/config.jsonc) | `doors/config.json` | `groundwork doors install`, then a person | real, from inspection-app |
-| [`records/doors/flags.jsonc`](records/doors/flags.jsonc) | `doors/flags.json` | cleanup and tune rounds | real, from pstack's doors tests; one flag of each kind |
+| [`records/doors/flags.jsonc`](records/doors/flags.jsonc) | `doors/flags.json` | cleanup and tune rounds | real, from the doors test fixture; one flag of each kind |
 
 The observation samples are built to be read together. Two `tsconfig.json` failures in `gate.jsonl`,
 two tool requests in `requests.jsonl` and two raw note inputs in `cleanup.jsonl` become the three

@@ -6,10 +6,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { checkFlags, discoveryMessage } from "../doors/check.mjs";
-import { loadDoors } from "../doors/lib/config.mjs";
-import { readRequestLog } from "../doors/lib/requests.mjs";
-import { globRe } from "../doors/lib/scan.mjs";
-import { duplicateItems, runJscpd } from "./lib/duplicates.mjs";
+import { loadDoors } from "../doors/config.mjs";
+import { readRequestLog } from "../doors/requests.mjs";
+import { globRe } from "../doors/scan.mjs";
+import { duplicateItems, runJscpd } from "./duplicates.mjs";
 
 export const meta = {
   why: "Collects everything a cleanup round reads into one deterministic report, so triage works from the same list a person can rerun.",

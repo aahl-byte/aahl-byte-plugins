@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { checkFlags, discoveryMessage } from "../check.mjs";
-import { DOORS_DIR, fixtureRepo } from "./helpers.mjs";
+import { checkFlags, discoveryMessage } from "../lib/doors/check.mjs";
+import { DOORS_DIR, fixtureRepo } from "./doors.helpers.mjs";
 
 const flag = (result, id) => result.flags.find((f) => f.id === id);
 const pick = (authorities) => authorities.map(({ door, file, source }) => ({ door, file, source }));
@@ -85,7 +85,7 @@ test("a hand-written signature and a door name signed in two files are forged", 
 });
 
 test("an invalid flag is reported and skipped; the rest still run", () => {
-  const repo = fixtureRepo("fixture", (dir) => {
+  const repo = fixtureRepo("doors", (dir) => {
     const file = path.join(dir, "doors/flags.json");
     const data = JSON.parse(fs.readFileSync(file, "utf8"));
     data.flags.push({ id: "broken", kind: "element", pattern: "JSXOpeningElement[", why: "x", questions: ["y?"] });
@@ -121,7 +121,7 @@ test("the CLI exits 1 on findings, prints the discovery messages and writes JSON
 
 test("the CLI exits 0 with --report-only, and 0 with nothing to report", () => {
   assert.equal(cli(["--repo", fixtureRepo(), "--report-only"]).status, 0);
-  const clean = fixtureRepo("fixture", (dir) => fs.writeFileSync(path.join(dir, "doors/flags.json"), '{ "flags": [] }'));
+  const clean = fixtureRepo("doors", (dir) => fs.writeFileSync(path.join(dir, "doors/flags.json"), '{ "flags": [] }'));
   fs.rmSync(path.join(clean, "src/components/Forged.tsx"));
   const r = cli(["--repo", clean]);
   assert.equal(r.status, 0, r.stdout + r.stderr);

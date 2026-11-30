@@ -9,7 +9,7 @@ export const meta = {
   takes: ["check-door-flags"],
 };
 
-const TEMPLATES = path.join(import.meta.dirname, "templates");
+const TEMPLATES = path.resolve(import.meta.dirname, "..", "..", "templates", "doors");
 
 const HELP = `doors install: scaffold the door machinery into a repo
 

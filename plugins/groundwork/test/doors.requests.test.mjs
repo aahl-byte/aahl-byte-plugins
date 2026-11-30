@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { isDataChanging, recordDoorRequests, recordRequest, templatePath, writeRequestLog } from "../templates/doorRequests.ts";
-import { readRequestLog } from "../lib/requests.mjs";
+import { isDataChanging, recordDoorRequests, recordRequest, templatePath, writeRequestLog } from "../templates/doors/doorRequests.ts";
+import { readRequestLog } from "../lib/doors/requests.mjs";
 
 const where = { spec: "e2e/review.spec.ts", test: "saves the review" };
 const req = (method, url, headers = {}, postData = null) => ({ method, url, headers, postData });

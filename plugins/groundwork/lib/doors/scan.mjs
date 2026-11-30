@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { importMatcher, selectorFor } from "./patterns.mjs";
 
-const OWN_DIR = path.resolve(import.meta.dirname, "..");
+const OWN_DIR = path.resolve(import.meta.dirname, "..", "..");
 const SIGNATURE_STRING = /^(x-door|data-door)$/i;
 const WHY_COMMENT = /^\s*\*?\s*why:\s*(.+?)\s*$/i;
 

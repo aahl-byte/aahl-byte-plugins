@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { buildReport } from "../report.mjs";
-import { CLEANUP_DIR, fixtureRepo, tmpDir } from "./helpers.mjs";
+import { buildReport } from "../lib/cleanup/report.mjs";
+import { CLEANUP_DIR, fixtureRepo, tmpDir } from "./cleanup.helpers.mjs";
 
 const repo = fixtureRepo();
 const report = buildReport(repo);

@@ -46,8 +46,3 @@ worktree and branch.
 Rounds are written to `.groundwork/rounds/cleanup/<round>/`, with every item's run line in
 `.groundwork/rounds/cleanup/runs.jsonl`. `examples/records/rounds/cleanup/` has a real round's report,
 triage and run records, trimmed, and `examples/records/cleanup/seeds.jsonc` real seeds.
-
-The report job needs `lib/cleanup/report.mjs`, which moves here with the doors checker it imports.
-Until then a round can reuse a report made elsewhere: copy its `report.json` and `report.md` into the
-round's folder, write `{ "report": <its report.json>, "items": {} }` there as `cache.json`, and run
-with `--round <round>`.

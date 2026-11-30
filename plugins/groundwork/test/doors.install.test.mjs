@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DOORS_DIR } from "./helpers.mjs";
+import { DOORS_DIR, TEMPLATES_DIR } from "./doors.helpers.mjs";
 
 function repo(pkg = { devDependencies: { vitest: "^4", "@playwright/test": "1.60.0" } }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pstack-install-"));
@@ -19,9 +19,9 @@ test("scaffolds the helper, its test, the e2e recorder, an empty flag file and b
   const dir = repo();
   const r = install(dir, "--door-folder", "src/components/ui");
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(read(dir, "src/lib/doors.ts"), read(DOORS_DIR, "templates/doors.ts"));
-  assert.equal(read(dir, "src/lib/doors.test.ts"), read(DOORS_DIR, "templates/doors.test.ts"));
-  assert.equal(read(dir, "e2e/doorRequests.ts"), read(DOORS_DIR, "templates/doorRequests.ts"));
+  assert.equal(read(dir, "src/lib/doors.ts"), read(TEMPLATES_DIR, "doors.ts"));
+  assert.equal(read(dir, "src/lib/doors.test.ts"), read(TEMPLATES_DIR, "doors.test.ts"));
+  assert.equal(read(dir, "e2e/doorRequests.ts"), read(TEMPLATES_DIR, "doorRequests.ts"));
   assert.deepEqual(JSON.parse(read(dir, "doors/flags.json")), { flags: [] });
   const config = JSON.parse(read(dir, "doors/config.json"));
   assert.equal(config.helper, "src/lib/doors.ts");

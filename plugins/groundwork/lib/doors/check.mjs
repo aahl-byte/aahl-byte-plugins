@@ -4,10 +4,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { loadDoors } from "./lib/config.mjs";
-import { endpointMatcher, labelFor } from "./lib/patterns.mjs";
-import { readRequestLog } from "./lib/requests.mjs";
-import { scanRepo } from "./lib/scan.mjs";
+import { loadDoors } from "./config.mjs";
+import { endpointMatcher, labelFor } from "./patterns.mjs";
+import { readRequestLog } from "./requests.mjs";
+import { scanRepo } from "./scan.mjs";
 
 export const meta = {
   why: "Finds unsigned code using a flagged pattern and answers with the doors that own it and the flag's probing questions.",

@@ -1,6 +1,7 @@
 // A repo's door settings (doors/config.json) and flag registry (doors/flags.json), with each flag's shape checked.
 import fs from "node:fs";
 import path from "node:path";
+import { parseJsonc } from "../config.ts";
 
 export const CONFIG_FILE = "doors/config.json";
 export const FLAGS_FILE = "doors/flags.json";
@@ -20,9 +21,9 @@ export const DEFAULT_CONFIG = {
 
 const ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
-function readJson(file) {
+function readJsonc(file) {
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
+    return parseJsonc(fs.readFileSync(file, "utf8"));
   } catch (e) {
     throw new Error(`${file}: ${e.code === "ENOENT" ? "missing" : e.message}`);
   }
@@ -65,7 +66,7 @@ export function loadDoors(repo) {
   const configFile = path.join(repo, CONFIG_FILE);
   if (fs.existsSync(configFile)) {
     try {
-      raw = readJson(configFile);
+      raw = readJsonc(configFile);
     } catch (e) {
       errors.push(e.message);
     }
@@ -75,7 +76,7 @@ export function loadDoors(repo) {
   const flagsFile = path.join(repo, FLAGS_FILE);
   if (fs.existsSync(flagsFile)) {
     try {
-      const data = readJson(flagsFile);
+      const data = readJsonc(flagsFile);
       flags = Array.isArray(data) ? data : (data.flags ?? []);
     } catch (e) {
       errors.push(e.message);

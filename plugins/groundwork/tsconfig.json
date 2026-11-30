@@ -3,7 +3,9 @@
     "target": "es2023",
     "module": "nodenext",
     "moduleResolution": "nodenext",
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "strict": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
@@ -12,5 +14,13 @@
     "resolveJsonModule": true,
     "skipLibCheck": true
   },
-  "include": ["lib/**/*.ts", "jobs/**/*.ts", "rh/**/*.ts", "test/**/*.ts"]
+  "include": [
+    "lib/**/*.ts",
+    "jobs/**/*.ts",
+    "rh/**/*.ts",
+    "test/**/*.ts"
+  ],
+  "exclude": [
+    "test/fixtures"
+  ]
 }

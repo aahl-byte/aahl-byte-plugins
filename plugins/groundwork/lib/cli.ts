@@ -1,4 +1,6 @@
 // The groundwork command line: routes each command to the engine.
+import { spawnSync } from "node:child_process";
+import path from "node:path";
 import type { Harness } from "./types.ts";
 
 export const HELP = `groundwork: tune a repo into an environment agents can work in unattended
@@ -20,6 +22,7 @@ Tune
   groundwork observe [--since <days>]      collect misses from the gate, todo, requests, reviews, transcripts and cleanup
   groundwork tune [--round <round>]        convert each mistake seen twice into a proven enforcer (rh/tune.rh.ts)
   groundwork cleanup [--round <round>]     one scheduled cleanup round (rh/cleanup.rh.ts)
+  groundwork cleanup report --out <dir>    what got past the doors: duplicates, flag findings, raw elements, seeds
 
 Hooks (from hooks/hooks.json)
   groundwork hook session-start|pre-tool-use|stop
@@ -36,10 +39,25 @@ const harness = (file: string): Command => async (argv) => {
   return harnessCli(harness, argv);
 };
 
+/** A script under lib/ run as its own process, which prints and exits for itself. */
+const script = (file: string): Command => async (argv) =>
+  spawnSync(process.execPath, [path.join(import.meta.dirname, file), ...argv], { stdio: "inherit" }).status ?? 1;
+
+/** A command whose first argument names what it does. */
+const subcommands = (name: string, subs: Record<string, Command>): Command => async ([sub, ...rest]) => {
+  if (sub && subs[sub]) return subs[sub](rest);
+  console.error(`groundwork ${name}: expected one of ${Object.keys(subs).join(", ")}`);
+  return 2;
+};
+
+const runCleanup = harness("../rh/cleanup.rh.ts");
+const cleanupReport = script("cleanup/report.mjs");
+
 /** Every command that runs; any other name in HELP is not built yet. */
 const COMMANDS: Record<string, Command> = {
   tune: harness("../rh/tune.rh.ts"),
-  cleanup: harness("../rh/cleanup.rh.ts"),
+  cleanup: async (argv) => (argv[0] === "report" ? cleanupReport(argv.slice(1)) : runCleanup(argv)),
+  doors: subcommands("doors", { check: script("doors/check.mjs"), install: script("doors/install.mjs") }),
   hook: async () => 0,
 };
 

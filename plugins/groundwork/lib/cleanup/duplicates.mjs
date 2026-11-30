@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const OWN_DIR = path.resolve(import.meta.dirname, "..");
+const OWN_DIR = path.resolve(import.meta.dirname, "..", "..");
 const JSCPD = path.join(OWN_DIR, "node_modules", ".bin", "jscpd");
 
 /** jscpd is pinned in this package and installed from its lockfile on first use. */
