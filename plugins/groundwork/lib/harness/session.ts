@@ -14,7 +14,7 @@ const settingsSpec = (s: SessionSettings) => ({
 /**
  * Runs the session a job's `meta` declares: `meta.brief`, on `meta.session` settings that the config's
  * sessions["<meta.id>"] overrides. `prompt` is added after the brief. With `accept`, a rejected answer gets one
- * fresh session told why, and a second rejection stops the round. Returns `{ answer, session }`.
+ * fresh session told why, and a second rejection throws. Returns `{ answer, session }`.
  */
 export async function askSession<T>(rh: Rh, meta: JobMeta, { schema, prompt = "", cwd, log, base, accept }: AskSpec<T>): Promise<Asked<T>> {
   const { session, brief: briefName } = meta;

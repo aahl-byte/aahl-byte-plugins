@@ -59,10 +59,10 @@ export function fakeIo({ run = () => ok(), session = () => ({}), now = "2026-11-
   return { io, calls, sessions };
 }
 
-/** An `rh` for calling one job directly: a fake io, a config and a round folder in a temp repo. */
-export function fakeRh({ run, session, cfg = {}, rh: name = "test" }: { run?: FakeRun; session?: FakeSession; cfg?: Config; rh?: string } = {}) {
+/** An `rh` for calling one job directly: a fake io, a config and a round folder of `harness` in a temp repo. */
+export function fakeRh({ run, session, cfg = {}, harness = "test" }: { run?: FakeRun; session?: FakeSession; cfg?: Config; harness?: string } = {}) {
   const repo = tmpDir();
   const { io, calls, sessions } = fakeIo({ run, session });
-  const rh = makeRh({ io, cfg, rec: roundRecords(path.join(repo, ".groundwork/rounds", name), "round-1"), repo, round: "round-1", base: "origin/main", keep: false });
+  const rh = makeRh({ io, cfg, rec: roundRecords(path.join(repo, ".groundwork/rounds", harness), "round-1"), repo, round: "round-1", base: "origin/main", keep: false });
   return { rh, repo, calls, sessions };
 }

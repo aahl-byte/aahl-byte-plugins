@@ -17,7 +17,7 @@ const TRIAGE: Triage = {
   items: REPORT.items.map((i, n): Triage["items"][number] => (n === 0 ? { id: i.id, verdict: "real", reason: "five raw controls", plan: "render the ui doors", rank: 1 } : { id: i.id, verdict: "pedantic", reason: "reads fine" })),
 };
 const ENTRY: PlanEntry = { id: REPORT.items[0].id, item: REPORT.items[0], verdict: "real", reason: "five raw controls", plan: "render the ui doors" };
-const rh = (opts: Parameters<typeof fakeRh>[0] = {}) => fakeRh({ rh: "cleanup", ...opts });
+const rh = (opts: Parameters<typeof fakeRh>[0] = {}) => fakeRh({ harness: "cleanup", ...opts });
 
 test("makeReport runs the report script on the checkout into the round folder and returns the parsed report", async () => {
   const w = await rh({

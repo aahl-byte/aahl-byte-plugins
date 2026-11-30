@@ -16,7 +16,7 @@ const TSCONFIG = CLASSES.classes.find((c) => c.id === "tsconfig-rewrite") as Mis
 type ClassifySchema = { properties: { classes: { items: { properties: { observations: { items: { enum: string[] } } } } } } };
 
 async function withObservations(sources: string[]) {
-  const w = await fakeRh({ rh: "tune" });
+  const w = await fakeRh({ harness: "tune" });
   fs.mkdirSync(path.join(w.repo, ".groundwork/observations"), { recursive: true });
   for (const s of sources) fs.copyFileSync(path.join(EXAMPLES, `observations/${s}.jsonl`), path.join(w.repo, `.groundwork/observations/${s}.jsonl`));
   return w;
