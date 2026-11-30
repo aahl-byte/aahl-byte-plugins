@@ -17,7 +17,10 @@ export function killActive() {
   }
 }
 
-/** Runs one program with an argv array, no shell. Output goes to `logFile` when given, else is captured. */
+/**
+ * Runs one program with an argv array, no shell. Stdout goes to `logFile` when given, else is captured; stderr is
+ * always captured. Never rejects: a program that cannot start comes back with exit null and the reason as stderr.
+ */
 export function runProgram(program: string, args: string[], { cwd, env, stdin, timeoutMs = 30 * 60 * 1000, logFile }: RunOptions = {}): Promise<RunResult> {
   return new Promise((resolve) => {
     const start = Date.now();
@@ -146,11 +149,11 @@ export async function checkedSession<T>(
       continue;
     }
     const verdict = accept(s.structured);
-    if (!verdict.errors?.length) return { ok: true, value: verdict.value as T, session: s };
+    if (!verdict.errors) return { ok: true, value: verdict.value, session: s };
     errors = verdict.errors;
   }
   return { ok: false, errors };
 }
 
 /** The parts of a session worth keeping in a run record. */
-export const pick = (s: SessionResult): SessionSummary => ({ sessionId: s.sessionId, costUsd: s.costUsd, durationMs: s.durationMs, turns: s.turns, exit: s.exit, ...(s.timedOut ? { timedOut: true } : {}) });
+export const sessionSummary = (s: SessionResult): SessionSummary => ({ sessionId: s.sessionId, costUsd: s.costUsd, durationMs: s.durationMs, turns: s.turns, exit: s.exit, ...(s.timedOut ? { timedOut: true } : {}) });

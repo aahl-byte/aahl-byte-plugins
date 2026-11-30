@@ -1,5 +1,5 @@
 // One headless session for a job: its brief, its settings, its schema, and one fresh retry when code rejects the answer.
-import { checkedSession, pick } from "../sessions.ts";
+import { checkedSession, sessionSummary } from "../sessions.ts";
 import { MINUTE, brief, gateEnv } from "../rh.ts";
 import type { AskSpec, Asked, JobMeta, Rh, SessionSettings, SessionSpec } from "../types.ts";
 
@@ -34,10 +34,10 @@ export async function askSession<T>(rh: Rh, meta: JobMeta, { schema, prompt = ""
   rh.log(`${kind} session (${settings.model}, ${settings.effort})`);
   if (!accept) {
     const s = await rh.io.session(spec);
-    return { answer: (s.structured as T) ?? null, session: pick(s) };
+    return { answer: (s.structured as T) ?? null, session: sessionSummary(s) };
   }
   const attempts = 2;
   const r = await checkedSession(rh.io, spec, accept, attempts);
   if (!r.ok) throw new Error(`${meta.id} is invalid after ${attempts} sessions: ${r.errors.slice(0, 5).join("; ")}`);
-  return { answer: r.value, session: pick(r.session) };
+  return { answer: r.value, session: sessionSummary(r.session) };
 }
