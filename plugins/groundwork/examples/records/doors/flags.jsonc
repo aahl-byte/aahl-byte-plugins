@@ -1,0 +1,55 @@
+// Flags: patterns worth watching. When unsigned code uses a flag's pattern, the gate fails and
+// lists the flag's authorities, the doors allowed to use it, then asks the flag's questions.
+// Cleanup and tune rounds add and sharpen flags; a person may too. Real, from groundwork's doors
+// tests: one flag of each kind.
+{
+  "flags": [
+    // An element flag fires when unsigned code renders the raw element. Its authorities come from
+    // the doors that render it.
+    {
+      "id": "raw-input",
+      "kind": "element",
+      "pattern": "input",
+      "why": "A text value has several right homes; the authorities list them.",
+      "questions": [
+        "Does this value save on its own, or with other fields?",
+        "Is it inside a table row?"
+      ],
+      "authorities": [
+        { "door": "NoteComposer", "file": "src/components/NoteComposer.tsx" }
+      ]
+    },
+    // An import flag fires when unsigned code imports the package. With no authorities listed, the
+    // questions do the work.
+    {
+      "id": "radix",
+      "kind": "import",
+      "pattern": "@radix-ui/*",
+      "why": "Primitives are styled once, in the ui folder.",
+      "questions": ["Which ui component already wraps this primitive?"]
+    },
+    // An action flag fires when unsigned code calls the server action. A declared authority names
+    // the door that owns it.
+    {
+      "id": "create-finding",
+      "kind": "action",
+      "pattern": "createFinding",
+      "why": "A finding is created with its photos and status in one place.",
+      "questions": ["Is this a new finding, or an edit to one?"],
+      "authorities": [
+        {
+          "door": "NewFindingForm",
+          "why": "the form that creates a finding with its photos"
+        }
+      ]
+    },
+    // An endpoint flag fires when e2e records an unsigned request to the endpoint.
+    {
+      "id": "post-findings",
+      "kind": "endpoint",
+      "pattern": "POST /api/findings",
+      "why": "Findings are created through one form.",
+      "questions": ["Does a form already post this?"]
+    }
+  ]
+}

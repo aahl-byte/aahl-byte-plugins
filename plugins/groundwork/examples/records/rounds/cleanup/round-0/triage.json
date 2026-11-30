@@ -1,0 +1,27 @@
+{
+  "items": [
+    {
+      "id": "seed-alert-dialog-unstyled",
+      "verdict": "real",
+      "rank": 1,
+      "reason": "useLeaveGuard, ExistingDraftDialog and LookupChangesDialog import Radix directly because the door's AlertDialogAction/Cancel always apply buttonVariants(); the next dialog will do the same.",
+      "plan": "Give src/components/ui/alert-dialog.tsx unstyled Action and Cancel variants, move the three dialogs onto the door with their classes unchanged, and add a doors/flags.json flag for @radix-ui/* imports outside src/components/ui."
+    },
+    {
+      "id": "dup-ef23b194",
+      "verdict": "pedantic",
+      "reason": "covered by seed-parse-id-copies"
+    },
+    {
+      "id": "raw-components-auth-loginscreen",
+      "verdict": "pedantic",
+      "reason": "Sign-in form and module-styled buttons; no app-styled button door exists and ui/Button's Tailwind classes would change the look."
+    }
+  ],
+  "session": {
+    "sessionId": "dcc07baf-4391-4f4f-9089-db93cef817bf",
+    "costUsd": 3.9848724,
+    "durationMs": 481947,
+    "turns": 88
+  }
+}

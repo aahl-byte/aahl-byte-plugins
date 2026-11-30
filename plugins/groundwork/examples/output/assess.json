@@ -1,0 +1,58 @@
+{
+  "repo": "inspection-app",
+  "stack": {
+    "language": "typescript",
+    "framework": "next",
+    "packageManager": "npm"
+  },
+  "commands": {
+    "install": ["npm", "ci"],
+    "build": ["npm", "run", "build"],
+    "lint": ["npm", "run", "lint"],
+    "test": ["npm", "test"],
+    "e2e": ["npm", "run", "e2e"],
+    "typecheck": null
+  },
+  "tests": {
+    "unit": "vitest",
+    "e2e": "playwright",
+    "e2eConfig": "e2e/playwright.config.ts"
+  },
+  "hooks": {
+    "claude": [
+      {
+        "event": "SessionStart",
+        "runs": "scripts/wt.mjs gc"
+      },
+      {
+        "event": "PreToolUse",
+        "matcher": "Bash",
+        "runs": "scripts/guard.mjs"
+      },
+      {
+        "event": "Stop",
+        "runs": "scripts/check.mjs --hook"
+      },
+      {
+        "event": "SubagentStop",
+        "runs": "scripts/check.mjs --hook"
+      }
+    ],
+    "git": {
+      "hooksPath": ".githooks",
+      "hooks": ["pre-commit"]
+    }
+  },
+  "existing": {
+    "worktrees": "scripts/wt.mjs",
+    "gate": "scripts/check.mjs",
+    "guard": "scripts/guard.mjs",
+    "doors": "doors/config.json",
+    "cleanup": "cleanup/config.json"
+  },
+  "todo": [
+    "no typecheck script; the gate runs tsc directly",
+    "no pre-push hook",
+    "scripts/check.mjs holds 4 rules; move them into .groundwork/rules or keep the script as a command rule"
+  ]
+}

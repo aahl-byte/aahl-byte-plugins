@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "groundwork classify result",
+  "description": "What the classify session returns for one tune round: mistake classes with the fix each needs, the observations it skipped, and any question for a person.",
+  "type": "object",
+  "properties": {
+    "classes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string",
+            "description": "the mistake and its cause, in one sentence"
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "description": "observation keys; a class needs at least two"
+          },
+          "fix": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "architecture",
+                  "type",
+                  "lint",
+                  "gate-rule",
+                  "tool",
+                  "test",
+                  "prose"
+                ]
+              },
+              "why": {
+                "type": "string",
+                "description": "why no stronger kind can stop it"
+              },
+              "plan": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "why",
+              "plan"
+            ]
+          },
+          "fixture": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "the observation whose real violation becomes the failing sample; null for a tool"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "summary",
+          "observations",
+          "fix",
+          "fixture"
+        ]
+      }
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "why"
+        ]
+      }
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "class": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "question"
+        ]
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "classes",
+    "skipped",
+    "questions"
+  ]
+}

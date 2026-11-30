@@ -1,0 +1,47 @@
+---
+title: Convert
+summary: Turn a repeated mistake class into the highest enforcer that works, built from and proven against the real violation.
+intent: >
+  A mistake fixed in prose comes back. The enforcer ladder (architecture, types,
+  lint, gate rule, test, then prose) puts each class at the highest level that
+  can stop it, and the real violation becomes the fixture that proves it does.
+parent: TUNE.md
+children: []
+sources:
+  - rh/tune.rh.ts
+  - jobs/tune/**
+  - lib/tune/**
+  - briefs/tune-*.md
+  - lib/rules/prove.ts
+  - examples/tune/**
+  - schemas/classes.schema.json
+  - schemas/build.schema.json
+  - examples/records/rounds/tune/**
+tags: [convert]
+---
+# Convert
+
+`tune()` in that file collects the misses and ends the round when fewer than
+`observe.repeatsBeforeConvert` remain. Otherwise it classifies them, plans the classes, and builds
+each class in its own worktree. A build whose rules fail their proof gets one more build session,
+told the failure.
+
+| Job | Done by | Returns |
+|---|---|---|
+| `jobs/tune/collect.ts` | code | the misses no shipped class used |
+| `jobs/tune/classify.ts` | a read-only session from `briefs/tune-classify.md` | mistake classes, each with its misses and the highest fix kind that can stop it |
+| `jobs/tune/plan.ts` | code | each class's run line; the loop builds only `--classes` when given |
+| `jobs/tune/build.ts` | a session from `briefs/tune-build.md`, on the `dev` role, in the class's own worktree | the rule, tool, door or type, with the real violation as a fixture; a new rule joins the category file it belongs to |
+| `jobs/tune/prove.ts` | `groundwork rules prove` per rule | whether each violation fails and the sanctioned code passes |
+| `jobs/shared/gate.ts` | the repo's gate | pass or fail, with the output's tail |
+| `jobs/tune/describe.ts`, `jobs/shared/ship.ts` | code | the PR into the base branch, naming the misses it came from |
+
+`examples/tune/` walks two classes through: one that lands on a gate rule, one on a door.
+
+Classify returns `schemas/classes.schema.json`; each builder returns `schemas/build.schema.json`.
+A class's fix kind is one of architecture, type, lint, gate-rule, test or prose, in that order of
+strength, or `tool` when the miss is a capability agents lack. `examples/records/rounds/tune/` has
+a round's classes, one build result and its run record.
+
+Gate: every built enforcer passes its proof, and the repo's gate stays green with the ratchet
+baseline unchanged or lower.

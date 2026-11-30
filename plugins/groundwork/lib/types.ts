@@ -1,0 +1,233 @@
+// The types every runner harness and job shares: the world it runs in (io), the config, the round's records and rh.
+
+export interface RunOptions {
+  cwd?: string;
+  env?: Record<string, string>;
+  stdin?: string;
+  timeoutMs?: number;
+  logFile?: string;
+}
+
+export interface RunResult {
+  exit: number | null;
+  stdout: string;
+  stderr: string;
+  ms: number;
+  timedOut?: boolean;
+}
+
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+
+/** A session's settings: an agent-tools role, or a list of built-in tools, plus the model, effort and time limit. */
+export interface SessionSettings {
+  role?: string;
+  tools?: string[];
+  model: string;
+  effort: Effort;
+  timeoutMin: number;
+}
+
+/** A session runs under an agent-tools role, or with only the listed built-in tools. */
+export type SessionAccess = { role: string; tools?: undefined } | { tools: string[]; role?: undefined };
+
+/** Everything a session needs to start. */
+export type SessionSpec = SessionAccess & {
+  kind: string;
+  cwd: string;
+  model: string;
+  effort: Effort;
+  timeoutMs: number;
+  schema?: object;
+  addDirs?: string[];
+  env?: Record<string, string>;
+  prompt: string;
+  logFile: string;
+};
+
+/** What a finished session reports. `structured` is its answer, checked against the spec's schema. */
+export interface SessionResult {
+  exit: number | null;
+  structured: unknown;
+  costUsd: number | null;
+  durationMs: number | null;
+  turns: number | null;
+  sessionId: string | null;
+  subtype?: string | null;
+  timedOut?: boolean;
+}
+
+/** A session's cost and time, as a run line keeps them. */
+export interface SessionSummary {
+  sessionId: string | null;
+  costUsd: number | null;
+  durationMs: number | null;
+  turns: number | null;
+  exit: number | null;
+  timedOut?: true;
+}
+
+/** The world a harness runs in: programs, sessions, the clock and the log. Tests pass their own. */
+export interface Io {
+  run(program: string, args: string[], opts?: RunOptions): Promise<RunResult>;
+  session(spec: SessionSpec): Promise<SessionResult>;
+  now(): Date;
+  log(line: string): void;
+}
+
+/** The worktree commands a repo may replace in worktrees.run. */
+export type WorktreeCommand = "new" | "newDetached" | "rm";
+
+/** The parts of .groundwork/config.jsonc the harnesses read (schemas/config.schema.json has all of it). */
+export interface Config {
+  worktrees?: {
+    dir?: string;
+    base?: string;
+    run?: Partial<Record<WorktreeCommand, string[]>>;
+  };
+  gate?: { base?: string; run?: string[]; env?: Record<string, string>; timeoutMin?: number };
+  observe?: { sinceDays?: number; repeatsBeforeConvert?: number };
+  cleanup?: { base?: string; prBase?: string };
+  sessions?: Record<string, Partial<SessionSettings>>;
+}
+
+export type EffectKind = "git" | "gh" | "worktree" | "runs" | "writes" | "appends";
+
+/** A job file's `meta`: why it exists and what it changes, as `kind:target`; a session job adds its brief and settings. */
+export interface JobMeta {
+  id: string;
+  why: string;
+  effects: `${EffectKind}:${string}`[];
+  brief?: string;
+  session?: SessionSettings;
+}
+
+/** The fields of an item's line in runs.jsonl that rh.inWorktree sets; each harness's line type adds its own. */
+export interface RunLine {
+  ts?: string;
+  round?: string;
+  branch?: string;
+  worktree?: string;
+  outcome?: string;
+  error?: string;
+  finished?: string;
+  cleanupError?: string;
+  pr?: string;
+}
+
+/** A round's folder and the harness's runs.jsonl. */
+export interface Records {
+  dir: string;
+  file(name: string): string;
+  write(name: string, data: unknown): void;
+  sessionLog(name: string): string;
+  append(line: RunLine): void;
+  /** Every line the harness has written, in every round; `L` is the harness's own line type. */
+  runs<L extends RunLine = RunLine>(): L[];
+}
+
+/** What `accept` says about a session's answer: the value to keep, or why it is rejected. */
+export type Verdict<T> = { value: T; errors?: undefined } | { errors: string[]; value?: undefined };
+
+export interface AskSpec<T> {
+  cwd: string;
+  schema: object;
+  prompt?: string;
+  log?: string;
+  /** When set, the session runs with the gate's environment for this base. */
+  base?: string;
+  accept?: (answer: unknown) => Verdict<T>;
+}
+
+/** A session's answer, null when it gave none, and its cost and time. */
+export interface Asked<T> {
+  answer: T | null;
+  session: SessionSummary;
+}
+
+/** A session's answer and cost from a worktree, and whether the worktree changed. */
+export interface Changed<T> extends Asked<T> {
+  changed: boolean;
+}
+
+/** The gate's result in a worktree. */
+export interface GateResult {
+  pass: boolean;
+  ms: number;
+  tail: string;
+}
+
+/** A PR's subject, the bullets of its commit body, and its description. */
+export interface Change {
+  subject: string;
+  bullets: string[];
+  body: string;
+}
+
+/** How an item ended; `keep` keeps its worktree to look at. */
+export interface Ended {
+  outcome: string;
+  keep?: boolean;
+  error?: string;
+}
+
+/** One item's worktree. */
+export interface Wt {
+  branch: string;
+  path: string;
+}
+
+/** The repo's worktrees; `create` and `createDetached` return the new worktree's path. */
+export interface Worktrees {
+  at(name: string): string;
+  create(name: string): Promise<string>;
+  createDetached(name: string): Promise<string>;
+  remove(name: string): Promise<void>;
+  /** `stem`, or stem-2, stem-3 ...: the first name with no worktree, local branch or remote branch yet. */
+  freshName(stem: string): Promise<string>;
+}
+
+/** What every job and step in a round shares. */
+export interface Rh {
+  io: Io;
+  cfg: Config;
+  rec: Records;
+  repo: string;
+  round: string;
+  base: string;
+  keep: boolean;
+  worktrees: Worktrees;
+  log(msg: string): void;
+  /** The round's saved cache.json over `empty`, or `empty` when the round has none. */
+  loadCache<C extends object>(empty: C): C;
+  saveCache(cache: object): void;
+  inWorktree<L extends RunLine>(stem: string, log: L, fn: (wt: Wt) => Promise<Ended>): Promise<L>;
+  session<T>(meta: JobMeta, spec: AskSpec<T> & { accept: (answer: unknown) => Verdict<T> }): Promise<Asked<T> & { answer: T }>;
+  session<T>(meta: JobMeta, spec: AskSpec<T>): Promise<Asked<T>>;
+}
+
+/** The command-line options every harness takes; `only` is its own list flag, --classes or --items. */
+export interface HarnessOptions {
+  repo: string;
+  round?: string;
+  out?: string;
+  base?: string;
+  keep?: boolean;
+  help?: boolean;
+  only?: string[];
+}
+
+/** What a harness's round takes beyond `rh`: the branch its PRs go into, and the ids to run. */
+export interface RoundParams {
+  prBase: string;
+  only: string[];
+}
+
+/** A runner harness: how it reads its config and params, and the function that runs a round. */
+export interface Harness {
+  name: string;
+  usage: string;
+  list: { flag: string; does: string };
+  prepare(opts: HarnessOptions, io: Io): Promise<RoundParams & { cfg: Config; base: string }>;
+  /** Runs the round and returns the latest line of every item. */
+  run(rh: Rh, params: RoundParams): Promise<RunLine[]>;
+}

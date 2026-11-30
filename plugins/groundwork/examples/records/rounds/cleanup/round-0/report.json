@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "head": "d19133bf7848b64f6a2a5cedf7eb7fcfe8e5d526",
+  "sections": {
+    "duplicates": {
+      "title": "Duplicates",
+      "count": 92
+    },
+    "flags": {
+      "title": "Flag findings",
+      "count": 0
+    },
+    "raw-elements": {
+      "title": "Raw interactive elements",
+      "count": 54
+    },
+    "unsigned-requests": {
+      "title": "Unsigned requests",
+      "count": 0,
+      "note": "no e2e request log at test-results/door-requests; run e2e with the doorRequests fixture to fill this section"
+    },
+    "seeds": {
+      "title": "Seeds",
+      "count": 20
+    }
+  },
+  "flagCounts": [],
+  "errors": [],
+  "items": [
+    {
+      "id": "dup-ef23b194",
+      "section": "duplicates",
+      "kind": "duplicate",
+      "title": "13 similar blocks across 10 files: route.ts, route.ts, route.ts, route.ts and 6 more",
+      "files": [
+        "src/app/api/findings/[id]/approval/route.ts",
+        "src/app/api/findings/[id]/route.ts",
+        "src/app/api/inspections/[id]/capabilities/route.ts",
+        "src/app/api/inspections/[id]/change-log/route.ts",
+        "src/app/api/inspections/[id]/daf-pdf/route.ts",
+        "src/app/api/inspections/[id]/findings/route.ts",
+        "src/app/api/inspections/[id]/route.ts",
+        "src/app/api/inspections/[id]/send-decisions/route.ts",
+        "src/app/api/inspections/[id]/send/route.ts",
+        "src/app/api/inspections/[id]/signatures/route.ts"
+      ],
+      "evidence": [
+        "src/app/api/findings/[id]/approval/route.ts:3-33",
+        "src/app/api/findings/[id]/route.ts:8-67",
+        "src/app/api/inspections/[id]/capabilities/route.ts:1-27",
+        "src/app/api/inspections/[id]/change-log/route.ts:7-29",
+        "src/app/api/inspections/[id]/daf-pdf/route.ts:8-32",
+        "src/app/api/inspections/[id]/findings/route.ts:9-29",
+        "src/app/api/inspections/[id]/findings/route.ts:38-55",
+        "src/app/api/inspections/[id]/route.ts:11-36",
+        "src/app/api/inspections/[id]/route.ts:37-54",
+        "src/app/api/inspections/[id]/route.ts:58-78",
+        "src/app/api/inspections/[id]/send-decisions/route.ts:2-25",
+        "src/app/api/inspections/[id]/send/route.ts:11-36",
+        "src/app/api/inspections/[id]/signatures/route.ts:8-35"
+      ],
+      "fragment": "import { getInspectionCapabilities } from \"@/server/authz\";\nimport { errorResponse } from \"@/lib/api/errors\";\n\nfunction parseId(idParam: string): number {\n  const id = Number(idParam);\n  if (!Number.isFinite(id) || id <= 0) {\n    throw Object.assign(new Error(\"Invalid inspection id.\"), {\n      status: 400,\n      name: \"InvalidIdError\",\n    });\n  }\n  return id;",
+      "format": "typescript",
+      "clones": 29,
+      "size": {
+        "files": 10,
+        "lines": 348
+      }
+    },
+    {
+      "id": "raw-components-auth-loginscreen",
+      "section": "raw-elements",
+      "kind": "raw-element",
+      "title": "3 raw interactive elements in src/components/auth/LoginScreen.tsx",
+      "files": [
+        "src/components/auth/LoginScreen.tsx"
+      ],
+      "evidence": [
+        "L66 <form onSubmit>",
+        "L88 <button>",
+        "L100 <button onClick>"
+      ],
+      "size": {
+        "files": 1,
+        "lines": 3
+      }
+    },
+    {
+      "id": "seed-alert-dialog-unstyled",
+      "section": "seeds",
+      "kind": "seed",
+      "title": "Three dialogs import Radix directly because the alert-dialog door's AlertDialogAction forces buttonVariants()",
+      "files": [
+        "src/components/ui/alert-dialog.tsx",
+        "src/components/flow/useLeaveGuard.tsx",
+        "src/components/vin-orientation/ExistingDraftDialog.tsx",
+        "src/components/vin-orientation/LookupChangesDialog.tsx"
+      ],
+      "evidence": [
+        "src/components/flow/useLeaveGuard.tsx:5 imports @radix-ui/react-alert-dialog",
+        "src/components/vin-orientation/LookupChangesDialog.tsx:3 imports @radix-ui/react-alert-dialog",
+        "src/components/vin-orientation/ExistingDraftDialog.tsx:4 imports @radix-ui/react-alert-dialog"
+      ],
+      "fix": "Give the alert-dialog door an unstyled Action and Cancel, move the three dialogs onto the door, and flag @radix-ui/* imports outside src/components/ui.",
+      "size": {
+        "files": 4,
+        "lines": 3
+      }
+    }
+  ]
+}

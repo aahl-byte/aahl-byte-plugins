@@ -31,8 +31,8 @@ test("cleanup gets dev's file tools, Test, Check, E2E, git reads, RequestTool, a
     "mcp__dev__E2E",
     "mcp__dev__Git_Status",
     "mcp__dev__Git_Diff",
-    "mcp__plugin-scripts__Pstack_DoorsCheck",
-    "mcp__plugin-scripts__Pstack_CleanupReport",
+    "mcp__plugin-scripts__Groundwork_DoorsCheck",
+    "mcp__plugin-scripts__Groundwork_CleanupReport",
     "mcp__request__RequestTool",
   ]);
   assert.equal(r.mcpServers.playwright, undefined);

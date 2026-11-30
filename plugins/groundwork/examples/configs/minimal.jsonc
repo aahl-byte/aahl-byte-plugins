@@ -1,0 +1,27 @@
+// groundwork config for any repo with a test command.
+// Copy it to .groundwork/config.jsonc and change the commands to your own.
+// It turns on worktrees and a gate that runs the tests. Every other part is off because its section
+// is absent; add a section to turn that part on.
+{
+  // The repo's own commands, each an argv array run without a shell. Adopt fills these from the
+  // repo's scripts. The gate adds the changed files to typecheck, lint and testRelated.
+  "commands": { "test": ["npm", "test"] },
+  // Isolation. `groundwork wt new <name>` makes each agent's worktree in `dir` from `base`, copies the
+  // `copy` files in, links node_modules when sharedDeps is on, and reserves `step` ports for it.
+  // `groundwork wt gc` removes a worktree once its work is in a merge target, or after idleDays idle.
+  "worktrees": {
+    "dir": ".claude/worktrees",
+    "base": "origin/main",
+    "mergeTargets": ["origin/main"],
+    "idleDays": 7
+  },
+  // What the gate runs. `steps` run on changed files in `groundwork check` and the Stop hook,
+  // `preCommit` on staged lines and `prePush` on the whole repo. After hookBlocks failed tries, the
+  // Stop hook lets the agent stop and report what still fails.
+  "gate": {
+    "base": "origin/main",
+    "steps": ["test"],
+    "prePush": ["test"],
+    "hookBlocks": 3
+  }
+}

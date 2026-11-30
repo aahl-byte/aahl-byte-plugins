@@ -1,0 +1,48 @@
+{
+  "ok": false,
+  "base": "origin/staging",
+  "files": ["src/lib/status.ts", "e2e/status-rules.spec.ts"],
+  "hookBlock": 1,
+  "hookBlocks": 3,
+  "steps": [
+    {
+      "step": "rules",
+      "ok": false,
+      "ms": 41,
+      "failures": [
+        {
+          "rule": "no-ticket-ids-in-comments",
+          "file": "src/lib/status.ts",
+          "line": 12,
+          "message": "comment names a ticket",
+          "fix": "Say what the code does and drop the ticket id."
+        }
+      ]
+    },
+    {
+      "step": "ratchet",
+      "ok": true,
+      "ms": 210
+    },
+    {
+      "step": "typecheck",
+      "ok": true,
+      "ms": 9120
+    },
+    {
+      "step": "lint",
+      "ok": true,
+      "ms": 2380
+    },
+    {
+      "step": "testRelated",
+      "ok": true,
+      "ms": 4460
+    },
+    {
+      "step": "doors",
+      "ok": true,
+      "ms": 650
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "groundwork build result",
+  "description": "What one builder session returns for one class.",
+  "type": "object",
+  "properties": {
+    "class": {
+      "type": "string"
+    },
+    "outcome": {
+      "enum": [
+        "built",
+        "no-change",
+        "question"
+      ]
+    },
+    "subject": {
+      "type": "string",
+      "pattern": "^[a-z]+(\\([^)]+\\))?!?: \\S",
+      "description": "a conventional commit subject"
+    },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "one bullet per concept, each opening on the operation"
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "ids of rules added or changed"
+    },
+    "proof": {
+      "type": "string",
+      "description": "the proof that ran and what it showed"
+    },
+    "question": {
+      "type": "string",
+      "description": "only with outcome question: the decision a person must make"
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "class",
+    "outcome",
+    "subject",
+    "changes",
+    "proof"
+  ]
+}

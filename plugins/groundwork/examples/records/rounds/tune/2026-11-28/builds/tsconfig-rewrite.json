@@ -1,0 +1,14 @@
+{
+  "class": "tsconfig-rewrite",
+  "outcome": "built",
+  "subject": "chore(rules): fail a change that edits tsconfig.json",
+  "changes": [
+    "adding tsconfig-untouched to .groundwork/rules/files.mjs, kind unchanged",
+    "using the 3f2a9c1 change as its failing sample and an app-only change as its passing one"
+  ],
+  "rules": [
+    "tsconfig-untouched"
+  ],
+  "proof": "groundwork rules prove tsconfig-untouched: the tsconfig.json change failed and the app-only change passed",
+  "notes": ""
+}

@@ -1,0 +1,69 @@
+// Collects the misses waiting to be classified.
+import fs from "node:fs";
+import path from "node:path";
+import { MINUTE } from "../../lib/rh.ts";
+import type { JobMeta, Rh } from "../../lib/types.ts";
+import type { Observation, TuneLine } from "../../lib/tune/types.ts";
+
+export const meta = {
+  id: "tune.collect",
+  why: "Gathers every recorded miss not yet used by a shipped fix.",
+  effects: [],
+} satisfies JobMeta;
+
+const DAY = 24 * 60 * MINUTE;
+
+/** The observation on one line, or null when the line is not JSON or lacks a key, time or description. */
+function readObservation(text: string): Observation | null {
+  let o: Partial<Observation>;
+  try {
+    o = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof o.key !== "string" || typeof o.at !== "string" || typeof o.what !== "string") return null;
+  return o as Observation;
+}
+
+/** Misses still waiting: one per key with the last line winning, within sinceDays, minus keys a shipped class already used. */
+export function pendingObservations(
+  repo: string,
+  { now, sinceDays, shipped }: { now: Date; sinceDays: number; shipped: Set<string> }
+): { observations: Observation[]; unreadable: string[] } {
+  const dir = path.join(repo, ".groundwork", "observations");
+  const since = now.getTime() - sinceDays * DAY;
+  const byKey = new Map<string, Observation>();
+  const unreadable: string[] = [];
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".jsonl")).sort() : [];
+  for (const f of files) {
+    const lines = fs.readFileSync(path.join(dir, f), "utf8").split("\n");
+    for (const [n, text] of lines.entries()) {
+      if (!text.trim()) continue;
+      const o = readObservation(text);
+      if (!o) {
+        unreadable.push(`${f}:${n + 1}`);
+        continue;
+      }
+      if (shipped.has(o.key)) continue;
+      if (Date.parse(o.at) < since) continue;
+      byKey.set(o.key, o);
+    }
+  }
+  return { observations: [...byKey.values()].sort((a, b) => a.at.localeCompare(b.at)), unreadable };
+}
+
+/** The misses within sinceDays waiting to be classified, oldest first. */
+export async function collect(
+  rh: Pick<Rh, "io" | "rec" | "log">,
+  { repo, sinceDays }: { repo: string; sinceDays: number }
+): Promise<Observation[]> {
+  const shipped = new Set(
+    rh.rec
+      .runs<TuneLine>()
+      .filter((r) => r.outcome === "pr-open")
+      .flatMap((r) => r.observations)
+  );
+  const { observations, unreadable } = pendingObservations(repo, { now: rh.io.now(), sinceDays, shipped });
+  for (const at of unreadable) rh.log(`skipping the unreadable observation at ${at}`);
+  return observations;
+}

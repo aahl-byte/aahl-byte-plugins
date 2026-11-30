@@ -1,0 +1,75 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { commitSubject, groundwork, pickIds, worktrees } from "../lib/rh.ts";
+import { nextRound, roundRecords } from "../lib/harness/run.ts";
+import { parseArgs } from "../lib/harness/cli.ts";
+import type { RunLine } from "../lib/types.ts";
+import { fakeIo, fail, ok, tmpDir } from "./helpers.ts";
+
+
+test("worktrees go through groundwork wt by default, into worktrees.dir", async () => {
+  const { calls, io } = fakeIo();
+  const wts = worktrees(io, "/repo", { worktrees: { dir: ".claude/worktrees" } }, "origin/staging");
+  assert.equal(await wts.create("tune-x"), "/repo/.claude/worktrees/tune-x");
+  await wts.remove("tune-x");
+  assert.deepEqual(calls.map((c) => [c.program, ...c.args]), [
+    groundwork("wt", "new", "tune-x", "--base", "origin/staging"),
+    groundwork("wt", "rm", "tune-x"),
+  ]);
+});
+
+test("a repo's own worktree commands in worktrees.run replace groundwork wt", async () => {
+  const { calls, io } = fakeIo();
+  const cfg = { worktrees: { run: { newDetached: ["node", "scripts/wt.mjs", "new", "{name}", "--base", "{base}", "--detach"] } } };
+  await worktrees(io, "/repo", cfg, "origin/cleanup").createDetached("cleanup-round-1");
+  assert.deepEqual(calls[0].args, ["scripts/wt.mjs", "new", "cleanup-round-1", "--base", "origin/cleanup", "--detach"]);
+});
+
+test("a failing worktree command stops with its output", async () => {
+  const { io } = fakeIo({ run: () => fail("", "no such base") });
+  await assert.rejects(worktrees(io, "/repo", {}, "origin/x").create("a"), /worktree new a failed: no such base/);
+});
+
+test("a fresh name skips names taken by a worktree folder, a local branch or a remote branch", async () => {
+  const repo = tmpDir();
+  fs.mkdirSync(path.join(repo, ".claude/worktrees/tune-x"), { recursive: true });
+  const { io } = fakeIo({ run: (program, args) => {
+    if (args[0] === "rev-parse") return args[3] === "refs/heads/tune-x-2" ? ok() : fail();
+    if (args[0] === "ls-remote") return ok(args[3] === "tune-x-3" ? "abc\trefs/heads/tune-x-3\n" : "");
+    return ok();
+  } });
+  assert.equal(await worktrees(io, repo, {}, "origin/main").freshName("tune-x"), "tune-x-4");
+});
+
+test("a commit subject that is not conventional is replaced by the fallback", () => {
+  assert.equal(commitSubject("fix(gate): keep x", "chore: y"), "fix(gate): keep x");
+  assert.equal(commitSubject("Fixed stuff", "chore(rules): fail x"), "chore(rules): fail x");
+});
+
+test("rounds are numbered past the highest taken, and their records sit under .groundwork/rounds/<rh>", () => {
+  const repo = tmpDir();
+  const root = path.join(repo, ".groundwork/rounds/tune");
+  assert.equal(nextRound(root), "round-1");
+  const rec = roundRecords(root, "round-1");
+  rec.write("classes.json", { a: 1 });
+  rec.append({ outcome: "pr-open" } as RunLine);
+  fs.mkdirSync(path.join(root, "round-7"));
+  assert.equal(nextRound(root), "round-8");
+  assert.deepEqual(rec.runs(), [{ outcome: "pr-open" }]);
+  assert.equal(rec.sessionLog("classify"), path.join(root, "round-1/sessions/classify.jsonl"));
+});
+
+test("the command line takes the shared flags and a harness's own list", () => {
+  const o = parseArgs(["--repo", ".", "--classes", "a,b", "--round", "round-2", "--keep"], "--classes");
+  assert.deepEqual([path.isAbsolute(o.repo as string), o.only, o.round, o.keep], [true, ["a", "b"], "round-2", true]);
+  assert.throws(() => parseArgs(["--bogus"], "--classes"), /Unknown option '--bogus'/);
+});
+
+test("pickIds keeps every entry, or only the ids asked for in that order, and refuses an id not in the list", () => {
+  const list = [{ id: "a" }, { id: "b" }, { id: "c" }];
+  assert.equal(pickIds(list, []), list);
+  assert.deepEqual(pickIds(list, ["c", "a"]).map((e) => e.id), ["c", "a"]);
+  assert.throws(() => pickIds(list, ["nope"]), /nope is not in this round's plan/);
+});

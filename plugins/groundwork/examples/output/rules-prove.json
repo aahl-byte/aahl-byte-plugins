@@ -1,0 +1,21 @@
+{
+  "rule": "tsconfig-untouched",
+  "ok": true,
+  "fails": [
+    {
+      "sample": {
+        "changed": ["tsconfig.json"]
+      },
+      "result": "failed",
+      "message": "tsconfig.json differs from the base"
+    }
+  ],
+  "passes": [
+    {
+      "sample": {
+        "changed": ["src/app/page.tsx"]
+      },
+      "result": "passed"
+    }
+  ]
+}

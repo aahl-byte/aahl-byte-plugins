@@ -1,0 +1,20 @@
+---
+title: Run
+summary: What every agent session in a tuned repo stands on.
+intent: >
+  These mechanics make the work small, proven and safe beside others without
+  relying on the agent: isolation, one gate, rules with enforcers, and doors.
+parent: ARCHITECTURE.md
+children: [ISOLATION.md, GATE.md, RULES.md, DOORS.md]
+sources:
+  []
+tags: [run]
+---
+# Run
+
+| Mechanic | Holds the work… | Spec |
+|---|---|---|
+| Isolation | safe beside others | ISOLATION.md |
+| Gate | proven | GATE.md |
+| Rules, ratchet and guard | small and shaped | RULES.md |
+| Doors and flags | small: reused, not rebuilt | DOORS.md |

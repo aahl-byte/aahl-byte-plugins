@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "groundwork observation",
+  "description": "One line of .groundwork/observations/<source>.jsonl: one miss, normalized from wherever it showed up.",
+  "type": "object",
+  "properties": {
+    "at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "when the miss happened, UTC"
+    },
+    "source": {
+      "enum": [
+        "gate",
+        "todo",
+        "requests",
+        "reviews",
+        "transcripts",
+        "cleanup"
+      ]
+    },
+    "key": {
+      "type": "string",
+      "description": "stable id, so collecting a source twice never doubles a miss"
+    },
+    "branch": {
+      "type": "string"
+    },
+    "sha": {
+      "type": "string"
+    },
+    "file": {
+      "type": "string"
+    },
+    "line": {
+      "type": "integer"
+    },
+    "rule": {
+      "type": "string",
+      "description": "gate: the rule that failed"
+    },
+    "tool": {
+      "type": "string",
+      "description": "requests: the tool an agent asked for"
+    },
+    "what": {
+      "type": "string",
+      "description": "what went wrong, in one sentence"
+    },
+    "fix": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "what fixed it or what was needed, when known"
+    },
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "command",
+            "screenshot",
+            "behavior"
+          ]
+        },
+        "detail": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "detail"
+      ]
+    },
+    "ref": {
+      "type": "object",
+      "description": "where the original record is: a todo id, a ledger timestamp and role, a round and item, or a session id"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "at",
+    "source",
+    "key",
+    "what"
+  ]
+}

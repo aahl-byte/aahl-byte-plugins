@@ -1,0 +1,1 @@
+{"at": "2026-11-19T22:15:00Z", "source": "todo", "key": "todo:history-waiting:qa-rejected:1", "file": "src/components/history/HistoryList.tsx", "what": "QA rejected: the Pending filter lists reports that were already sent", "fix": "filter on the report's status", "ref": {"todo": "history-waiting"}}
