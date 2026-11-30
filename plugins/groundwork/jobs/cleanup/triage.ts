@@ -11,7 +11,7 @@ export const meta = {
   session: { tools: ["Read", "Grep", "Glob"], model: "opus", effort: "high", timeoutMin: 90 },
 } satisfies JobMeta;
 
-/** One read-only session in the checkout; a triage that fails validation gets one fresh session told why. */
+/** One read-only session in the checkout; an invalid triage gets one fresh session told why, and a second throws. */
 export async function triageReport(
   rh: Pick<Rh, "rec" | "session">,
   { report, checkout, base }: { report: Report; checkout: string; base: string }
