@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { collect } from "../jobs/tune/collect.ts";
+import { collect, pendingObservations } from "../jobs/tune/collect.ts";
 import { classify } from "../jobs/tune/classify.ts";
 import { line } from "../jobs/tune/plan.ts";
 import { build } from "../jobs/tune/build.ts";
@@ -32,6 +32,15 @@ test("collect returns every miss in the window once, minus the misses a shipped 
   const after = await collect(w.rh, { repo: w.repo });
   assert.equal(after.length, 6);
   assert.ok(!after.some((o) => TSCONFIG.observations.includes(o.key)));
+});
+
+test("pendingObservations reports a line that is not JSON or lacks a key, time or description, and keeps the rest", async () => {
+  const w = await withObservations(["todo"]);
+  const file = path.join(w.repo, ".groundwork/observations/todo.jsonl");
+  const kept = fs.readFileSync(file, "utf8").trim().split("\n").length;
+  fs.appendFileSync(file, '{"key":"todo:x","at":"2026-11-25T00:00:00Z","source":"todo"}\n{not json\n');
+  const r = pendingObservations(w.repo, { now: new Date("2026-11-30T00:00:00Z"), sinceDays: 30, shipped: new Set() });
+  assert.deepEqual([r.observations.length, r.unreadable], [kept, [`todo.jsonl:${kept + 1}`, `todo.jsonl:${kept + 2}`]]);
 });
 
 test("classify asks one read-only session with the keys pinned, and stamps the round on the accepted answer", async () => {
