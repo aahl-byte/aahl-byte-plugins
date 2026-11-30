@@ -93,3 +93,7 @@ a repo-specific rule.
 
 `tests` is on when every suite has a JUnit path and its latest record is inside budget; broken
 when a suite has no record, failed, or ran over, naming the slowest tests.
+
+`test db` leases one clone, runs `tests.db.verify` against it with the lease's env, and releases
+it. `verify` is the repo's own check that a fresh clone holds every table and column the code
+reads, so a stale image shows up here by name rather than as every e2e test failing.

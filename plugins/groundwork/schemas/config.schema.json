@@ -186,6 +186,14 @@
               "items": {
                 "type": "string"
               }
+            },
+            "verify": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "description": "run against a fresh lease with its env; exits nonzero when the clone lacks what the code reads"
             }
           }
         }

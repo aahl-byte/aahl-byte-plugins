@@ -1,6 +1,6 @@
 // Leases a database clone from the repo's pool and maps it into the env names the repo reads.
 import { spawnSync } from "node:child_process";
-import { fill } from "../rh.ts";
+import { fill, tail } from "../rh.ts";
 import { fingerprint } from "./build.ts";
 import type { TestsConfig } from "../types.ts";
 
@@ -32,7 +32,25 @@ export function lease(checkout: string, db: DbConfig, ownerPid: number): Lease {
 /** Releases a clone; releasing one already gone is not an error. */
 export function release(checkout: string, db: DbConfig, identity: string): number {
   const argv = fill(db.release, { identity });
-  return spawnSync(argv[0], argv.slice(1), { cwd: checkout, stdio: "inherit" }).status ?? 1;
+  return spawnSync(argv[0], argv.slice(1), { cwd: checkout, stdio: ["ignore", "ignore", "inherit"] }).status ?? 1;
+}
+
+/** Leases a clone, runs `db.verify` against it, and releases it however that went. */
+export function verifyLease(checkout: string, db: DbConfig): { ok: true } | { ok: false; why: string } {
+  let l: Lease;
+  try {
+    l = lease(checkout, db, process.pid);
+  } catch (e) {
+    return { ok: false, why: `leasing a clone failed: ${(e as Error).message}` };
+  }
+  try {
+    if (!db.verify) return { ok: true };
+    const r = spawnSync(db.verify[0], db.verify.slice(1), { cwd: checkout, encoding: "utf8", env: { ...process.env, ...l.env } });
+    if (r.status === 0) return { ok: true };
+    return { ok: false, why: `${db.verify.join(" ")} failed on a fresh clone: ${tail(`${r.stdout}\n${r.stderr}`, 3).replace(/\n/g, " ")}` };
+  } finally {
+    release(checkout, db, l.identity);
+  }
 }
 
 /** The lease as dotenv lines, with the identity a release needs. */

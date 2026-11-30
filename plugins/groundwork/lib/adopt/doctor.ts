@@ -4,6 +4,7 @@ import path from "node:path";
 import { CONFIG_FILE, parseJsonc } from "../config.ts";
 import { TODO_MARK } from "./init.ts";
 import { IGNORED_RECORDS, PRE_PUSH_RUNS, hooksDir, prePushSuites } from "./install.ts";
+import { verifyLease } from "../tests/db.ts";
 import { describe, latestRecords, suiteNames, verdict } from "../tests/suites.ts";
 import type { Config } from "../types.ts";
 
@@ -48,6 +49,7 @@ export function doctor(repo: string): DoctorReport {
     gatePart(repo, cfg),
     ...(cfg.gate?.prePush?.length ? [prePushPart(repo, cfg)] : []),
     testsPart(repo, cfg),
+    ...(cfg.tests?.db ? [testDbPart(repo, cfg.tests.db)] : []),
     unbuilt("rules", cfg.rules !== undefined, "groundwork rules"),
     ...(cfg.gate?.steps?.includes("ratchet") ? [broken("ratchet", "groundwork ratchet is not built yet; remove ratchet from gate.steps")] : []),
     unbuilt("guard", cfg.guard !== undefined, "the guard"),
@@ -120,6 +122,13 @@ function testsPart(repo: string, cfg: Config): PartReport {
   const bad = suites.map((s) => latest[s]!).find((r) => verdict(r) !== "pass");
   if (bad) return broken("tests", describe(bad).replace(/\n\s*/g, "; "));
   return on("tests", suites.map((s) => `${s} ${Math.round(latest[s]!.wallMs / 1000)}s of ${Math.round(latest[s]!.budgetMs / 1000)}s`).join(", "));
+}
+
+/** Leases one clone and checks it holds what the code reads, so a stale image is named before tests fail on it. */
+function testDbPart(repo: string, db: NonNullable<NonNullable<Config["tests"]>["db"]>): PartReport {
+  const r = verifyLease(repo, db);
+  if (!r.ok) return broken("test db", `${r.why}; refresh the clone image or the prepare step`);
+  return on("test db", db.verify ? "a fresh clone passes tests.db.verify" : "a clone leases and releases; add tests.db.verify to check its schema");
 }
 
 function doorsPart(repo: string, cfg: Config): PartReport {

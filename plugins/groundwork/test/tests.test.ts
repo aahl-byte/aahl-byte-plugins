@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { ensureBuild, fingerprint } from "../lib/tests/build.ts";
-import { dotenv, lease } from "../lib/tests/db.ts";
+import { dotenv, lease, verifyLease } from "../lib/tests/db.ts";
 import { addedLines, checkGuards, parseAddedLines } from "../lib/tests/guards.ts";
 import { latestRecords, parseJunit, runSuite, verdict } from "../lib/tests/suites.ts";
 import type { Config } from "../lib/types.ts";
@@ -127,4 +127,19 @@ test("a lease maps the pool's JSON into the repo's env names, with the prepare k
   assert.equal(l.env.WRITE_DATABASE_URI, "postgres://x/{y}");
   assert.equal(l.env.PREPARED, fingerprint(repo, ["docs/db"]));
   assert.match(dotenv(l), /^WRITE_DATABASE_URI="postgres:\/\/x\/\{y\}"\nPREPARED="[0-9a-f]{16}"\nGROUNDWORK_DB_IDENTITY="pool-1"$/);
+});
+
+test("verify runs against a fresh lease's env and the clone is released either way", () => {
+  const repo = gitRepo();
+  const log = path.join(repo, "released.log");
+  const db = {
+    acquire: [process.execPath, "-e", `console.log(JSON.stringify({identity:"pool-2",url:"postgres://stale"}))`],
+    release: [process.execPath, "-e", `require("fs").appendFileSync(${JSON.stringify(log)}, process.argv[1] + "\\n")`, "{identity}"],
+    env: { DATABASE_URL: "{url}" },
+  };
+  assert.deepEqual(verifyLease(repo, { ...db, verify: [process.execPath, "-e", `process.exit(process.env.DATABASE_URL === "postgres://stale" ? 0 : 1)`] }), { ok: true });
+  const stale = verifyLease(repo, { ...db, verify: [process.execPath, "-e", `console.error("missing inspection_finding.decision_note"); process.exit(1)`] });
+  assert.equal(stale.ok, false);
+  assert.match(stale.ok ? "" : stale.why, /failed on a fresh clone: missing inspection_finding\.decision_note/);
+  assert.equal(fs.readFileSync(log, "utf8"), "pool-2\npool-2\n");
 });

@@ -101,6 +101,8 @@ export interface TestsConfig {
     env: Record<string, string>;
     /** files whose content keys the prepared base, hashed into {prepareKey} */
     prepareInputs?: string[];
+    /** run against a fresh lease, with its env; exits nonzero when the clone lacks what the code reads */
+    verify?: string[];
   };
 }
 
