@@ -73,6 +73,9 @@ export interface Evaluation extends Asked<VerdictAnswer> {
   verdict: "PASS" | "FAIL" | "INVALID";
 }
 
+/** A PR's merge: done, or refused with gh's message. */
+export type Merged = { ok: true } | { ok: false; error: string };
+
 /** An item's line in .groundwork/rounds/cleanup/runs.jsonl: which item, then each job's result. */
 export interface CleanupLine extends RunLine {
   item: string;
@@ -86,7 +89,7 @@ export interface CleanupLine extends RunLine {
   gate?: GateResult;
   change?: Change;
   evaluate?: Evaluation;
-  merge?: { ok: boolean; error?: string };
+  merge?: Merged;
 }
 
 /** A cleanup round's cache.json: each job's value, and each item's line by item id. */
