@@ -17,7 +17,7 @@ export const meta = {
 
 const HELP = `doors check: flag findings with their authorities and probing questions
 
-  node check.mjs [--repo <dir>] [--files a.tsx,b.ts] [--json <file>] [--report-only]
+  groundwork doors check [--repo <dir>] [--files a.tsx,b.ts] [--json <file>] [--report-only]
 
 Reads <repo>/doors/config.json and doors/flags.json. A door is a file that calls a signing
 helper or lives in a door folder; every door using a flag's pattern is an authority on it.

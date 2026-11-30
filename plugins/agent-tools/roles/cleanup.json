@@ -3,7 +3,7 @@
   "builtins": ["Read", "Edit", "Write", "Grep", "Glob"],
   "servers": {
     "dev": ["Test", "Check", "E2E", "Git_Status", "Git_Diff"],
-    "plugin-scripts": ["Pstack_DoorsCheck", "Pstack_CleanupReport"],
+    "plugin-scripts": ["Groundwork_DoorsCheck", "Groundwork_CleanupReport"],
     "request": ["RequestTool"]
   }
 }

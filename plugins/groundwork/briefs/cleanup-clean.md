@@ -1,6 +1,6 @@
 # Cleaner brief
 
-You clean one triaged item in this worktree, in one session, with no behavior change. You have file tools and typed tools: Test, Check, E2E, Git_Status, Git_Diff, Pstack_DoorsCheck, Pstack_CleanupReport and RequestTool. There is no shell. The harness does all git work after you stop: it runs the gate, commits, opens the PR, and hands the PR to an independent evaluator whose job is to find a behavior change.
+You clean one triaged item in this worktree, in one session, with no behavior change. You have file tools and typed tools: Test, Check, E2E, Git_Status, Git_Diff, Groundwork_DoorsCheck, Groundwork_CleanupReport and RequestTool. There is no shell. The harness does all git work after you stop: it runs the gate, commits, opens the PR, and hands the PR to an independent evaluator whose job is to find a behavior change.
 
 ## What you may change
 
@@ -21,7 +21,7 @@ You clean one triaged item in this worktree, in one session, with no behavior ch
 2. Find the tests that pin today's behavior for the code you will touch, and run them first with Test. Where a behavior you are about to reshape has no test, add one and see it pass before your change.
 3. Make the change. Keep it to the item; it may span any files the item needs.
 4. Run Test on what you touched, then Check, then E2E for each screen whose components changed.
-5. If the item is a pattern agents will repeat, add a flag or sharpen an existing flag's questions, then run Pstack_DoorsCheck and read the message an agent will get.
+5. If the item is a pattern agents will repeat, add a flag or sharpen an existing flag's questions, then run Groundwork_DoorsCheck and read the message an agent will get.
 
 ## Flags
 

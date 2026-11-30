@@ -7,7 +7,7 @@ import path from "node:path";
 import { DOORS_DIR, TEMPLATES_DIR } from "./doors.helpers.mjs";
 
 function repo(pkg = { devDependencies: { vitest: "^4", "@playwright/test": "1.60.0" } }) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pstack-install-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "groundwork-install-"));
   fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify(pkg));
   return dir;
 }

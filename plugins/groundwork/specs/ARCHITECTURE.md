@@ -127,8 +127,6 @@ gate and ship, which both harnesses call.
 
 ## Open
 
-- **MCP hosting.** agent-tools loads tool files only from its own `servers/`. Either groundwork's
-  `mcp/` files move there as a `groundwork` server, or agent-tools learns to load them from here.
 - **One config or several.** `.claude/agent-tools.json`, `doors/config.json`,
   `cleanup/config.json` and `devpipe.config.json` overlap with `.groundwork/config.jsonc`.
 - **Generalize or re-derive.** `wt`, `check` and `guard` exist as scripts in inspection-app.

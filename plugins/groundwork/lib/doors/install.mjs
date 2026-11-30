@@ -13,8 +13,8 @@ const TEMPLATES = path.resolve(import.meta.dirname, "..", "..", "templates", "do
 
 const HELP = `doors install: scaffold the door machinery into a repo
 
-  node install.mjs --repo <dir> [--helper src/lib/doors.ts] [--fixture e2e/doorRequests.ts]
-                   [--door-folder <dir>]... [--force]
+  groundwork doors install --repo <dir> [--helper src/lib/doors.ts] [--fixture e2e/doorRequests.ts]
+                            [--door-folder <dir>]... [--force]
 
 Writes the signing helper (and its vitest test when the repo uses vitest), the Playwright
 request recorder (when the repo uses @playwright/test), doors/config.json, an empty
@@ -90,7 +90,7 @@ function main(argv) {
 next:
   - give each door folder in doors/config.json a one-line why
   - add the recorder as an auto fixture: recordDoorRequests({ context, baseURL }, use, testInfo)
-  - run the checker in the gate: node <pstack>/scripts/doors/check.mjs --report-only --files <changed files>`);
+  - run the checker in the gate: groundwork doors check --report-only --files <changed files>`);
   return 0;
 }
 

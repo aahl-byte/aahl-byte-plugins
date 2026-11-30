@@ -28,7 +28,7 @@ export const SECTIONS = {
 
 const HELP = `cleanup report: the list a cleanup round triages
 
-  node report.mjs --repo <dir> --out <dir>
+  groundwork cleanup report --repo <dir> --out <dir>
 
 Writes <out>/report.json and <out>/report.md. Reads cleanup/config.json (duplicates,
 requests, seeds) and doors/config.json + doors/flags.json from the repo.`;

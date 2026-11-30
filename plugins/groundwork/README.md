@@ -23,7 +23,7 @@ Start at [`specs/ARCHITECTURE.md`](specs/ARCHITECTURE.md).
 | `specs/` | the contract, in the manage-specs format |
 | `bin/groundwork.mjs` | the CLI: people, hooks and git hooks call it |
 | `lib/` | the engine, one folder per mechanic, and `harness/`, which runs a runner harness and gives it `rh` and a command line |
-| `mcp/` | the typed tools agents call in place of the CLI |
+| `mcp/` | the spec of each typed tool agents will call in place of the CLI; written tools live in agent-tools' `plugin-scripts` server |
 | `hooks/` | session hooks; each does nothing in a repo without `.groundwork/config.jsonc` |
 | `rh/` | runner harnesses (`*.rh.ts`): tune and cleanup, each an async function that calls its jobs in order |
 | `jobs/` | one function per file, with a `meta` naming why it exists and what it changes; `shared/` holds the gate and ship |

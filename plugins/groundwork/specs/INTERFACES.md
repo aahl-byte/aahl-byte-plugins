@@ -11,6 +11,7 @@ sources:
   - bin/**
   - lib/harness/**
   - mcp/**
+  - ../agent-tools/servers/plugin-scripts/groundwork-*.mjs
   - hooks/**
 tags: [cli, mcp, hooks]
 ---
@@ -37,6 +38,9 @@ Both take the same flags:
 | `--keep` | keeps every worktree |
 
 ## MCP tools for agents
+
+Each tool is a file in agent-tools' `plugin-scripts` server that runs groundwork's code. `mcp/` here
+holds the spec of each tool not yet written there.
 
 | Tool | Gives an agent |
 |---|---|

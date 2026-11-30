@@ -19,7 +19,7 @@ export function ensureJscpd() {
 /** Every clone pair jscpd finds, with repo-relative paths. Never runs --semantic, which needs a model. */
 export function runJscpd(repo, { paths, formats, ignore, minTokens }) {
   const root = fs.realpathSync(repo);
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), "pstack-jscpd-"));
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "groundwork-jscpd-"));
   try {
     const args = [
       "--ignore-identifiers",
