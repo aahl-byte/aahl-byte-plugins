@@ -36,6 +36,14 @@ const inSpecDir = (file: string, cfg: Config) => {
   return !!dir && (file === dir || file.startsWith(`${dir.replace(/\/$/, "")}/`));
 };
 const isTestFile = (file: string, cfg: Config) => TEST_FILE.test(file) || inSpecDir(file, cfg);
+/** A test declared with test, it, or a camelCase name ending in Test, such as an extended groupTest. */
+export const TEST_CALL = /^\s*(test|it|[a-z]\w*Test)(\.(only|fixme|fail|slow))?\s*\(/;
+
+/** Names a file binds to an extended test, as in `const groups = test.extend(...)`. */
+export function extendedTestNames(fileText: string): string[] {
+  return [...fileText.matchAll(/\b(?:const|let|var)\s+(\w+)\s*=\s*\w+\.extend\b/g)].map((m) => m[1]);
+}
+
 const RUNNER_CONFIG = /(^|\/)(playwright|vitest|jest)[^/]*\.config\.[cm]?[jt]s$/;
 
 export const GUARDS: Guard[] = [
@@ -43,7 +51,7 @@ export const GUARDS: Guard[] = [
     id: "browser-test",
     marker: "browser:",
     applies: (file, cfg) => inSpecDir(file, cfg) && TEST_FILE.test(file),
-    patterns: [/^\s*(test|it)(\.(only|fixme|fail|slow))?\s*\(/, /^\s*def test_/],
+    patterns: [TEST_CALL, /^\s*def test_/],
     fix: "Prove it at the cheapest layer that can: a unit test of a pure function, a component render, or a server test. If only a browser can, say what above the test: // browser: <what only a browser proves>.",
   },
   {
@@ -92,9 +100,19 @@ export function checkGuards(checkout: string, cfg: Config, added: AddedLine[]): 
     if (!fileLines.has(file)) fileLines.set(file, fs.readFileSync(path.join(checkout, file), "utf8").split("\n"));
     return fileLines.get(file)!;
   };
+  const extendedCalls = new Map<string, RegExp | null>();
+  const extendedCall = (file: string) => {
+    if (!extendedCalls.has(file)) {
+      const names = extendedTestNames(linesOf(file).join("\n"));
+      extendedCalls.set(file, names.length ? new RegExp(`^\\s*(${names.join("|")})(\\.(only|fixme|fail|slow))?\\s*\\(`) : null);
+    }
+    return extendedCalls.get(file);
+  };
   for (const a of added) {
     for (const g of GUARDS) {
-      if (!g.applies(a.file, cfg) || !g.patterns.some((p) => p.test(a.text))) continue;
+      if (!g.applies(a.file, cfg)) continue;
+      const extra = g.id === "browser-test" ? extendedCall(a.file) : null;
+      if (!g.patterns.some((p) => p.test(a.text)) && !extra?.test(a.text)) continue;
       const lines = linesOf(a.file);
       if (hasReason(lines[a.line - 1] ?? a.text, g.marker) || hasReason(lines[a.line - 2] ?? "", g.marker)) continue;
       failures.push({ guard: g.id, file: a.file, line: a.line, text: a.text.trim(), fix: g.fix });

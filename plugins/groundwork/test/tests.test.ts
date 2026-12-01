@@ -93,6 +93,13 @@ test("each guard fails its added line, and a reason comment on the line or above
   );
 });
 
+test("the browser-test guard sees tests declared through an extended test", () => {
+  const repo = gitRepo();
+  write(repo, "e2e/groups.spec.ts", ["const groups = test.extend({});", "groups('sends to a group', async () => {});", "groupTest('another', async () => {});", "test.describe('x', () => {});"].join("\n"));
+  const failures = checkGuards(repo, { e2e: { specDir: "e2e" } }, addedLines(repo, "HEAD")).filter((f) => f.guard === "browser-test");
+  assert.deepEqual(failures.map((f) => f.line), [2, 3]);
+});
+
 test("added lines are numbered as in the new file", () => {
   const diff = ["diff --git a/x.ts b/x.ts", "--- a/x.ts", "+++ b/x.ts", "@@ -3,0 +4,2 @@ ctx", "+one", "+two", "@@ -10 +12 @@", "-old", "+new"].join("\n");
   assert.deepEqual(parseAddedLines(diff), [

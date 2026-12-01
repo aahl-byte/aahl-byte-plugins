@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { git } from "../checkout.ts";
 import { CONFIG_FILE } from "../config.ts";
-import { type GuardFailure, type GuardId, checkGuards } from "../tests/guards.ts";
+import { type GuardFailure, type GuardId, TEST_CALL, checkGuards } from "../tests/guards.ts";
 import type { CommandName } from "../types.ts";
 
 export const COMMAND_NAMES: CommandName[] = ["install", "build", "typecheck", "lint", "test", "testRelated", "e2e"];
@@ -264,7 +264,7 @@ function testCosts(repo: string, e2eSpecDir: string | null, e2eConfig: string | 
   return {
     unitFiles: testFiles.length - e2eFiles.length,
     e2eFiles: e2eFiles.length,
-    e2eTests: e2eFiles.reduce((n, f) => n + read(f).split("\n").filter((l) => /^\s*(test|it)(\.(only|fixme|fail|slow))?\s*\(/.test(l)).length, 0),
+    e2eTests: e2eFiles.reduce((n, f) => n + read(f).split("\n").filter((l) => TEST_CALL.test(l)).length, 0),
     junit: { unit: !!unitConfig && /junit/i.test(read(unitConfig)), e2e: !!e2eConfig && exists(repo, e2eConfig) && /junit/i.test(read(e2eConfig)) },
     timeouts: { e2e: !!e2eConfig && exists(repo, e2eConfig) && /^\s*timeout\s*:/m.test(read(e2eConfig)) },
     timeline: {
