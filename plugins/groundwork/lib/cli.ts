@@ -62,6 +62,8 @@ const COMMANDS: Record<string, Command> = {
   install: async (argv) => (await import("./adopt/cli.ts")).installCommand(argv),
   doctor: async (argv) => (await import("./adopt/cli.ts")).doctorCommand(argv),
   tests: async (argv) => (await import("./tests/cli.ts")).testsCommand(argv),
+  rules: async (argv) => (await import("./rules/cli.ts")).rulesCommand(argv),
+  ratchet: async (argv) => (await import("./rules/cli.ts")).ratchetCommand(argv),
   tune: harness("../rh/tune.rh.ts"),
   cleanup: async (argv) => (argv[0] === "report" ? cleanupReport(argv.slice(1)) : runCleanup(argv)),
   doors: subcommands("doors", { check: script("doors/check.mjs"), install: script("doors/install.mjs") }),
