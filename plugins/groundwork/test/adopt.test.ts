@@ -103,6 +103,22 @@ const JEST_TEST_FILES = {
   ".claude/worktrees/x/f.test.ts": "",
 };
 
+test("assess finds git hooks where git runs them: an absolute core.hooksPath, and the main repo's from a worktree", () => {
+  const repo = nextRepo();
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "ignore" });
+  const hook = (dir: string, name: string) => (fs.mkdirSync(dir, { recursive: true }), fs.writeFileSync(path.join(dir, name), "#!/bin/sh\n"));
+
+  hook(path.join(repo, ".git/hooks"), "pre-push");
+  const tree = path.join(tmpDir(), "tree");
+  git("worktree", "add", "-q", "--detach", tree);
+  assert.deepEqual(assess(tree).hooks.git.hooks, ["pre-push"]);
+
+  const shared = path.join(repo, "scripts/git-hooks");
+  hook(shared, "pre-commit");
+  git("config", "core.hooksPath", shared);
+  assert.deepEqual(assess(repo).hooks.git, { hooksPath: "scripts/git-hooks", hooks: ["pre-commit"] });
+});
+
 test("assess counts the files Jest selects, less its ignores, and reads reporters from its config or its script", () => {
   const config = [
     "export default {",

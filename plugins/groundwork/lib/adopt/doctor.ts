@@ -1,12 +1,13 @@
 // Reports each part of a repo's groundwork setup: on, off, or broken with the fix.
 import fs from "node:fs";
 import path from "node:path";
+import { hooksDir } from "../checkout.ts";
 import { parseJsonc } from "../config.ts";
 import { configPath, projectDir, storePath } from "../store.ts";
 import { defaultSteps } from "../gate/check.ts";
 import { rulesDir } from "../rules/registry.ts";
 import { TODO_MARK } from "./init.ts";
-import { IGNORED_IN_REPO, RECORD_FOLDERS, PRE_PUSH_RUNS, TIMING_DIR, TIMING_FILES, hooksDir } from "./install.ts";
+import { IGNORED_IN_REPO, RECORD_FOLDERS, PRE_PUSH_RUNS, TIMING_DIR, TIMING_FILES } from "./install.ts";
 import { verifyLease } from "../tests/db.ts";
 import { describe, latestRecords, suiteNames, verdict } from "../tests/suites.ts";
 import type { Config } from "../types.ts";

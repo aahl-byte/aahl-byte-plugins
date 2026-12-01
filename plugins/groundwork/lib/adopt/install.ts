@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { git } from "../checkout.ts";
+import { hooksDir } from "../checkout.ts";
 import { PLUGIN } from "../rh.ts";
 import { baselinesDir, rulesDir } from "../rules/registry.ts";
 import { storePath } from "../store.ts";
@@ -84,11 +84,6 @@ export function installTiming(repo: string): Step[] {
     fs.writeFileSync(abs, text);
     return { path: rel, did: "wrote" };
   });
-}
-
-/** The folder git runs hooks from in this checkout. */
-export function hooksDir(repo: string): string {
-  return path.resolve(repo, git(repo, ["rev-parse", "--git-path", "hooks"]) ?? ".git/hooks");
 }
 
 /** Writes the pre-push hook that runs gate.prePush's suites; keeps a hook groundwork did not write. */

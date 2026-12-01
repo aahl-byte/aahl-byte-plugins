@@ -1,7 +1,7 @@
 // Reads a repo and reports its stack, package manager, commands, test and e2e runners, existing hooks and scripts.
 import fs from "node:fs";
 import path from "node:path";
-import { git } from "../checkout.ts";
+import { git, hooksDir } from "../checkout.ts";
 import { configPath, hasConfig } from "../store.ts";
 import { type GuardFailure, type GuardId, TEST_CALL, checkGuards } from "../tests/guards.ts";
 import type { CommandName } from "../types.ts";
@@ -379,9 +379,11 @@ function claudeHooks(repo: string): ClaudeHook[] {
   );
 }
 
+/** The hooks in the folder git runs them from, which is shown relative to the repo when it sits inside it. */
 function gitHooks(repo: string): Assessment["hooks"]["git"] {
-  const hooksPath = git(repo, ["config", "core.hooksPath"]) ?? ".git/hooks";
-  const dir = path.join(repo, hooksPath);
+  const dir = hooksDir(repo);
+  const inRepo = path.relative(repo, dir);
+  const hooksPath = inRepo.startsWith("..") || path.isAbsolute(inRepo) ? dir : inRepo;
   const hooks = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => !f.endsWith(".sample")).sort() : [];
   return { hooksPath, hooks };
 }
