@@ -22,7 +22,9 @@ const HELP = `groundwork tests: every suite inside its budget, every behavior at
   groundwork tests check [--files <f,...>] [--base <ref>] [--json]
                                                            the test-cost guards on the change's added lines
   groundwork tests build                                   link the build for this source fingerprint, building it once
-  groundwork tests lease db [--owner-pid <pid>] [--json]   a database clone from the pool, as env lines
+  groundwork tests lease db [--owner-pid <pid>] [--ttl <min>] [--tag <tag>] [--setup <dir>] [--json]
+                                                           a database clone from the pool, as env lines; held until
+                                                           released, the owner exits, or the ttl runs out
   groundwork tests release db <identity>                   give a clone back
 
 Suites, budgets, the build and the pool are configured under "tests" in .groundwork/config.jsonc.
@@ -49,6 +51,9 @@ export async function testsCommand(argv: string[]): Promise<number> {
         files: { type: "string" },
         base: { type: "string" },
         "owner-pid": { type: "string" },
+        ttl: { type: "string" },
+        tag: { type: "string" },
+        setup: { type: "string" },
         repo: { type: "string" },
         run: { type: "string" },
       },
@@ -148,7 +153,11 @@ function build({ checkout, cfg }: Ctx): number {
 function leaseDb({ checkout, cfg, values }: Ctx): number {
   if (!cfg.tests?.db) throw new Error("tests.db is not configured");
   const owner = typeof values["owner-pid"] === "string" ? Number(values["owner-pid"]) : process.ppid;
-  const l = lease(checkout, cfg.tests.db, owner);
+  const str = (k: string) => (typeof values[k] === "string" ? (values[k] as string) : undefined);
+  const ttl = str("ttl");
+  if (ttl !== undefined && !(Number(ttl) > 0)) throw new Error(`--ttl takes minutes, not ${ttl}`);
+  const setup = str("setup");
+  const l = lease(checkout, cfg.tests.db, owner, { ttl: ttl ? Number(ttl) : undefined, tag: str("tag"), setup: setup ? path.resolve(setup) : undefined });
   console.log(values.json ? JSON.stringify(l, null, 2) : dotenv(l));
   return 0;
 }

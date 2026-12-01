@@ -12,14 +12,36 @@ export interface Lease {
   env: Record<string, string>;
 }
 
-/** Acquires one clone, owned by `ownerPid` so the pool reclaims it when that process exits. */
-export function lease(checkout: string, db: DbConfig, ownerPid: number): Lease {
-  return timed("lease db", "db", () => acquire(checkout, db, ownerPid));
+/** What a lease may ask the pool for beyond a default clone; each is passed through tests.db.options. */
+export interface LeaseOptions {
+  /** minutes until the pool takes the clone back */
+  ttl?: number;
+  /** the clone's base, such as a fixtures layer */
+  tag?: string;
+  /** a folder of setup SQL applied to the clone's base */
+  setup?: string;
 }
 
-function acquire(checkout: string, db: DbConfig, ownerPid: number): Lease {
+/** Acquires one clone, owned by `ownerPid` so the pool reclaims it when that process exits. */
+export function lease(checkout: string, db: DbConfig, ownerPid: number, options: LeaseOptions = {}): Lease {
+  return timed("lease db", "db", () => acquire(checkout, db, ownerPid, options));
+}
+
+/** The acquire command with each requested option's arguments; an option the config can't pass is an error. */
+function acquireArgv(checkout: string, db: DbConfig, ownerPid: number, options: LeaseOptions): string[] {
   const prepareKey = fingerprint(checkout, db.prepareInputs ?? []);
-  const argv = fill(db.acquire, { pid: String(ownerPid), prepareKey });
+  const extra: string[] = [];
+  for (const [name, value] of Object.entries(options) as [keyof LeaseOptions, string | number | undefined][]) {
+    if (value === undefined) continue;
+    const template = db.options?.[name];
+    if (!template) throw new Error(`a lease asked for ${name}, but tests.db.options.${name} doesn't say how the pool takes it`);
+    extra.push(...fill(template, { [name]: String(value) }));
+  }
+  return [...fill(db.acquire, { pid: String(ownerPid), prepareKey }), ...extra];
+}
+
+function acquire(checkout: string, db: DbConfig, ownerPid: number, options: LeaseOptions): Lease {
+  const argv = acquireArgv(checkout, db, ownerPid, options);
   const r = spawnSync(argv[0], argv.slice(1), { cwd: checkout, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
   if (r.status !== 0) throw new Error(`${argv.join(" ")} exited ${r.status}; see its message above`);
   let fields: Record<string, unknown>;

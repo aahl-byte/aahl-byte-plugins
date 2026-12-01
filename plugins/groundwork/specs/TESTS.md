@@ -127,7 +127,10 @@ writes a pre-push hook that runs them with `groundwork check --pre-push`, where 
 through `tests run` and is timed against its budget.
 
 A lease belongs to the process named by `--owner-pid` (the caller's parent by default) and lasts
-until `tests release db` or until that process exits. A walk or a long session that makes many
+until `tests release db`, until that process exits, or until its TTL runs out. `--ttl <min>`,
+`--tag <tag>` and `--setup <dir>` ask the pool for a longer TTL, a tagged base and a folder of setup
+SQL; `tests.db.options` says how the repo's acquire command takes each, such as
+`"ttl": ["--ttl", "{ttl}"]`, and a lease asking for one the config can't pass is refused. A walk or a long session that makes many
 requests to a running app holds one lease by passing the pid of the process that lives as long as it.
 
 ## Doctor

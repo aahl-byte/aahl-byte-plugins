@@ -142,6 +142,15 @@ test("a lease maps the pool's JSON into the repo's env names, with the prepare k
   assert.match(dotenv(l), /^WRITE_DATABASE_URI="postgres:\/\/x\/\{y\}"\nPREPARED="[0-9a-f]{16}"\nGROUNDWORK_DB_IDENTITY="pool-1"$/);
 });
 
+test("a lease passes its ttl, tag and setup through tests.db.options, and refuses one the config can't pass", () => {
+  const repo = gitRepo();
+  const acquire = [process.execPath, "-e", `console.log(JSON.stringify({identity:"pool-3",args:process.argv.slice(1).join(" ")}))`, "--"];
+  const db = { acquire, release: ["true"], env: { ARGS: "{args}" }, options: { ttl: ["--ttl", "{ttl}"], tag: ["--tag", "{tag}"] } };
+  assert.equal(lease(repo, db, process.pid, { ttl: 480, tag: "fixtures" }).env.ARGS, "--ttl 480 --tag fixtures");
+  assert.equal(lease(repo, db, process.pid).env.ARGS, "");
+  assert.throws(() => lease(repo, db, process.pid, { setup: "/sql" }), /tests\.db\.options\.setup doesn't say how the pool takes it/);
+});
+
 test("verify runs against a fresh lease's env and the clone is released either way", () => {
   const repo = gitRepo();
   const log = path.join(repo, "released.log");

@@ -76,7 +76,7 @@ test("inWorktree runs an item in a fresh worktree, writes the log the harness fi
 test("inNamedWorktree makes the named worktree once, resumes it in a later round, and never removes it", async () => {
   const w = world();
   const h = w.harness(async (rh) => [
-    await rh.inNamedWorktree("todo-42", { item: "todo-42" }, async (wt) => {
+    await rh.inNamedWorktree("todo-42", {}, async (wt) => {
       fs.writeFileSync(path.join(wt.path, "progress.txt"), rh.round);
       return { outcome: rh.round === "round-1" ? "designed" : "built" };
     }),

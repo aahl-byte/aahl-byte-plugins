@@ -112,6 +112,8 @@ export interface TestsConfig {
     prepareInputs?: string[];
     /** run against a fresh lease, with its env; exits nonzero when the clone lacks what the code reads */
     verify?: string[];
+    /** how acquire takes each lease option, appended when a lease asks for it, e.g. ttl: ["--ttl", "{ttl}"] */
+    options?: Partial<Record<"ttl" | "tag" | "setup", string[]>>;
   };
 }
 

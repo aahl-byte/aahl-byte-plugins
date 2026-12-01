@@ -194,6 +194,28 @@
               },
               "minItems": 1,
               "description": "run against a fresh lease with its env; exits nonzero when the clone lacks what the code reads"
+            },
+            "options": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "ttl": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "minItems": 1
+                },
+                "tag": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "minItems": 1
+                },
+                "setup": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "minItems": 1
+                }
+              },
+              "description": "How acquire takes each lease option, appended when a lease asks for it: ttl in minutes, the clone's tag, and a folder of setup SQL, filled as {ttl}, {tag} and {setup}."
             }
           }
         }
