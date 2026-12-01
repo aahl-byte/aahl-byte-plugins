@@ -393,6 +393,36 @@
           },
           "description": "A change tag, such as refactor, foundation or test-only, to the steps a change carrying it skips; check --tags names a change's tags."
         },
+        "relatedTest": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sources": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Globs of the changed code files that need a test, e.g. [\"app/**\", \"components/**\", \"lib/**\"]; every code file when absent."
+            },
+            "tests": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Globs of test files; *.test.* and *.spec.* files and __tests__ folders when absent. The callers step reads them too."
+            },
+            "depth": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The most imports between a unit test and the file it covers; 2 when absent, 1 means the test imports it directly."
+            },
+            "routes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "description": "A Next.js route pattern to the globs of the e2e specs that cover it, e.g. {\"/sr/[sr_id]/**\": [\"e2e/rosm-sr-*.spec.ts\"]}. * matches one path segment and ** any number; [param] segments match literally."
+            }
+          },
+          "description": "The relatedTest step: each changed source file needs a unit test that imports it, or a route that renders it mapped to an e2e spec."
+        },
         "hookBlocks": {
           "type": "integer",
           "description": "times the Stop hook blocks before letting the agent stop and report"

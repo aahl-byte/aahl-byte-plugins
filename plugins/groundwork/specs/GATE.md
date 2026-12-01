@@ -26,6 +26,19 @@ tags: [gate]
   `test` and `e2e` run through the suite runner when `tests.suites` names them, so each run is timed
   against its budget. `doors` runs the doors checker on the changed files. The rule steps run first,
   then the repo's commands side by side.
+- **relatedTest** fails each changed code file that `gate.relatedTest.sources` names (every one by
+  default) and that no test covers. A unit test covers it by importing it within `depth` imports (2
+  by default; type-only imports run nothing and don't count). An e2e spec covers it when a Next.js
+  route rendering it (an `app/` page, layout or route file, or a `pages/` file, found by walking the
+  importers up) maps in `gate.relatedTest.routes` to globs that find a spec file; an unmapped route
+  covers nothing. A pattern's `*` stands for one URL segment, `**` for any number, and `[param]`
+  segments match literally, as in `{"/sr/[sr_id]/**": ["e2e/rosm-sr-*.spec.ts"],
+  "/dashboard/v3/**": ["e2e/rosm-dashboard-*.spec.ts"]}`. `gate.relatedTest.tests` globs name the
+  test files (`*.test.*`, `*.spec.*` and `__tests__/` by default). A failure names the test to add
+  beside the file and the nearest unmapped routes, or the mapping whose globs find no spec.
+  It reads one import graph of the repo's code files, built once per check, from
+  import, export-from, dynamic `import()` and `require` specifiers resolved through
+  relative paths, extensions, index files and the root tsconfig's `baseUrl` and `paths`.
 - **Tags.** `--tags` names what kind of change this is, such as `refactor`, `foundation` or
   `test-only`, and `gate.exempt` maps each tag to the steps it skips; a skipped step passes and
   says `exempt: <tag>`. The steps computed from the change itself live one per file in

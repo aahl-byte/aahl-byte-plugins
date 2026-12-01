@@ -155,6 +155,8 @@ export interface Config {
     hookBlocks?: number;
     /** a change tag, such as refactor, to the steps a change with that tag skips */
     exempt?: Record<string, GateStep[]>;
+    /** which changed files need a test, what counts as one, and which e2e specs cover each route */
+    relatedTest?: { sources?: string[]; tests?: string[]; depth?: number; routes?: Record<string, string[]> };
     run?: string[];
     env?: Record<string, string>;
     timeoutMin?: number;
