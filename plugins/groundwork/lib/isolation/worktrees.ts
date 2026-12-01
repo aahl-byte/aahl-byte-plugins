@@ -6,7 +6,7 @@ import { git } from "../checkout.ts";
 import { depsKey, linkDeps, sweepDeps } from "./deps.ts";
 import { withLock } from "./lock.ts";
 import { leasePort } from "./ports.ts";
-import { defaultBase, gitDirOf, listTrees, mergeTargets, mustGit, Refusal, validName, writeLease, type Place, type Tree } from "./place.ts";
+import { defaultBase, gitDirOf, listTrees, mergeTargets, mustGit, mustGitLocked, type Place, Refusal, type Tree, validName, writeLease } from "./place.ts";
 
 const DAY_MS = 86_400_000;
 const DEFAULT_IDLE_DAYS = 7;
@@ -61,11 +61,11 @@ export async function createTree(place: Place, name: string, opts: NewOptions = 
 function addWorktree(place: Place, at: string, base: string, branch: string | null): boolean {
   fs.mkdirSync(place.dir, { recursive: true });
   if (!branch) {
-    mustGit(place.checkout, ["worktree", "add", "--quiet", "--detach", at, base]);
+    mustGitLocked(place, ["worktree", "add", "--quiet", "--detach", at, base]);
     return false;
   }
   const exists = git(place.checkout, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]) !== null;
-  mustGit(place.checkout, ["worktree", "add", "--quiet", ...(exists ? [at, branch] : ["--no-track", "-b", branch, at, base])]);
+  mustGitLocked(place, ["worktree", "add", "--quiet", ...(exists ? [at, branch] : ["--no-track", "-b", branch, at, base])]);
   return !exists;
 }
 
@@ -153,7 +153,7 @@ export function removeTarget(place: Place, target: string, force: boolean): Remo
 
 /** Removes the tree, and its branch unless the branch holds the only copy of a commit; returns a kept branch. */
 function removeTree(place: Place, tree: Tree): Removed["keptBranch"] {
-  mustGit(place.checkout, ["worktree", "remove", "--force", tree.path]);
+  mustGitLocked(place, ["worktree", "remove", "--force", tree.path]);
   if (!tree.branch) return null;
   const onlyHere = Number(git(place.checkout, ["rev-list", "--count", tree.branch, "--not", "--remotes"]) ?? "1");
   if (onlyHere > 0) return { branch: tree.branch, commits: onlyHere };

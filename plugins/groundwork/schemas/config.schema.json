@@ -245,6 +245,14 @@
           },
           "description": "untracked files copied into each new worktree"
         },
+        "addLock": {
+          "type": "string",
+          "description": "The lock file, relative to the main checkout, that groundwork wt holds (with flock) around git worktree add and remove, so another tool taking the same lock never collides with it; a file in the repo's git dir by default."
+        },
+        "sessionHooks": {
+          "type": "boolean",
+          "description": "false keeps this section out of every session: no Bash refusals and no gc at session start, while wt still leases ports and links the deps cache. true by default."
+        },
         "sharedDeps": {
           "type": "boolean",
           "description": "hard-link node_modules from a shared cache; the guard then refuses installs inside a worktree"

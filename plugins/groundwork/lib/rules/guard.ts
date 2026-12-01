@@ -89,32 +89,35 @@ interface BashRule {
   why: string;
 }
 
+/** The worktrees section reaches into every session unless worktrees.sessionHooks is false. */
+export const worktreesInSessions = (cfg: Config): boolean => !!cfg.worktrees && cfg.worktrees.sessionHooks !== false;
+
 const COMMAND_START = String.raw`(^|[;&|(]\s*|\b(sudo|env|exec)\s+)`;
 
 const BASH_RULES: BashRule[] = [
   {
     match: /\bgit\s+worktree\s+add\b/,
-    on: (cfg) => !!cfg.worktrees,
+    on: worktreesInSessions,
     why: "Worktrees go through groundwork wt so they land in the worktrees folder ready to run, with their own port block, and get collected: groundwork wt new <name> [--base <ref>] [--branch <b>].",
   },
   {
     match: /\bgit\s+worktree\s+remove\b/,
-    on: (cfg) => !!cfg.worktrees,
+    on: worktreesInSessions,
     why: "Remove worktrees with groundwork wt rm <name>; it refuses to drop uncommitted or unpushed work unless --force.",
   },
   {
     match: /\bgit\s+stash(\s*$|\s*[;&|]|\s+(pop|save|apply)\b)/,
-    on: (cfg) => !!cfg.worktrees,
+    on: worktreesInSessions,
     why: "The stash is shared by every worktree and session. Commit work in progress instead, or git stash push -u -m <unique-tag> and apply it by its SHA.",
   },
   {
     match: new RegExp(`${COMMAND_START}(pkill|killall)\\b`),
-    on: (cfg) => !!cfg.worktrees,
+    on: worktreesInSessions,
     why: "A pattern kill can take down the shell running it and other worktrees' servers. Find the PID (lsof -ti :<port>) and kill <pid>.",
   },
   {
     match: new RegExp(`${COMMAND_START}(npm\\s+(i|install|ci|add)|pnpm\\s+(i|install|add)|yarn(\\s+(install|add))?)(\\s|$|[;&|])`),
-    on: (cfg, inWorktree) => !!cfg.worktrees?.sharedDeps && inWorktree,
+    on: (cfg, inWorktree) => worktreesInSessions(cfg) && !!cfg.worktrees?.sharedDeps && inWorktree,
     why: "node_modules in a worktree is hard-linked from the shared deps cache, so an install here changes every worktree's packages. Change package.json and the lockfile in a commit (npm install --package-lock-only <pkg>), then make a fresh worktree.",
   },
 ];

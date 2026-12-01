@@ -103,13 +103,21 @@ async function newTree({ place, values, rest }: Ctx): Promise<number> {
 }
 
 function list({ place, values }: Ctx): number {
-  const rows = listTrees(place).map((t) => ({ name: t.name, path: t.path, branch: t.branch, port: t.lease?.port ?? null, ...treeState(place, t) }));
+  const rows = listTrees(place).map((t) => ({
+    name: t.name,
+    path: t.path,
+    branch: t.branch,
+    port: t.lease?.port ?? null,
+    locked: t.locked,
+    lockReason: t.lockReason,
+    ...treeState(place, t),
+  }));
   if (values.json) {
     console.log(JSON.stringify(rows, null, 2));
     return 0;
   }
   for (const r of rows) {
-    const flags = [r.dirty && "dirty", r.unpushed > 0 && `${r.unpushed} unpushed`, r.merged && "merged"].filter(Boolean).join(", ");
+    const flags = [r.locked && `locked${r.lockReason ? ` (${r.lockReason})` : ""}`, r.dirty && "dirty", r.unpushed > 0 && `${r.unpushed} unpushed`, r.merged && "merged"].filter(Boolean).join(", ");
     console.log(`${r.name.padEnd(28)} ${(r.branch ?? "(detached)").padEnd(40)} ${String(r.port ?? "-").padEnd(5)} idle ${r.idleDays.toFixed(1)}d ${flags}`.trimEnd());
   }
   return 0;

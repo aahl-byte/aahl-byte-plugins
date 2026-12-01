@@ -203,4 +203,6 @@ test("the Bash guard refuses what the parts that are on replace, and lets the re
   assert.match(bash("npm install lodash", "/repo/.claude/worktrees/a") ?? "", /shared deps cache/);
   for (const fine of ["npm install lodash", "echo pkill", "git stash push -u -m wip-1", "git status"]) assert.equal(bash(fine), null, fine);
   assert.equal(refusal({ tool_name: "Bash", tool_input: { command: "git worktree add x" } }, "/repo", {}, undefined), null);
+  const quiet: Config = { worktrees: { sharedDeps: true, sessionHooks: false } };
+  assert.equal(refusal({ tool_name: "Bash", tool_input: { command: "git worktree add x" }, cwd: "/repo" }, "/repo", quiet, undefined), null, "sessionHooks false turns the refusals off");
 });

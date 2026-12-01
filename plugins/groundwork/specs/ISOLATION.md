@@ -23,6 +23,11 @@ tags: [worktrees]
   - The lease is taken under a lock and recorded as `wt.json` in the worktree's git dir, so it never
     shows as untracked. With no `ports` config there are no ports.
   - A `new` that fails after git made the tree removes the tree, and the branch if it made it.
+  - `git worktree add` and `remove` run under `flock` on `worktrees.addLock` (relative to the main
+    checkout; a file in the git dir by default), so another tool taking the same lock, such as a
+    pipeline's own provisioning, never collides with groundwork on `.git/worktrees`.
+- `groundwork wt list [--json]` gives each tree's branch, port, idle time, dirty, unpushed and merged
+  state, and whether git holds it locked (`git worktree lock`) with the reason given.
 - `groundwork wt rm` refuses uncommitted changes or commits on no remote unless `--force`. A branch
   holding the only copy of a commit is kept; a folder git does not know as a worktree is removed.
 - `groundwork wt gc` removes trees whose work is merged or idle; it never drops unpushed work.
@@ -34,3 +39,6 @@ tags: [worktrees]
   - Looking at a tree (list, gc) never resets its idle time.
 - Session start runs `gc`; the WorktreeCreate and WorktreeRemove hooks route through `wt`, by
   `worktreeCreateHook`, `worktreeRemoveHook` and `gcInBackground` in lib/isolation/hooks.ts.
+- `worktrees.sessionHooks: false` keeps the section out of every session: no Bash refusals and no gc
+  at session start, while `wt` still leases ports and links the deps cache. A repo another pipeline
+  also runs in uses it, so groundwork's guard doesn't block that pipeline's commands.

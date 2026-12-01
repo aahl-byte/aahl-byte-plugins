@@ -1,5 +1,5 @@
 // Where a repo's worktrees live and what git knows of each: the ground new, list, rm, gc and port share.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { git, mainCheckout } from "../checkout.ts";
@@ -33,8 +33,9 @@ export interface Tree {
   path: string;
   head: string;
   branch: string | null;
-  /** git worktree lock: someone asked git to keep it */
+  /** git worktree lock: someone asked git to keep it, and the reason they gave */
   locked: boolean;
+  lockReason: string | null;
   lease: Lease | null;
 }
 
@@ -86,6 +87,7 @@ export function listTrees(place: Place): Tree[] {
       head: lines.find((l) => l.startsWith("HEAD "))?.slice("HEAD ".length) ?? "",
       branch,
       locked: lines.some((l) => l === "locked" || l.startsWith("locked ")),
+      lockReason: lines.find((l) => l.startsWith("locked "))?.slice("locked ".length) ?? null,
       lease: readLease(at),
     });
   }
@@ -119,9 +121,29 @@ export function writeLease(treePath: string, lease: Lease): void {
 }
 
 /** Runs git and returns its output, or refuses with git's own message. */
-export function mustGit(cwd: string, args: string[]): string {
+/**
+ * Runs a git command that changes the repo's worktree list while holding the place's worktree lock, an flock(1) on
+ * worktrees.addLock, so groundwork and any other tool taking the same lock never collide on .git/worktrees.
+ */
+export function mustGitLocked(place: Place, args: string[]): string {
+  if (!hasFlock()) return mustGit(place.checkout, args);
+  return mustGit(place.checkout, args, ["flock", addLockFile(place)]);
+}
+
+/** worktrees.addLock relative to the main checkout, or a lock in the repo's git dir. */
+export function addLockFile({ checkout, cfg }: Place): string {
+  if (cfg.worktrees?.addLock) return path.resolve(checkout, cfg.worktrees.addLock);
+  const common = git(checkout, ["rev-parse", "--path-format=absolute", "--git-common-dir"]) ?? path.join(checkout, ".git");
+  return path.join(common, "groundwork-worktree.lock");
+}
+
+let flockFound: boolean | undefined;
+const hasFlock = (): boolean => (flockFound ??= spawnSync("flock", ["--version"], { stdio: "ignore" }).status === 0);
+
+export function mustGit(cwd: string, args: string[], wrapper: string[] = []): string {
   try {
-    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+    const [program, ...rest] = [...wrapper, "git", ...args];
+    return execFileSync(program, rest, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   } catch (e) {
     const stderr = String((e as { stderr?: unknown }).stderr ?? "").trim();
     throw new Refusal(`git ${args.slice(0, 2).join(" ")} failed: ${stderr.split("\n").slice(-3).join(" ") || (e as Error).message}`);

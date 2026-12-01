@@ -54,4 +54,5 @@ tags: [rules, ratchet]
   in `guard.protect`, which come first; a protect entry's `editableBy` names the agent-tools roles that may still edit it,
   read from `AGENT_TOOLS_ROLE`. It also refuses Bash commands a part that is on replaces, naming the
   tool: `git worktree add` and `remove`, a bare `git stash`, and `pkill` or `killall` while
-  `worktrees` is on, and a package install inside a worktree while `sharedDeps` is on.
+  `worktrees` is on, and a package install inside a worktree while `sharedDeps` is on; none of them
+  while `worktrees.sessionHooks` is false.

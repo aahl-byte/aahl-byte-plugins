@@ -141,6 +141,10 @@ export interface Config {
     mergeTargets?: string[];
     copy?: string[];
     sharedDeps?: boolean;
+    /** the lock file, relative to the main checkout, held around git worktree add and remove */
+    addLock?: string;
+    /** false keeps the section's session-wide effects off: the Bash refusals and gc at session start */
+    sessionHooks?: boolean;
     idleDays?: number;
     ports?: PortsConfig;
     run?: Partial<Record<WorktreeCommand, string[]>>;

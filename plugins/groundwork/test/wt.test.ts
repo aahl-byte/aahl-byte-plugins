@@ -249,4 +249,27 @@ test("the session hooks create quietly and return the path, remove through rm's 
   assert.equal(fs.existsSync(made), false);
 
   assert.equal(gcInBackground(repoWith({})), false);
+  assert.equal(gcInBackground(repoWith({ worktrees: { sessionHooks: false } })), false, "sessionHooks false keeps gc out of session start");
+});
+
+test("list --json carries each tree's git lock and its reason", async () => {
+  const repo = repoWith({ worktrees: {} });
+  const place = placeOf(repo);
+  const kept = await createTree(place, "todo-42", { quiet: true });
+  await createTree(place, "free", { quiet: true });
+  execFileSync("git", ["worktree", "lock", "--reason", "devpipe todo 42", kept.path], { cwd: repo });
+  const [node, cli] = [process.execPath, path.join(PLUGIN, "bin/groundwork.mjs")];
+  const rows = JSON.parse(execFileSync(node, [cli, "wt", "list", "--json"], { cwd: repo, encoding: "utf8" })) as { name: string; locked: boolean; lockReason: string | null }[];
+  assert.deepEqual(rows.map((r) => [r.name, r.locked, r.lockReason]).sort(), [["free", false, null], ["todo-42", true, "devpipe todo 42"]]);
+});
+
+test("new waits for the worktree lock another tool holds with flock on worktrees.addLock", { skip: spawnSync("flock", ["--version"]).status !== 0 }, async () => {
+  const repo = repoWith({ worktrees: { addLock: ".git/pipeline-worktree.lock" } });
+  const lock = path.join(repo, ".git/pipeline-worktree.lock");
+  const holder = spawn("flock", [lock, "sleep", "0.4"]);
+  await new Promise((r) => setTimeout(r, 100));
+  const started = Date.now();
+  await createTree(placeOf(repo), "after-lock", { quiet: true });
+  holder.kill();
+  assert.ok(Date.now() - started >= 200, "the add waited for the other tool's lock");
 });
