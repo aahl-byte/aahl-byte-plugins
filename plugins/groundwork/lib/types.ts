@@ -157,6 +157,8 @@ export interface Config {
     exempt?: Record<string, GateStep[]>;
     /** which changed files need a test, what counts as one, and which e2e specs cover each route */
     relatedTest?: { sources?: string[]; tests?: string[]; depth?: number; routes?: Record<string, string[]> };
+    /** how many callers of each export whose signature changed must be in tests that ran */
+    callers?: { sample?: number };
     run?: string[];
     env?: Record<string, string>;
     timeoutMin?: number;

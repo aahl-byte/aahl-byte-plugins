@@ -423,6 +423,18 @@
           },
           "description": "The relatedTest step: each changed source file needs a unit test that imports it, or a route that renders it mapped to an e2e spec."
         },
+        "callers": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sample": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Callers of each changed export that must be in tests that ran; 3 when absent."
+            }
+          },
+          "description": "The callers step: when a change alters an exported signature, a sample of its callers must be imported by the related tests."
+        },
         "hookBlocks": {
           "type": "integer",
           "description": "times the Stop hook blocks before letting the agent stop and report"

@@ -34,11 +34,23 @@ tags: [gate]
   covers nothing. A pattern's `*` stands for one URL segment, `**` for any number, and `[param]`
   segments match literally, as in `{"/sr/[sr_id]/**": ["e2e/rosm-sr-*.spec.ts"],
   "/dashboard/v3/**": ["e2e/rosm-dashboard-*.spec.ts"]}`. `gate.relatedTest.tests` globs name the
-  test files (`*.test.*`, `*.spec.*` and `__tests__/` by default). A failure names the test to add
-  beside the file and the nearest unmapped routes, or the mapping whose globs find no spec.
-  It reads one import graph of the repo's code files, built once per check, from
-  import, export-from, dynamic `import()` and `require` specifiers resolved through
-  relative paths, extensions, index files and the root tsconfig's `baseUrl` and `paths`.
+  test files for both steps (`*.test.*`, `*.spec.*` and `__tests__/` by default). A failure names
+  the test to add beside the file and the nearest unmapped routes, or the mapping whose globs find
+  no spec.
+- **callers** compares each changed code file's exports at the base (`git show <base>:<file>`) with
+  the working tree. An export changed when it is gone, or when its type parameters, its parameters'
+  count, rest, optionality or types, or its declared return type differ; parameter names, spacing and
+  the body don't count, and a class's signature is its constructor's. For each changed export it
+  takes the files importing that name (by name, through a re-export, or by a namespace import,
+  `require` or `import()`), samples `gate.callers.sample` of them (3 by default) in a fixed
+  hash order, and fails each sampled caller that no test that ran imports, directly or through
+  others (type-only imports aside). The tests that ran are the ones `testRelated` runs, as
+  `jest --findRelatedTests` picks them: each changed test file and each test file importing a
+  changed file, directly or through others. A failure names the export, its old and new
+  signature, and the untested callers.
+- Both steps read one import graph of the repo's code files, built once per check, from import,
+  export-from, dynamic `import()` and `require` specifiers resolved through relative paths,
+  extensions, index files and the root tsconfig's `baseUrl` and `paths`.
 - **Tags.** `--tags` names what kind of change this is, such as `refactor`, `foundation` or
   `test-only`, and `gate.exempt` maps each tag to the steps it skips; a skipped step passes and
   says `exempt: <tag>`. The steps computed from the change itself live one per file in

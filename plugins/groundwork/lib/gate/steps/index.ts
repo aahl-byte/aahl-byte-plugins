@@ -2,6 +2,7 @@
 import type { Change } from "../../diff.ts";
 import type { CheckOptions, Failure } from "../check.ts";
 import type { Config, GateStep } from "../../types.ts";
+import { callers } from "./callers.ts";
 import { relatedTest } from "./related-test.ts";
 
 /** What a change step reads: the checkout, its config, the change and the check's options. */
@@ -19,4 +20,5 @@ export type ChangeStep = (ctx: StepContext) => Promise<StepOutcome>;
 
 export const CHANGE_STEPS: Partial<Record<GateStep, ChangeStep>> = {
   relatedTest,
+  callers,
 };
