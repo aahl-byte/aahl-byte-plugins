@@ -155,6 +155,13 @@ test("every export form is read: arrow consts, typed consts, overloads, classes,
   });
 });
 
+test("an export moved to another module and passed on is no change here; the module defining it is judged instead", () => {
+  const before = "export function f(a: string) {}\nexport function g(a: string) {}\nexport function h(a: string) {}";
+  const after = 'import { f } from "./f";\nexport { f };\nexport { g } from "./g";\nexport * from "./h";';
+  assert.deepEqual(changes(before, after), []);
+  assert.deepEqual(changes(after, before), []);
+});
+
 test("a file that doesn't parse has no shapes, and JSX parses in .tsx and .js files", () => {
   assert.equal(exportShapes("export function (", "m.ts"), null);
   assert.ok(exportShapes("export const C = () => <div />;", "m.tsx")?.has("C"));

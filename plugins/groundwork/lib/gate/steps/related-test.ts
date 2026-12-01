@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Failure } from "../check.ts";
 import { changeGraph, importersOf, isCode } from "../imports.ts";
-import { matchesAny, testGlobs } from "../test-files.ts";
+import { fileMatcher, testGlobs } from "../test-files.ts";
 import type { ChangeStep } from "./index.ts";
 
 const DEFAULT_SOURCES = ["**"];
@@ -28,8 +28,9 @@ interface RouteMapping {
 
 export const relatedTest: ChangeStep = async ({ checkout, cfg, change }) => {
   const settings = cfg.gate?.relatedTest ?? {};
-  const tests = testGlobs(cfg);
-  const sources = change.files.filter((f) => isCode(f) && matchesAny(f, settings.sources ?? DEFAULT_SOURCES) && !matchesAny(f, tests) && fs.existsSync(path.join(checkout, f)));
+  const isTest = fileMatcher(testGlobs(cfg));
+  const isSource = fileMatcher(settings.sources ?? DEFAULT_SOURCES);
+  const sources = change.files.filter((f) => isCode(f) && isSource(f) && !isTest(f) && fs.existsSync(path.join(checkout, f)));
   if (!sources.length) return { skipped: "no changed source file" };
   const graph = changeGraph(checkout, change);
   const depth = settings.depth ?? DEFAULT_DEPTH;
@@ -37,7 +38,7 @@ export const relatedTest: ChangeStep = async ({ checkout, cfg, change }) => {
   const failures: Failure[] = [];
   for (const file of sources) {
     const importers = importersOf(graph, file);
-    const unitTested = [...importers].some(([importer, d]) => d <= depth && matchesAny(importer, tests));
+    const unitTested = [...importers].some(([importer, d]) => d <= depth && isTest(importer));
     if (unitTested) continue;
     const routes = routesReaching(file, importers);
     const e2eTested = routes.some((r) => mappingsOf(r.route).some((m) => m.specs.length));
@@ -82,7 +83,7 @@ export function routeOf(file: string): string | null {
 
 /** Looks up the route map's entries for a route, each with the spec files its globs match among `files`. */
 function routeMappings(routes: Record<string, string[]>, files: string[]): (route: string) => RouteMapping[] {
-  const entries = Object.entries(routes).map(([pattern, globs]) => ({ pattern, globs, specs: files.filter((f) => matchesAny(f, globs)) }));
+  const entries = Object.entries(routes).map(([pattern, globs]) => ({ pattern, globs, specs: files.filter(fileMatcher(globs)) }));
   return (route) => entries.filter((e) => routeMatches(route, e.pattern));
 }
 
@@ -122,7 +123,7 @@ function missingTest(file: string, depth: number, routes: ReachedRoute[], mappin
   const more = routes.length > ROUTES_NAMED ? ` and ${routes.length - ROUTES_NAMED} more` : "";
   return {
     ...failure,
-    message: `no test imports ${file} ${within}, and none of the routes rendering it (${named.join(", ")}${more}) maps to an e2e spec in gate.relatedTest.routes`,
+    message: `no test imports ${file} ${within}, and none of the routes importing it (${named.join(", ")}${more}) maps to an e2e spec in gate.relatedTest.routes`,
     fix: `add ${test} that imports ${file}, or map ${named[0]} in gate.relatedTest.routes to the e2e spec that covers it`,
   };
 }

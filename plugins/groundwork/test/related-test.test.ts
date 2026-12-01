@@ -71,7 +71,7 @@ test("a file whose route maps to an existing e2e spec passes; an unmapped route 
 
   const unmapped: Config = { gate: { relatedTest: { sources: ["components/**"], routes: { "/ro/**": ["e2e/ro-*.spec.ts"] } } } };
   const [f] = failures(await check(repo, unmapped));
-  assert.match(f.message, /none of the routes rendering it \(\/sr\/\[sr_id\]\/info\) maps to an e2e spec in gate.relatedTest.routes/);
+  assert.match(f.message, /none of the routes importing it \(\/sr\/\[sr_id\]\/info\) maps to an e2e spec in gate.relatedTest.routes/);
 
   const empty: Config = { gate: { relatedTest: { sources: ["components/**"], routes: { "/sr/*/info": ["e2e/missing.spec.ts"] } } } };
   const [g] = failures(await check(repo, empty));

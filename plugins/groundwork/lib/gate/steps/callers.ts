@@ -1,28 +1,31 @@
 // The callers step: when a change alters an exported signature, a sample of the export's callers must be in the
 // tests that ran for the change.
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { git } from "../../checkout.ts";
 import type { Failure } from "../check.ts";
 import { changedExports, exportShapes, type ChangedExport } from "../exports.ts";
 import { changeGraph, importersOf, isCode, type ImportGraph } from "../imports.ts";
-import { matchesAny, relatedTests, testGlobs } from "../test-files.ts";
+import { fileMatcher, relatedTests, testGlobs } from "../test-files.ts";
 import type { ChangeStep } from "./index.ts";
 
 const DEFAULT_SAMPLE = 3;
 
 export const callers: ChangeStep = async ({ checkout, cfg, change, opts }) => {
   const tests = testGlobs(cfg);
-  const code = change.files.filter((f) => isCode(f) && !matchesAny(f, tests));
-  const altered = code.flatMap((file) => alteredExports(checkout, change.base, file, !!opts.staged).map((exp) => ({ file, ...exp })));
+  const isTest = fileMatcher(tests);
+  const code = change.files.filter((f) => isCode(f) && !isTest(f));
+  const before = blobs(checkout, code.map((f) => `${change.base}:${f}`));
+  const after = opts.staged ? blobs(checkout, code.map((f) => `:${f}`)) : code.map((f) => readIfPresent(path.join(checkout, f)));
+  const altered = code.flatMap((file, i) => alteredExports(file, before[i], after[i]).map((exp) => ({ file, ...exp })));
   if (!altered.length) return { skipped: "no exported signature changed" };
   const graph = changeGraph(checkout, change);
-  const ran = relatedTests(graph, change.files, tests);
+  const ran = relatedTests(graph, change.files, isTest);
   const size = cfg.gate?.callers?.sample ?? DEFAULT_SAMPLE;
   const failures: Failure[] = [];
   for (const exp of altered) {
-    const all = callersOf(graph, exp.file, exp.name).filter((f) => !matchesAny(f, tests));
+    const all = callersOf(graph, exp.file, exp.name).filter((f) => !isTest(f));
     const sampled = sample(all, size, `${exp.file}#${exp.name}`);
     const untested = sampled.filter((caller) => !inRanTest(graph, caller, ran));
     if (untested.length) failures.push(untestedCallers(exp, sampled.length, all.length, untested));
@@ -35,10 +38,8 @@ export const callers: ChangeStep = async ({ checkout, cfg, change, opts }) => {
  * the working tree's (the index's when staged). A file new to the change, or one that doesn't parse, has none here:
  * nobody calls it yet, and the typecheck reports a parse error.
  */
-function alteredExports(checkout: string, base: string, file: string, staged: boolean): ChangedExport[] {
-  const before = git(checkout, ["show", `${base}:${file}`]);
+function alteredExports(file: string, before: string | null, after: string | null): ChangedExport[] {
   if (before === null) return [];
-  const after = staged ? git(checkout, ["show", `:${file}`]) : readIfPresent(path.join(checkout, file));
   const was = exportShapes(before, file);
   const now = exportShapes(after ?? "", file);
   if (!was || !now) return [];
@@ -47,6 +48,27 @@ function alteredExports(checkout: string, base: string, file: string, staged: bo
 
 function readIfPresent(file: string): string | null {
   return fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
+}
+
+/** Each object's text, such as `main:lib/db.ts`, read in one git process; null for one git doesn't have. */
+function blobs(checkout: string, objects: string[]): (string | null)[] {
+  if (!objects.length) return [];
+  const out = execFileSync("git", ["cat-file", "--batch"], { cwd: checkout, input: objects.join("\n") + "\n", maxBuffer: 256 * 1024 * 1024 });
+  const texts: (string | null)[] = [];
+  let at = 0;
+  for (let i = 0; i < objects.length; i++) {
+    const headerEnd = out.indexOf(10, at);
+    const header = out.toString("utf8", at, headerEnd).split(" ");
+    at = headerEnd + 1;
+    if (header[1] !== "blob") {
+      texts.push(null);
+      continue;
+    }
+    const size = Number(header[2]);
+    texts.push(out.toString("utf8", at, at + size));
+    at += size + 1;
+  }
+  return texts;
 }
 
 /**

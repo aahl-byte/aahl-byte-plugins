@@ -8,9 +8,12 @@ export interface ExportShape {
   name: string;
   /** as people read it, such as `(id: string, opts?: Options): Promise<Row>` */
   signature: string;
-  /** the signature without parameter names or spacing: what a caller depends on */
-  key: string;
+  /** the signature without parameter names or spacing: what a caller depends on; null when another module defines it */
+  key: string | null;
 }
+
+/** The entry standing for every name an `export * from` passes on. */
+const STAR = "*";
 
 /** An export whose callers may break: its signature at the base, and at head (null once removed). */
 export interface ChangedExport {
@@ -22,12 +25,17 @@ export interface ChangedExport {
 type Callable = TSESTree.FunctionLike | TSESTree.TSFunctionType | TSESTree.ClassDeclaration | TSESTree.ClassExpression;
 
 const NOT_CALLABLE = { signature: "", key: "" };
+const DEFINED_ELSEWHERE = { signature: "", key: null };
 
-/** The exports `before` had that `after` removed or whose signature it changed. */
+/**
+ * The exports `before` had that `after` removed or whose signature it changed. An export passed on from another
+ * module, on either side, is that module's to judge.
+ */
 export function changedExports(before: Map<string, ExportShape>, after: Map<string, ExportShape>): ChangedExport[] {
   const out: ChangedExport[] = [];
   for (const [name, was] of before) {
-    const now = after.get(name);
+    const now = after.get(name) ?? after.get(STAR);
+    if (was.key === null || now?.key === null) continue;
     if (!now) out.push({ name, was: was.signature, now: null });
     else if (now.key !== was.key) out.push({ name, was: was.signature, now: now.signature });
   }
@@ -36,7 +44,8 @@ export function changedExports(before: Map<string, ExportShape>, after: Map<stri
 
 /**
  * A module's exports by exported name, `default` included; null when the source does not parse. A function's
- * signature is its type parameters, parameters and declared return type; a class's is its constructor's.
+ * signature is its type parameters, parameters and declared return type; a class's is its constructor's. An export
+ * passed on from another module has a null key, and `*` stands for the names an `export * from` passes on.
  */
 export function exportShapes(source: string, file: string): Map<string, ExportShape> | null {
   let program: TSESTree.Program;
@@ -46,7 +55,9 @@ export function exportShapes(source: string, file: string): Map<string, ExportSh
     return null;
   }
   const locals = new Map<string, Callable[]>();
+  const imported = new Set<string>();
   const exported = new Map<string, string | Callable | null>();
+  const elsewhere = new Set<string>();
   const declare = (decl: TSESTree.Node, exportedToo: boolean) => {
     for (const [name, callable] of declaredNames(decl)) {
       if (callable) locals.set(name, [...(locals.get(name) ?? []), callable]);
@@ -54,9 +65,12 @@ export function exportShapes(source: string, file: string): Map<string, ExportSh
     }
   };
   for (const node of program.body) {
-    if (node.type === "ExportNamedDeclaration") {
+    if (node.type === "ImportDeclaration") for (const spec of node.specifiers) imported.add(spec.local.name);
+    else if (node.type === "ExportAllDeclaration") elsewhere.add(node.exported ? nameOf(node.exported) : STAR);
+    else if (node.type === "ExportNamedDeclaration") {
       if (node.declaration) declare(node.declaration, true);
-      else if (!node.source) for (const spec of node.specifiers) exported.set(nameOf(spec.exported), nameOf(spec.local));
+      else if (node.source) for (const spec of node.specifiers) elsewhere.add(nameOf(spec.exported));
+      else for (const spec of node.specifiers) exported.set(nameOf(spec.exported), nameOf(spec.local));
     } else if (node.type === "ExportDefaultDeclaration") {
       const d = node.declaration;
       if (d.type === "Identifier") exported.set("default", d.name);
@@ -68,9 +82,11 @@ export function exportShapes(source: string, file: string): Map<string, ExportSh
   }
   const shapes = new Map<string, ExportShape>();
   for (const [name, target] of exported) {
+    if (typeof target === "string" && imported.has(target)) elsewhere.add(name);
     const callables = typeof target === "string" ? (locals.get(target) ?? []) : target ? [target] : [];
     shapes.set(name, { name, ...shapeOf(source, callables) });
   }
+  for (const name of elsewhere) shapes.set(name, { name, ...DEFINED_ELSEWHERE });
   return shapes;
 }
 
