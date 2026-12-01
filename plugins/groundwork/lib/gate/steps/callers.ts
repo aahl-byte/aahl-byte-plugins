@@ -13,9 +13,9 @@ import type { ChangeStep } from "./index.ts";
 const DEFAULT_SAMPLE = 3;
 
 export const callers: ChangeStep = async ({ checkout, cfg, change, opts }) => {
-  const tests = testGlobs(cfg);
-  const isTest = fileMatcher(tests);
+  const isTest = fileMatcher(testGlobs(cfg));
   const code = change.files.filter((f) => isCode(f) && !isTest(f));
+  // each file at the base, and as the change leaves it: in the working tree, or in the index when staged
   const before = blobs(checkout, code.map((f) => `${change.base}:${f}`));
   const after = opts.staged ? blobs(checkout, code.map((f) => `:${f}`)) : code.map((f) => readIfPresent(path.join(checkout, f)));
   const altered = code.flatMap((file, i) => alteredExports(file, before[i], after[i]).map((exp) => ({ file, ...exp })));
@@ -34,9 +34,8 @@ export const callers: ChangeStep = async ({ checkout, cfg, change, opts }) => {
 };
 
 /**
- * The exports of `file` that the change removed or whose signature it changed, comparing the base's version with
- * the working tree's (the index's when staged). A file new to the change, or one that doesn't parse, has none here:
- * nobody calls it yet, and the typecheck reports a parse error.
+ * The exports of `file` that the change removed or whose signature it changed. A file new to the change (no
+ * `before`), or one that doesn't parse, has none here: nobody calls it yet, and the typecheck reports a parse error.
  */
 function alteredExports(file: string, before: string | null, after: string | null): ChangedExport[] {
   if (before === null) return [];
