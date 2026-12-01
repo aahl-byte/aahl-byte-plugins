@@ -16,6 +16,7 @@
   },
   "tests": {
     "unit": "vitest",
+    "unitConfig": "vitest.config.mts",
     "e2e": "playwright",
     "e2eConfig": "e2e/playwright.config.ts",
     "e2eSpecDir": "e2e"
