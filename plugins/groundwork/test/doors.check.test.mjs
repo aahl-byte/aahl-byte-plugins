@@ -25,6 +25,20 @@ test("a declared authority that is also observed appears once, with the declared
   ]);
 });
 
+test("a declared door whose file is also observed under another name is one authority, keeping the declared why", () => {
+  const repo = fixtureRepo("doors", (dir) => {
+    const file = path.join(dir, "doors/flags.json");
+    const data = JSON.parse(fs.readFileSync(file, "utf8"));
+    data.flags[0].authorities.push({ door: "Input", file: "src/components/ui/input.tsx", why: "the styled base for every text field" });
+    fs.writeFileSync(file, JSON.stringify(data));
+  });
+  assert.deepEqual(flag(checkFlags(repo), "raw-input").authorities, [
+    { door: "NoteComposer", file: "src/components/NoteComposer.tsx", why: "a note that sends on Enter and saves itself", source: "declared" },
+    { door: "Input", file: "src/components/ui/input.tsx", why: "the styled base for every text field", source: "declared" },
+    { door: "TextInput", file: "src/components/TextInput.tsx", why: "standalone text, e.g. search boxes and toolbars", source: "observed" },
+  ]);
+});
+
 test("each authority's purpose comes from its why: the meta export, a why comment, or its door folder", () => {
   const whys = Object.fromEntries(flag(checkFlags(fixtureRepo()), "raw-input").authorities.map((a) => [a.door, a.why]));
   assert.deepEqual(whys, {
