@@ -153,6 +153,8 @@ export interface Config {
     /** globs narrowing the changed files a per-file step (lint, testRelated) is given */
     files?: Partial<Record<GateStep, string[]>>;
     hookBlocks?: number;
+    /** the spec files the specOwner step reads, each owning the files its frontmatter `sources:` lists */
+    specOwner?: { specs?: string[] };
     /** a change tag, such as refactor, to the steps a change with that tag skips */
     exempt?: Record<string, GateStep[]>;
     run?: string[];

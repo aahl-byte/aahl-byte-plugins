@@ -385,6 +385,14 @@
           },
           "description": "Globs narrowing the changed files lint and testRelated are given, e.g. [\"**/*.{ts,tsx}\"]; all changed files when absent."
         },
+        "specOwner": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "specs": { "type": "array", "items": { "type": "string" } }
+          },
+          "description": "The spec files the specOwner step reads (specs/**/*.md by default); each owns the files its frontmatter sources: globs match."
+        },
         "exempt": {
           "type": "object",
           "additionalProperties": {

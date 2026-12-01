@@ -24,7 +24,10 @@ tags: [gate]
   (TESTS.md). `typecheck` and `build` run the repo's command whole. `lint` and `testRelated` are given
   the changed files that `gate.files.<step>` globs let through, and pass as skipped when none are.
   `test` and `e2e` run through the suite runner when `tests.suites` names them, so each run is timed
-  against its budget. `doors` runs the doors checker on the changed files. The rule steps run first,
+  against its budget. `doors` runs the doors checker on the changed files. `specOwner` reads each spec's
+  frontmatter `sources:` globs (`gate.specOwner.specs`, `specs/**/*.md` by default) and fails when
+  the most specific spec owning a changed file didn't change with it; a spec whose glob is broader
+  never has to change, and a file no spec owns passes. The rule steps run first,
   then the repo's commands side by side.
 - **Tags.** `--tags` names what kind of change this is, such as `refactor`, `foundation` or
   `test-only`, and `gate.exempt` maps each tag to the steps it skips; a skipped step passes and
