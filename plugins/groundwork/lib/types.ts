@@ -256,12 +256,16 @@ export interface Rh {
   round: string;
   base: string;
   keep: boolean;
+  /** folders searched for a session's brief before groundwork's own */
+  briefs: string[];
   worktrees: Worktrees;
   log(msg: string): void;
   /** The round's saved cache.json over `empty`, or `empty` when the round has none. */
   loadCache<C extends object>(empty: C): C;
   saveCache(cache: object): void;
   inWorktree<L extends RunLine>(stem: string, log: L, fn: (wt: Wt) => Promise<Ended>): Promise<L>;
+  /** Like inWorktree, in the worktree called `name`, made when missing and never removed, so later rounds resume in it. */
+  inNamedWorktree<L extends RunLine>(name: string, log: L, fn: (wt: Wt) => Promise<Ended>): Promise<L>;
   session<T>(meta: JobMeta, spec: AskSpec<T> & { accept: (answer: unknown) => Verdict<T> }): Promise<Asked<T> & { answer: T }>;
   session<T>(meta: JobMeta, spec: AskSpec<T>): Promise<Asked<T>>;
 }
@@ -288,6 +292,8 @@ export interface Harness {
   name: string;
   usage: string;
   list: { flag: string; does: string };
+  /** a folder of the harness's own briefs, searched before groundwork's */
+  briefs?: string;
   prepare(opts: HarnessOptions, io: Io): Promise<RoundParams & { cfg: Config; base: string }>;
   /** Runs the round and returns the latest line of every item. */
   run(rh: Rh, params: RoundParams): Promise<RunLine[]>;

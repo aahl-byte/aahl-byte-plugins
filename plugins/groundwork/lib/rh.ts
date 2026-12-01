@@ -10,7 +10,16 @@ const CONVENTIONAL = /^[a-z]+(\([^)]+\))?!?: \S/;
 
 export const fill = (argv: string[], vars: Record<string, string>): string[] => argv.map((a) => a.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m));
 export const tail = (text: string | null | undefined, n = 40): string => (text ?? "").trim().split("\n").slice(-n).join("\n");
-export const brief = (name: string): string => fs.readFileSync(path.join(PLUGIN, "briefs", `${name}.md`), "utf8");
+/** groundwork's own briefs, searched after any folder a consumer's harness names. */
+export const GROUNDWORK_BRIEFS = path.join(PLUGIN, "briefs");
+
+/** The brief `<name>.md` from the first of `dirs` that has it, then groundwork's own; an error names every folder searched. */
+export function brief(name: string, dirs: string[] = []): string {
+  const searched = [...dirs, GROUNDWORK_BRIEFS];
+  const file = searched.map((d) => path.join(d, `${name}.md`)).find((f) => fs.existsSync(f));
+  if (!file) throw new Error(`no brief ${name}.md in ${searched.join(", ")}`);
+  return fs.readFileSync(file, "utf8");
+}
 export const groundwork = (...args: string[]): string[] => [process.execPath, CLI, ...args];
 
 /** A schema from schemas/, a fresh copy each call, without the fields --json-schema does not take. */

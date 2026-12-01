@@ -28,7 +28,7 @@ export async function askSession<T>(rh: Rh, meta: JobMeta, { schema, prompt = ""
     schema,
     addDirs: [rh.rec.dir],
     ...(base ? { env: gateEnv(rh.cfg, base) } : {}),
-    prompt: [brief(briefName), prompt].filter(Boolean).join("\n"),
+    prompt: [brief(briefName, rh.briefs), prompt].filter(Boolean).join("\n"),
     logFile: rh.rec.sessionLog(log ?? kind),
   };
   rh.log(`${kind} session (${settings.model}, ${settings.effort})`);

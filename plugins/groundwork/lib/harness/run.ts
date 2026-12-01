@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { askSession } from "./session.ts";
-import { inWorktree } from "./worktree.ts";
+import { inNamedWorktree, inWorktree } from "./worktree.ts";
 import { worktrees } from "../rh.ts";
 import { storePath } from "../store.ts";
 import { runProgram, runSession } from "../sessions.ts";
@@ -46,7 +46,25 @@ export function roundRecords(root: string, round: string): Records {
 }
 
 /** The `rh` a round's harness and jobs share. */
-export function makeRh({ io, cfg, rec, repo, round, base, keep }: { io: Io; cfg: Config; rec: Records; repo: string; round: string; base: string; keep: boolean }): Rh {
+export function makeRh({
+  io,
+  cfg,
+  rec,
+  repo,
+  round,
+  base,
+  keep,
+  briefs = [],
+}: {
+  io: Io;
+  cfg: Config;
+  rec: Records;
+  repo: string;
+  round: string;
+  base: string;
+  keep: boolean;
+  briefs?: string[];
+}): Rh {
   const cacheFile = rec.file("cache.json");
   const rh: Rh = {
     io,
@@ -56,11 +74,13 @@ export function makeRh({ io, cfg, rec, repo, round, base, keep }: { io: Io; cfg:
     round,
     base,
     keep,
+    briefs,
     worktrees: worktrees(io, repo, cfg, base),
     log: (msg) => io.log(`${round}: ${msg}`),
     loadCache: (empty) => (fs.existsSync(cacheFile) ? { ...empty, ...JSON.parse(fs.readFileSync(cacheFile, "utf8")) } : empty),
     saveCache: (cache) => rec.write("cache.json", cache),
     inWorktree: (stem, log, fn) => inWorktree(rh, stem, log, fn),
+    inNamedWorktree: (name, log, fn) => inNamedWorktree(rh, name, log, fn),
     session: (meta, spec) => askSession(rh, meta, spec),
   };
   return rh;
@@ -72,7 +92,7 @@ export async function runHarness(def: Harness, opts: HarnessOptions, io: Io = re
   const root = opts.out ?? storePath(opts.repo, "rounds", def.name);
   const round = opts.round ?? nextRound(root);
   const rec = roundRecords(root, round);
-  const rh = makeRh({ io, cfg, rec, repo: opts.repo, round, base, keep: Boolean(opts.keep) });
+  const rh = makeRh({ io, cfg, rec, repo: opts.repo, round, base, keep: Boolean(opts.keep), briefs: def.briefs ? [def.briefs] : [] });
   const lines = await def.run(rh, params);
   return { roundDir: rec.dir, lines };
 }

@@ -73,6 +73,43 @@ test("inWorktree runs an item in a fresh worktree, writes the log the harness fi
   assert.deepEqual(w.calls.filter((c) => c.startsWith("git wt rm")), ["git wt rm t-a"]);
 });
 
+test("inNamedWorktree makes the named worktree once, resumes it in a later round, and never removes it", async () => {
+  const w = world();
+  const h = w.harness(async (rh) => [
+    await rh.inNamedWorktree("todo-42", { item: "todo-42" }, async (wt) => {
+      fs.writeFileSync(path.join(wt.path, "progress.txt"), rh.round);
+      return { outcome: rh.round === "round-1" ? "designed" : "built" };
+    }),
+  ]);
+  await runHarness(h, { repo: w.repo }, w.io);
+  await runHarness(h, { repo: w.repo }, w.io);
+  const lines = readLines(path.join(w.store, "rounds/t/runs.jsonl"));
+  assert.deepEqual(lines.map((l) => [l.round, l.branch, l.outcome]), [["round-1", "todo-42", "designed"], ["round-2", "todo-42", "built"]]);
+  assert.deepEqual(w.calls.filter((c) => c.startsWith("git wt")), ["git wt new todo-42"]);
+  assert.equal(fs.readFileSync(path.join(w.repo, ".claude/worktrees/todo-42/progress.txt"), "utf8"), "round-2");
+});
+
+test("a session's brief comes from the harness's own brief folder first, then groundwork's", async () => {
+  const w = world();
+  const briefs = tmpDir();
+  fs.writeFileSync(path.join(briefs, "consumer-plan.md"), "# Plan the todo\n");
+  const specs: SessionSpec[] = [];
+  const io = { ...w.io, session: async (s: SessionSpec) => (specs.push(s), answered({})) };
+  const meta = (brief: string): JobMeta => ({ id: `c.${brief}`, why: "", effects: [], brief, session: { tools: ["Read"], model: "sonnet", effort: "low", timeoutMin: 1 } });
+  const h = w.harness(
+    async (rh) => {
+      await rh.session(meta("consumer-plan"), { cwd: w.repo, schema: {} });
+      await rh.session(meta("tune-classify"), { cwd: w.repo, schema: {} });
+      await assert.rejects(rh.session(meta("missing"), { cwd: w.repo, schema: {} }), new RegExp(`no brief missing\\.md in ${briefs}`));
+      return [];
+    },
+    { briefs },
+  );
+  await runHarness(h, { repo: w.repo }, io);
+  assert.match(specs[0].prompt, /^# Plan the todo/);
+  assert.match(specs[1].prompt, /classif/i);
+});
+
 test("--keep keeps every worktree", async () => {
   const w = world();
   const h = w.harness(async (rh) => [await rh.inWorktree("t-a", {}, async () => ({ outcome: "shipped" }))]);

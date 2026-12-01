@@ -1,4 +1,5 @@
-// Runs one item in its own worktree and writes the item's runs.jsonl line.
+// Runs one item in a worktree, a fresh one or a long-lived one by name, and writes the item's runs.jsonl line.
+import fs from "node:fs";
 import type { Ended, Rh, RunLine, Wt } from "../types.ts";
 
 /**
@@ -36,5 +37,31 @@ export async function inWorktree<L extends RunLine>(rh: Rh, stem: string, log: L
   // ts and round lead the line, ahead of the fields the harness set first.
   rh.rec.append({ ts: log.ts, round: log.round, ...log });
   rh.log(`${stem} ${log.outcome}${log.pr ? ` ${log.pr}` : ""}`);
+  return log;
+}
+
+/**
+ * Runs an item in the worktree called `name`: made when it is missing, reused as it stands when it exists, and never
+ * removed, so a later round or stage resumes the same work; `wt gc` collects it once its work is merged or idle.
+ * Writes `log` to runs.jsonl however the item ends, as inWorktree does; a throw is recorded as outcome error.
+ */
+export async function inNamedWorktree<L extends RunLine>(rh: Rh, name: string, log: L, fn: (wt: Wt) => Promise<Ended>): Promise<L> {
+  log.ts = rh.io.now().toISOString();
+  log.round = rh.round;
+  const wt: Wt = { branch: name, path: rh.worktrees.at(name) };
+  log.branch = wt.branch;
+  log.worktree = wt.path;
+  try {
+    if (!fs.existsSync(wt.path)) await rh.worktrees.create(name);
+    const ended = await fn(wt);
+    log.outcome = ended.outcome;
+    if (ended.error) log.error = ended.error;
+  } catch (err) {
+    log.outcome = "error";
+    log.error = (err as Error).message;
+  }
+  log.finished = rh.io.now().toISOString();
+  rh.rec.append({ ts: log.ts, round: log.round, ...log });
+  rh.log(`${name} ${log.outcome}${log.pr ? ` ${log.pr}` : ""}`);
   return log;
 }

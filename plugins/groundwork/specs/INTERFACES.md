@@ -65,6 +65,8 @@ these exports; each changes only with a note in this section.
 | `runHarness(def, opts, io?)`, `harnessCli(def, argv)` | `lib/harness/run.ts`, `lib/harness/cli.ts` | one round of a `Harness`, with the flags above |
 | `Harness`, `Rh`, `RunLine`, `Ended`, `JobMeta`, `Verdict` | `lib/types.ts` | the shapes a harness, its jobs and their sessions use |
 | `rh.inWorktree`, `rh.session`, `rh.loadCache`, `rh.saveCache` | the `rh` a round is given | an item in a fresh worktree, a schema-checked session with one retry, and the round's cache |
+| `rh.inNamedWorktree(name, log, fn)` | the `rh` a round is given | an item in the worktree called `name`, made when missing and never removed, so a later round or stage resumes it; `wt gc` collects it once merged or idle |
+| `Harness.briefs` | `lib/types.ts` | a folder of the harness's own briefs; a session's `meta.brief` is looked up there first, then in groundwork's `briefs/` |
 | `runCheck`, `CheckReport`, `CHECK_VERSION` | `lib/gate/check.ts` | the gate in process, with the report above |
 | `projectKey`, `projectDir`, `storePath` | `lib/store.ts` | the project store |
 
