@@ -27,12 +27,12 @@ On first use the launcher installs the MCP SDK and zod from the pinned lockfile 
 
 | Role | Built-in | MCP tools |
 |---|---|---|
-| `dev` | Read, Edit, Write, Grep, Glob | Test, Check, Git_Status, Git_Diff, Todo_Get, Todo_List, Todo_Note, Todo_Log, RequestTool |
-| `verify` | Read, Grep, Glob | Test, Check, Git_Status, Git_Diff, E2E, Todo_Get, Todo_List, RequestTool, the Playwright browser tools |
-| `cleanup` | Read, Edit, Write, Grep, Glob | Test, Check, E2E, Git_Status, Git_Diff, Groundwork_DoorsCheck, Groundwork_CleanupReport, RequestTool |
-
-`cleanup` is the role groundwork's cleanup harness gives each cleaner session: one triaged item, no shell, and the doors flag checker and cleanup report as typed tools.
+| `dev` | Read, Edit, Write, Grep, Glob | Test, Check, Build, the git reads, Todo_Get, Todo_List, Todo_Note, Todo_Log, RequestTool |
+| `verify` | Read, Grep, Glob | Test, Check, Build, the git reads, E2E, Todo_Get, Todo_List, RequestTool, the Playwright browser tools |
+| `cleanup` | Read, Edit, Write, Grep, Glob | Test, Check, Build, E2E, the git reads, Groundwork_DoorsCheck, Groundwork_CleanupReport, RequestTool |
 | `ops` | Read, Grep, Glob | every todo tool, every jira tool, every wt-session tool, RequestTool |
+
+The git reads are Git_Status, Git_Diff, Git_Log, Git_Show and Git_Blame. `cleanup` is the role groundwork's cleanup harness gives each cleaner session: one triaged item, no shell, and the doors flag checker and cleanup report as typed tools.
 
 A role is a JSON file in `roles/`. Each MCP server starts with `--only <its tools>`, so a tool the role lacks is never listed to the model.
 
@@ -49,6 +49,7 @@ Each repo states its own commands in `.claude/agent-tools.json`. A worktree with
 ```json
 {
   "gate": ["npm", "run", "check"],
+  "build": ["npm", "run", "build"],
   "test": {
     "run": ["npx", "vitest", "run"],
     "related": ["npx", "vitest", "related", "--run"]
@@ -63,11 +64,23 @@ Each repo states its own commands in `.claude/agent-tools.json`. A worktree with
 }
 ```
 
-`{worktree}` is the worktree folder's name and `{cwd}` its path. Test adds `--reporter=json` to the vitest command; E2E adds `--reporter=json`, the project and the spec, and sets `portEnv` to the port.
+`{worktree}` is the worktree folder's name and `{cwd}` its path. Test adds `--reporter=json` to the vitest command; E2E adds `--reporter=json`, the project and the spec, and sets `portEnv` to the port. Build runs `build` as written.
+
+Two optional `e2e` keys prepare the app before the specs:
+
+```json
+"e2e": {
+  "build": ["npm", "run", "build"],
+  "env": { "VERCEL_ENV": "preview" }
+}
+```
+
+- **Adding `e2e.build`** runs it before every E2E call; a failed build ends the call with the build's errors and runs no spec. With no `e2e.build`, E2E goes straight to the specs.
+- **Adding `e2e.env`** sets those variables for both the build and the specs. `portEnv` and Playwright's report path win over a key of the same name.
 
 ## Output and the ledger
 
-Every tool returns a status line, then failures, then anything else, cut at 200 lines or 24 KB with a note saying how much was cut. Test and E2E return failures only, each as `file:line`, test name and message. Connection strings, URL credentials, tokens and `*_PASSWORD=`-style values are redacted from all output.
+Every tool returns a status line, then failures, then anything else, cut at 200 lines or 24 KB with a note saying how much was cut. Test and E2E return failures only, each as `file:line`, test name and message. Build returns each error line with the six lines after it. Connection strings, URL credentials, tokens and `*_PASSWORD=`-style values are redacted from all output.
 
 Every call appends one JSON line to `$AGENT_TOOLS_LEDGER` (default `~/.local/state/agent-tools/ledger.jsonl`):
 
@@ -108,5 +121,5 @@ export default defineTool({
 - **jira:** `create:ticket` and `create:epic` (made only when the user says so), labels, worklog, assignee, priority, parent, `init`, `test`.
 - **wt-session:** `new`, `stop`, `schedule`, the local-model verbs, and `send --as-user`, which speaks with the user's authority.
 - **explore-db:** `config`, `password`, `token` (they handle credentials), `--file`, and the whole-schema dump and DDL.
-- **db-request:** `deploy`, `drain`, `init`, `land`, `ready`, `record`, `rehearse`, `reclassify`, `pull`, `withdraw`, `ticket`, `upgrade`.
+- **db-request:** `deploy`, `drain`, `init`, `land`, `ready`, `record`, `rehearse`, `reclassify`, `pull`, `withdraw`, `ticket`, `upgrade`. The CLI has no verb that applies one script to a worktree's own clone: `rehearse` starts a throwaway clone of its own and `deploy` runs against execute-db environments.
 - **plugin-scripts:** dev-kernel's `init.sh` (a person runs it once to install scripts into a project) and `launch.ts` (it opens a terminal window for a person); env-map `map` (its SessionStart hook draws the page for a person).
