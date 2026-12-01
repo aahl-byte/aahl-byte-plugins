@@ -1,7 +1,7 @@
 // The test-cost guards: added lines that make a suite slower fail unless a reason comment says why.
 import fs from "node:fs";
 import path from "node:path";
-import { git } from "../checkout.ts";
+import type { AddedLine } from "../diff.ts";
 import type { Config } from "../types.ts";
 
 export type GuardId = "browser-test" | "serial" | "sleep" | "trace" | "timeout";
@@ -21,13 +21,6 @@ export interface GuardFailure {
   line: number;
   text: string;
   fix: string;
-}
-
-/** A line added by the change: its file, its 1-based line number in the working tree, and its text. */
-export interface AddedLine {
-  file: string;
-  line: number;
-  text: string;
 }
 
 const TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?$)|((^|\/)test_[^/]*\.py$)|(_test\.(py|go)$)/;
@@ -122,30 +115,3 @@ export function checkGuards(checkout: string, cfg: Config, added: AddedLine[]): 
 }
 
 const hasReason = (line: string, marker: string) => new RegExp(`(//|#|/\\*|\\{/\\*)\\s*${marker}\\s*\\S`).test(line);
-
-/** Lines the working tree adds over `base`, in tracked files and new untracked ones; `files` narrows them. */
-export function addedLines(checkout: string, base: string, files?: string[]): AddedLine[] {
-  const scope = files?.length ? ["--", ...files] : [];
-  const diff = git(checkout, ["diff", "--unified=0", "--no-color", "--no-ext-diff", base, ...scope]) ?? "";
-  const added = parseAddedLines(diff);
-  const untracked = (git(checkout, ["ls-files", "--others", "--exclude-standard", ...scope]) ?? "").split("\n").filter(Boolean);
-  for (const file of untracked) {
-    const text = fs.readFileSync(path.join(checkout, file), "utf8");
-    text.split("\n").forEach((t, i) => added.push({ file, line: i + 1, text: t }));
-  }
-  return added;
-}
-
-/** The added lines of a unified diff, numbered as in the new file. */
-export function parseAddedLines(diff: string): AddedLine[] {
-  const out: AddedLine[] = [];
-  let file: string | null = null;
-  let next = 0;
-  for (const line of diff.split("\n")) {
-    if (line.startsWith("+++ ")) file = line === "+++ /dev/null" ? null : line.slice(6);
-    else if (line.startsWith("@@")) next = Number(/\+(\d+)/.exec(line)?.[1] ?? 0);
-    else if (line.startsWith("+") && file) out.push({ file, line: next++, text: line.slice(1) });
-    else if (line.startsWith(" ")) next++;
-  }
-  return out;
-}
