@@ -17,6 +17,8 @@ export interface TestCosts {
   e2eTests: number;
   /** the runner configs that already name a JUnit reporter */
   junit: { unit: boolean; e2e: boolean };
+  /** the runner configs that already load groundwork's timeline reporter */
+  timeline: { unit: boolean; e2e: boolean };
   /** settings and calls in the repo's tests that a guard would refuse if added today, by guard */
   standing: Partial<Record<Exclude<GuardId, "browser-test">, { count: number; first: string[] }>>;
 }
@@ -196,8 +198,10 @@ function todos(a: Assessment): string[] {
   if (a.existing.gate) out.push(`${a.existing.gate} is the repo's own gate; init points gate.run at it`);
   if (a.existing.guard) out.push(`${a.existing.guard} is the repo's own guard; it stays in the repo's hooks`);
   if (!a.hooks.git.hooks.includes("pre-push")) out.push("no pre-push hook; install writes one that runs the suites inside their budgets");
-  if (a.tests.unit && !a.testCosts.junit.unit) out.push(`no JUnit reporter in the ${a.tests.unit} config; add one so every run records its times`);
-  if (a.tests.e2e && !a.testCosts.junit.e2e) out.push(`no JUnit reporter in ${a.tests.e2eConfig ?? "the e2e config"}; add one so every run records its times`);
+  if (a.tests.unit && !(a.testCosts.junit.unit && a.testCosts.timeline.unit))
+    out.push(`the ${a.tests.unit} config lacks a JUnit or groundwork timeline reporter; add both so every run records and profiles its times`);
+  if (a.tests.e2e && !(a.testCosts.junit.e2e && a.testCosts.timeline.e2e))
+    out.push(`${a.tests.e2eConfig ?? "the e2e config"} lacks a JUnit or groundwork timeline reporter; add both so every run records and profiles its times`);
   for (const [guard, s] of Object.entries(a.testCosts.standing)) out.push(`${s.count} standing ${guard} cost${s.count > 1 ? "s" : ""} in the tests, e.g. ${s.first[0]}`);
   if (a.testCosts.e2eTests) out.push(`${a.testCosts.e2eTests} e2e tests in ${a.testCosts.e2eFiles} files; check each needs a browser`);
   return out;
@@ -258,6 +262,10 @@ function testCosts(repo: string, e2eSpecDir: string | null, e2eConfig: string | 
     e2eFiles: e2eFiles.length,
     e2eTests: e2eFiles.reduce((n, f) => n + read(f).split("\n").filter((l) => /^\s*(test|it)(\.(only|fixme|fail|slow))?\s*\(/.test(l)).length, 0),
     junit: { unit: !!unitConfig && /junit/i.test(read(unitConfig)), e2e: !!e2eConfig && exists(repo, e2eConfig) && /junit/i.test(read(e2eConfig)) },
+    timeline: {
+      unit: !!unitConfig && read(unitConfig).includes(".groundwork/timing/"),
+      e2e: !!e2eConfig && exists(repo, e2eConfig) && read(e2eConfig).includes(".groundwork/timing/"),
+    },
     standing,
   };
 }

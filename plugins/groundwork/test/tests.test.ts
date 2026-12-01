@@ -6,7 +6,9 @@ import path from "node:path";
 import { ensureBuild, fingerprint } from "../lib/tests/build.ts";
 import { dotenv, lease, verifyLease } from "../lib/tests/db.ts";
 import { addedLines, checkGuards, parseAddedLines } from "../lib/tests/guards.ts";
+import { describeProfile, profile } from "../lib/tests/profile.ts";
 import { latestRecords, parseJunit, runSuite, verdict } from "../lib/tests/suites.ts";
+import type { Span } from "../lib/tests/timeline.ts";
 import type { Config } from "../lib/types.ts";
 import { PLUGIN, tmpDir } from "./helpers.ts";
 
@@ -27,7 +29,7 @@ function write(repo: string, rel: string, text: string): void {
 const suiteCommand = (junit: string, xml: string, exit = 0): string[] => [
   process.execPath,
   "-e",
-  `const fs=require("fs");fs.mkdirSync(require("path").dirname(${JSON.stringify(junit)}),{recursive:true});fs.writeFileSync(${JSON.stringify(junit)},${JSON.stringify(xml)});process.exit(${exit})`,
+  `const fs=require("fs");fs.mkdirSync(require("path").dirname(${JSON.stringify(junit)}),{recursive:true});fs.writeFileSync(${JSON.stringify(junit)},${JSON.stringify(xml)});if(process.env.GROUNDWORK_TIMELINE)fs.appendFileSync(process.env.GROUNDWORK_TIMELINE,JSON.stringify({name:"b",cat:"test",start:Date.now()-10,end:Date.now(),worker:"w0",slot:0})+"\\n");process.exit(${exit})`,
 ];
 
 const XML = `<testsuites>
@@ -142,4 +144,30 @@ test("verify runs against a fresh lease's env and the clone is released either w
   assert.equal(stale.ok, false);
   assert.match(stale.ok ? "" : stale.why, /failed on a fresh clone: missing inspection_finding\.decision_note/);
   assert.equal(fs.readFileSync(log, "utf8"), "pool-2\npool-2\n");
+});
+
+test("a profile splits the wall time into setup, tests and idle slots, and groups steps by what they are", () => {
+  const spans: Span[] = [
+    { name: "e2e", cat: "suite", start: 0, end: 10_000 },
+    { name: "build", cat: "setup", kind: "build", start: 100, end: 900 },
+    { name: "a", cat: "test", start: 1000, end: 3000, worker: "w0", slot: 0, project: "phone", file: "a.spec.ts" },
+    { name: "Navigate to \"/review/1\"", cat: "step", kind: "pw:api", start: 1100, end: 1800, parent: "a" },
+    { name: "Click getByTestId('x')", cat: "step", kind: "pw:api", start: 1800, end: 1900, parent: "a" },
+    { name: "b", cat: "test", start: 3000, end: 4000, worker: "w0", slot: 0, project: "phone", file: "a.spec.ts" },
+    { name: "Navigate to \"/home\"", cat: "step", kind: "pw:api", start: 3000, end: 3500, parent: "b" },
+    { name: "c", cat: "test", start: 1000, end: 2000, worker: "w1", slot: 1, project: "tablet", file: "b.spec.ts" },
+    { name: "d", cat: "test", start: 5000, end: 9000, worker: "w2", slot: 1, project: "tablet", file: "b.spec.ts" },
+  ];
+  const p = profile(spans);
+  assert.equal(p.wallMs, 10_000);
+  assert.equal(p.firstTestAtMs, 1000);
+  assert.equal(p.tailMs, 1000);
+  assert.deepEqual(p.tests, { count: 4, sumMs: 8000, medianMs: 2000, p90Ms: 4000 });
+  assert.deepEqual(p.workers, { processes: 3, slots: 2, firstTestMedianMs: 2000, laterTestMedianMs: 1000 });
+  assert.equal(p.idealWallMs, 4000);
+  assert.equal(p.idleSlotMs, 2 * 8000 - 8000);
+  assert.deepEqual(p.steps.map((g) => [g.name, g.count, g.sumMs]), [["pw:api: Navigate", 2, 1200], ["pw:api: Click", 1, 100]]);
+  assert.deepEqual(p.setup.map((g) => g.name), ["build"]);
+  assert.deepEqual(p.projects.map((g) => [g.name, g.startMs, g.endMs]), [["phone", 1000, 4000], ["tablet", 1000, 9000]]);
+  assert.match(describeProfile("e2e", p), /before the first test  1.0s/);
 });

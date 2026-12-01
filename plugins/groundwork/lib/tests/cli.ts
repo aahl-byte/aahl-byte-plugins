@@ -1,4 +1,5 @@
 // groundwork tests: run and time the suites, report them, guard test cost, share the build, lease databases.
+import path from "node:path";
 import { parseArgs } from "node:util";
 import { checkoutRoot } from "../checkout.ts";
 import { readConfig } from "../config.ts";
@@ -6,13 +7,17 @@ import { ensureBuild } from "./build.ts";
 import { dotenv, lease, release } from "./db.ts";
 import { addedLines, checkGuards } from "./guards.ts";
 import { observeGuard, observeOverBudget } from "./observe.ts";
+import { describeProfile, profile } from "./profile.ts";
 import { describe, latestRecords, runSuite, suiteNames, verdict } from "./suites.ts";
+import { readTimeline } from "./timeline.ts";
 import type { Config, SuiteName } from "../types.ts";
 
 const HELP = `groundwork tests: every suite inside its budget, every behavior at its cheapest layer
 
   groundwork tests run <suite>... | --all | --pre-push    run, time and record suites; exit 1 if one fails or runs over
   groundwork tests report [--json]                         each suite's latest run against its budget; runs nothing
+  groundwork tests profile [<suite>...] [--run <dir>] [--json]
+                                                           where a run's time went, from its timeline; the latest run by default
   groundwork tests check [--files <f,...>] [--base <ref>] [--json]
                                                            the test-cost guards on the change's added lines
   groundwork tests build                                   link the build for this source fingerprint, building it once
@@ -44,6 +49,7 @@ export async function testsCommand(argv: string[]): Promise<number> {
         base: { type: "string" },
         "owner-pid": { type: "string" },
         repo: { type: "string" },
+        run: { type: "string" },
       },
     });
     const checkout = checkoutRoot(typeof values.repo === "string" ? values.repo : process.cwd());
@@ -55,6 +61,7 @@ export async function testsCommand(argv: string[]): Promise<number> {
   try {
     if (sub === "run") return run(ctx);
     if (sub === "report") return report(ctx);
+    if (sub === "profile") return profileRuns(ctx);
     if (sub === "check") return check(ctx);
     if (sub === "build") return build(ctx);
     if (sub === "lease" && ctx.rest[0] === "db") return leaseDb(ctx);
@@ -96,6 +103,28 @@ function report({ checkout, cfg, values }: Ctx): number {
   if (values.json) console.log(JSON.stringify(latest, null, 2));
   else for (const suite of suiteNames(cfg)) console.log(latest[suite] ? describe(latest[suite]) : `${suite}: no run recorded; groundwork tests run ${suite}`);
   return Object.values(latest).every((r) => verdict(r) === "pass") ? 0 : 1;
+}
+
+/** Profiles the named run, or each named suite's latest run (every suite's when none is named). */
+function profileRuns({ checkout, cfg, values, rest }: Ctx): number {
+  const runs: [suite: string, dir: string][] = [];
+  if (typeof values.run === "string") runs.push([path.basename(values.run).replace(/-\d{4}-.*$/, ""), path.resolve(values.run)]);
+  else {
+    const latest = latestRecords(checkout, cfg);
+    const suites = rest.length ? (rest as SuiteName[]) : suiteNames(cfg);
+    for (const suite of suites) {
+      const r = latest[suite];
+      if (!r?.runDir) {
+        console.error(`${suite}: no profiled run recorded; groundwork tests run ${suite}`);
+        continue;
+      }
+      runs.push([suite, r.runDir]);
+    }
+  }
+  const out = runs.map(([suite, dir]) => ({ suite, dir, profile: profile(readTimeline(path.join(dir, "timeline.jsonl"))) }));
+  if (values.json) console.log(JSON.stringify(out, null, 2));
+  else console.log(out.map((o) => `${describeProfile(o.suite, o.profile)}\n  timeline: ${path.join(o.dir, "timeline.jsonl")}`).join("\n\n"));
+  return runs.length ? 0 : 1;
 }
 
 function check({ checkout, cfg, values }: Ctx): number {

@@ -65,23 +65,24 @@ function e2eSection(a: Assessment): Section | null {
 
 /** The suites, each timed from its JUnit report against the budget, with a TODO where no reporter writes one yet. */
 function testsSection(a: Assessment): Section | null {
-  const suites: [suite: "test" | "e2e", runner: string | null, hasJunit: boolean][] = [
-    ["test", a.tests.unit, a.testCosts.junit.unit],
-    ["e2e", a.tests.e2e, a.testCosts.junit.e2e],
+  const suites: [suite: "test" | "e2e", runner: string | null, hasReporters: boolean][] = [
+    ["test", a.tests.unit, a.testCosts.junit.unit && a.testCosts.timeline.unit],
+    ["e2e", a.tests.e2e, a.testCosts.junit.e2e && a.testCosts.timeline.e2e],
   ];
   const present = suites.filter(([suite]) => a.commands[suite]);
   const fields: Field[] = present.map(([suite, runner]) => ({ key: suite, value: { junit: `test-results/junit-${suite === "e2e" ? "e2e" : (runner ?? "test")}.xml` } }));
-  const missing = present.filter(([, , hasJunit]) => !hasJunit).map(([suite, runner]) => runner ?? suite);
+  const missing = present.filter(([, , hasReporters]) => !hasReporters).map(([suite, runner]) => runner ?? suite);
   if (!fields.length) return null;
   return {
     key: "tests",
     about: [
       "The test architecture (specs/TESTS.md). Each suite runs inside budgetSec, timed from the JUnit",
-      "report it writes, and gate.prePush runs them before every push. `build` shares one build per",
+      "report it writes and profiled from groundwork's timeline reporter in .groundwork/timing/, and",
+      "gate.prePush runs them before every push. `build` shares one build per",
       "source fingerprint and `db` leases a database clone per worker; add them when the e2e suite has",
       "a build or a database.",
     ],
-    fields: [{ key: "budgetSec", value: 180 }, { key: "suites", value: Object.fromEntries(fields.map((f) => [f.key, f.value])), todo: missing.length ? `add a JUnit reporter to ${missing.join(" and ")} writing the junit path below` : undefined }],
+    fields: [{ key: "budgetSec", value: 180 }, { key: "suites", value: Object.fromEntries(fields.map((f) => [f.key, f.value])), todo: missing.length ? `give ${missing.join(", ")} a JUnit reporter (path below) and .groundwork/timing/` : undefined }],
   };
 }
 

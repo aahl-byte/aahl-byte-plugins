@@ -7,7 +7,7 @@ import { CONFIG_FILE, readConfig } from "../config.ts";
 import { assess, type Assessment } from "./assess.ts";
 import { doctor } from "./doctor.ts";
 import { TODO_MARK, configText } from "./init.ts";
-import { INSTALL_PARTS, type InstallPart, type Step, installDoors, installHooks, installRecords, installRules, partsOn } from "./install.ts";
+import { INSTALL_PARTS, type InstallPart, type Step, installDoors, installHooks, installRecords, installRules, installTiming, partsOn } from "./install.ts";
 
 const HELP = {
   assess: `groundwork assess: the repo's stack, commands, runners, hooks and existing scripts; changes nothing
@@ -94,6 +94,7 @@ export async function installCommand(argv: string[]): Promise<number> {
   let exit = 0;
   for (const part of parts) {
     if (part === "records") printSteps(installRecords(repo));
+    if (part === "timing") printSteps(installTiming(repo));
     if (part === "hooks") printSteps(installHooks(repo, cfg));
     if (part === "rules") printSteps(installRules(repo, cfg));
     if (part === "doors") exit = Math.max(exit, installDoors(repo, cfg));

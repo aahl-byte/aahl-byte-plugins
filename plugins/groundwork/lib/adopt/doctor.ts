@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CONFIG_FILE, parseJsonc } from "../config.ts";
 import { TODO_MARK } from "./init.ts";
-import { IGNORED_RECORDS, PRE_PUSH_RUNS, hooksDir, prePushSuites } from "./install.ts";
+import { IGNORED_RECORDS, PRE_PUSH_RUNS, TIMING_DIR, TIMING_FILES, hooksDir, prePushSuites } from "./install.ts";
 import { verifyLease } from "../tests/db.ts";
 import { describe, latestRecords, suiteNames, verdict } from "../tests/suites.ts";
 import type { Config } from "../types.ts";
@@ -48,6 +48,7 @@ export function doctor(repo: string): DoctorReport {
     worktreesPart(repo, cfg),
     gatePart(repo, cfg),
     ...(cfg.gate?.prePush?.length ? [prePushPart(repo, cfg)] : []),
+    ...(cfg.tests ? [timingPart(repo)] : []),
     testsPart(repo, cfg),
     ...(cfg.tests?.db ? [testDbPart(repo, cfg.tests.db)] : []),
     unbuilt("rules", cfg.rules !== undefined, "groundwork rules"),
@@ -109,6 +110,13 @@ function prePushPart(repo: string, cfg: Config): PartReport {
   const file = path.join(hooksDir(repo), "pre-push");
   if (!fs.existsSync(file) || !fs.readFileSync(file, "utf8").includes(PRE_PUSH_RUNS)) return broken("pre-push hook", "run groundwork install --part hooks");
   return on("pre-push hook", `runs ${(cfg.gate?.prePush ?? []).join(", ")}`);
+}
+
+/** On while the span helper and timeline reporters are installed; a run's own timeline is checked under tests. */
+function timingPart(repo: string): PartReport {
+  const missing = TIMING_FILES.filter((f) => !fs.existsSync(path.join(repo, TIMING_DIR, f)));
+  if (missing.length) return broken("timing", `${TIMING_DIR}/ lacks ${missing.join(", ")}; run groundwork install --part timing`);
+  return on("timing", `reporters and span helper in ${TIMING_DIR}/`);
 }
 
 /** On while every suite's latest run passed inside its budget; broken naming the suite and its fix otherwise. */

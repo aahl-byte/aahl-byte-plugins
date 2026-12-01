@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { git, mainCheckout } from "../checkout.ts";
+import { timed } from "./timeline.ts";
 import type { TestsConfig } from "../types.ts";
 
 export const BUILD_CACHE = ".groundwork/cache/builds";
@@ -37,6 +38,10 @@ export function fingerprint(checkout: string, inputs: string[], salt: string[] =
 
 /** Links `out` to the build for the current fingerprint, building it first when the cache lacks it. */
 export function ensureBuild(checkout: string, build: BuildConfig, log: (line: string) => void = () => {}): BuildResult {
+  return timed("build", "build", () => buildOrLink(checkout, build, log));
+}
+
+function buildOrLink(checkout: string, build: BuildConfig, log: (line: string) => void): BuildResult {
   const fp = fingerprint(checkout, build.inputs, build.command);
   const cache = path.join(mainCheckout(checkout), BUILD_CACHE);
   const dir = path.join(cache, fp);

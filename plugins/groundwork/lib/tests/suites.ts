@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { git, mainCheckout } from "../checkout.ts";
+import { TIMELINE_ENV, readTimeline, recordSpan } from "./timeline.ts";
 import type { Config, SuiteName } from "../types.ts";
 
 export const DEFAULT_BUDGET_SEC = 180;
@@ -29,15 +30,20 @@ export interface SuiteRecord {
   tests: number | null;
   failures: number | null;
   slowest: TestTime[];
+  /** the run's folder: its timeline.jsonl and a copy of its JUnit report */
+  runDir: string;
+  /** spans the runner's timeline reporter wrote for tests; 0 means the run is unprofiled */
+  timedTests: number;
 }
 
-/** What a run came to: passed, failed, over its budget, or unmeasured because no report was written. */
-export type Verdict = "pass" | "failed" | "over-budget" | "unmeasured";
+/** What a run came to: passed, failed, over its budget, unmeasured (no JUnit report) or unprofiled (no timeline of its tests). */
+export type Verdict = "pass" | "failed" | "over-budget" | "unmeasured" | "unprofiled";
 
 export function verdict(r: SuiteRecord): Verdict {
   if (r.exit !== 0 || (r.failures ?? 0) > 0) return "failed";
   if (r.tests === null) return "unmeasured";
   if (r.wallMs > r.budgetMs) return "over-budget";
+  if (!r.timedTests) return "unprofiled";
   return "pass";
 }
 
@@ -55,10 +61,18 @@ export function runSuite(checkout: string, cfg: Config, suite: SuiteName, now: (
 
   const report = path.join(checkout, junit);
   fs.rmSync(report, { force: true });
+  const runDir = path.join(mainCheckout(checkout), TIMINGS_DIR, "runs", `${suite}-${now().toISOString().replace(/[:.]/g, "-")}`);
+  fs.mkdirSync(runDir, { recursive: true });
+  const timeline = path.join(runDir, "timeline.jsonl");
+  const env = { ...process.env, [TIMELINE_ENV]: timeline };
+
   const started = Date.now();
-  const r = spawnSync(argv[0], argv.slice(1), { cwd: checkout, stdio: "inherit" });
-  const wallMs = Date.now() - started;
+  const r = spawnSync(argv[0], argv.slice(1), { cwd: checkout, stdio: "inherit", env });
+  const ended = Date.now();
+  recordSpan({ name: suite, cat: "suite", start: started, end: ended, attrs: { command: argv.join(" ") } }, env);
+  const wallMs = ended - started;
   const cases = fs.existsSync(report) ? parseJunit(fs.readFileSync(report, "utf8")) : null;
+  if (fs.existsSync(report)) fs.copyFileSync(report, path.join(runDir, path.basename(report)));
 
   const record: SuiteRecord = {
     ts: now().toISOString(),
@@ -72,6 +86,8 @@ export function runSuite(checkout: string, cfg: Config, suite: SuiteName, now: (
     tests: cases ? cases.length : null,
     failures: cases ? cases.filter((c) => c.failed).length : null,
     slowest: cases ? [...cases].sort((a, b) => b.ms - a.ms).slice(0, SLOWEST).map(({ name, file, ms }) => ({ name, file, ms })) : [],
+    runDir,
+    timedTests: readTimeline(timeline).filter((s) => s.cat === "test").length,
   };
   appendRecord(checkout, record);
   return record;
@@ -136,8 +152,9 @@ export function describe(r: SuiteRecord): string {
   const secs = (ms: number) => `${Math.round(ms / 100) / 10}s`;
   const v = verdict(r);
   const head = `${r.suite}: ${v}, ${secs(r.wallMs)} of ${secs(r.budgetMs)}, ${r.tests ?? "?"} tests${r.failures ? `, ${r.failures} failed` : ""} (${r.branch ?? "?"} ${r.commit ?? ""})`.trimEnd();
+  const unprofiled = r.timedTests === 0 ? `\n  fix: the run left no test spans in its timeline; add groundwork's timeline reporter (.groundwork/timing/) to the ${r.suite} runner's config` : "";
   if (v === "unmeasured") return `${head}\n  fix: the run wrote no JUnit report; configure the runner's junit reporter to write tests.suites.${r.suite}.junit`;
-  if (v !== "over-budget") return head;
+  if (v !== "over-budget") return `${head}\n  profile: groundwork tests profile ${r.suite}${unprofiled}`;
   const slow = r.slowest.map((t) => `  ${secs(t.ms).padStart(7)}  ${t.name}${t.file ? ` (${path.basename(t.file)})` : ""}`);
-  return [head, "  slowest:", ...slow, "  fix: move these to a cheaper layer, or remove the cost they share (setup, waits, serial settings)"].join("\n");
+  return [head, "  slowest:", ...slow, "  fix: move these to a cheaper layer, or remove the cost they share (setup, waits, serial settings)", `  profile: groundwork tests profile ${r.suite}${unprofiled}`].join("\n");
 }

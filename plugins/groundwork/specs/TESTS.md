@@ -25,8 +25,9 @@ otherwise. Three things hold that:
    service against a database, no browser), `e2e` (the real browser, server and database
    together). The code is shaped so the cheap layers can reach the logic: decisions live in
    pure functions, components render state, route handlers delegate to tested services.
-2. **Every run is measured.** Each suite writes a JUnit report, so every run leaves per-test
-   times, whoever started it.
+2. **Every run is measured and profiled.** Each suite writes a JUnit report and a timeline: every
+   setup phase, test module, test and step as a span, so any run can be broken down to where its
+   time went, whoever started it.
 3. **Infrastructure is shared, never rebuilt.** One build per source fingerprint serves every
    instance, and each worker leases its own database clone from a pool.
 
@@ -36,6 +37,7 @@ otherwise. Three things hold that:
 |---|---|
 | `groundwork tests run <suite>...` | runs each suite's command, records its wall time and slowest tests, and fails a suite that fails or runs past its budget |
 | `groundwork tests report [--json]` | each suite's latest run against its budget, from the records; runs nothing |
+| `groundwork tests profile [<suite>...] [--run <dir>]` | where a run's time went: setup before the first test, test time against the slots, idle slots, worker churn, setup phases, steps by kind (navigation, clicks, expects, each fixture and hook), module phases, projects, slowest files and tests |
 | `groundwork tests check [--files <f,...>]` | the test-cost guards on changed lines; see below |
 | `groundwork tests build` | the build for the current source fingerprint, from the cache or built once into it |
 | `groundwork tests lease db` / `tests release db <identity>` | a database clone from the configured pool, as env lines mapped to the repo's names |
@@ -50,6 +52,24 @@ build in the main checkout's `.groundwork/cache/builds/`; a miss runs the comman
 its output there. The database pool's `acquire` prints JSON; `env` maps its fields into the names
 the repo reads, and `prepareInputs` hashes into `{prepareKey}` so a prepared base is rebuilt only
 when what it reads changes.
+
+## Timelines
+
+`tests run` gives each run a folder under the main checkout's `.groundwork/timings/runs/` and names
+its `timeline.jsonl` in `GROUNDWORK_TIMELINE` for every process the run starts. Each line is a span
+(`lib/tests/timeline.ts`): a name, a category (`suite`, `setup`, `module`, `test`, `step`), start
+and end in epoch milliseconds, and the worker, project, file and kind it belongs to.
+
+- **Runners** write tests and steps through groundwork's reporters, which `groundwork install`
+  puts in `.groundwork/timing/`: `playwright.mjs` records every test and every step, from hooks and
+  fixtures to each action and expect; `vitest.mjs` records each module with its environment,
+  prepare, collect and setup times and its slowest imports, and each test.
+- **Setup code** records its own phases with `span(name, fn)` from `.groundwork/timing/span.mjs`:
+  global setup, builds, server starts, database leases. Any language can append the same JSON line.
+- **groundwork's own steps** (`tests build`, `tests lease db`, `tests release db`) record themselves.
+
+A run whose runner wrote no test spans is unprofiled, and `tests run` fails it like a run with no
+JUnit report.
 
 ## Guards
 

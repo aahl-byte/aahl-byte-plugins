@@ -7,7 +7,11 @@ import { PLUGIN } from "../rh.ts";
 import type { Config } from "../types.ts";
 
 /** The parts install can scaffold. */
-export const INSTALL_PARTS = ["records", "hooks", "rules", "doors"] as const;
+export const INSTALL_PARTS = ["records", "timing", "hooks", "rules", "doors"] as const;
+
+/** Where install puts the span helper and the runners' timeline reporters. */
+export const TIMING_DIR = ".groundwork/timing";
+export const TIMING_FILES = ["span.mjs", "playwright.mjs", "vitest.mjs"];
 export type InstallPart = (typeof INSTALL_PARTS)[number];
 
 /** What one step did to one path; `skipped` says why nothing was written. */
@@ -27,6 +31,7 @@ export function partsOn(cfg: Config): InstallPart[] {
   return INSTALL_PARTS.filter((part) => {
     if (part === "records") return true;
     if (part === "hooks") return (cfg.gate?.prePush ?? []).length > 0;
+    if (part === "timing") return cfg.tests !== undefined;
     return cfg[part] !== undefined;
   });
 }
@@ -60,6 +65,19 @@ export function installDoors(repo: string, cfg: Config): number {
   const script = path.resolve(import.meta.dirname, "..", "doors", "install.mjs");
   const helper = cfg.doors?.helper ? ["--helper", cfg.doors.helper] : [];
   return spawnSync(process.execPath, [script, "--repo", repo, ...helper], { stdio: "inherit" }).status ?? 1;
+}
+
+/** Writes groundwork's span helper and timeline reporters, replacing older copies so every repo runs the current ones. */
+export function installTiming(repo: string): Step[] {
+  return TIMING_FILES.map((name) => {
+    const rel = path.join(TIMING_DIR, name);
+    const text = fs.readFileSync(path.join(PLUGIN, "templates/timing", name), "utf8");
+    const abs = path.join(repo, rel);
+    if (fs.existsSync(abs) && fs.readFileSync(abs, "utf8") === text) return { path: rel, did: "kept" };
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, text);
+    return { path: rel, did: "wrote" };
+  });
 }
 
 /** The folder git runs hooks from in this checkout. */

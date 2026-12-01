@@ -6,7 +6,7 @@ import path from "node:path";
 import { assess } from "../lib/adopt/assess.ts";
 import { doctor } from "../lib/adopt/doctor.ts";
 import { TODO_MARK, configText } from "../lib/adopt/init.ts";
-import { installHooks, installRecords, installRules, partsOn } from "../lib/adopt/install.ts";
+import { installHooks, installRecords, installRules, installTiming, partsOn } from "../lib/adopt/install.ts";
 import { runSuite } from "../lib/tests/suites.ts";
 import { parseJsonc } from "../lib/config.ts";
 import type { Config } from "../lib/types.ts";
@@ -52,7 +52,7 @@ function writeConfig(repo: string, text: string): void {
 export const passingSuite = (junit: string): string[] => [
   process.execPath,
   "-e",
-  `require("fs").mkdirSync(require("path").dirname(${JSON.stringify(junit)}),{recursive:true});require("fs").writeFileSync(${JSON.stringify(junit)},'<testsuite><testcase classname="a" name="b" time="0.01"/></testsuite>')`,
+  `const fs=require("fs");fs.mkdirSync(require("path").dirname(${JSON.stringify(junit)}),{recursive:true});fs.writeFileSync(${JSON.stringify(junit)},'<testsuite><testcase classname="a" name="b" time="0.01"/></testsuite>');if(process.env.GROUNDWORK_TIMELINE)fs.appendFileSync(process.env.GROUNDWORK_TIMELINE,JSON.stringify({name:"b",cat:"test",start:Date.now()-10,end:Date.now(),worker:"w0",slot:0})+"\\n");`,
 ];
 
 const settled = (text: string) => text.split("\n").filter((l) => !l.trim().startsWith(TODO_MARK)).join("\n");
@@ -126,6 +126,7 @@ test("doctor: no config, unsettled TODOs, and a settled install that runs the re
   writeConfig(repo, JSON.stringify(cfg));
   installRecords(repo);
   installHooks(repo, cfg);
+  installTiming(repo);
   runSuite(repo, cfg, "test");
   runSuite(repo, cfg, "e2e");
   const done = doctor(repo);
@@ -137,6 +138,7 @@ test("doctor: no config, unsettled TODOs, and a settled install that runs the re
     worktrees: "on",
     gate: "on",
     "pre-push hook": "on",
+    timing: "on",
     tests: "on",
     rules: "off",
     guard: "off",
