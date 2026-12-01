@@ -168,6 +168,14 @@ test("doctor: a command naming a missing package script, or a run naming a missi
   assert.match(byPart.gate.fix ?? "", /scripts\/gone.mjs, which does not exist/);
 });
 
+test("doctor: worktrees run on groundwork wt unless run names the repo's own, and sharedDeps needs an install command", () => {
+  const repo = nextRepo();
+  writeConfig(repo, JSON.stringify({ worktrees: { base: "origin/main" } }));
+  assert.equal(doctor(repo).parts.find((p) => p.part === "worktrees")?.detail, "groundwork wt, from origin/main");
+  writeConfig(repo, JSON.stringify({ worktrees: { sharedDeps: true } }));
+  assert.match(doctor(repo).parts.find((p) => p.part === "worktrees")?.fix ?? "", /sharedDeps needs commands.install/);
+});
+
 test("the CLI's init writes the config once and refuses a second time", () => {
   const repo = nextRepo();
   const cli = (...args: string[]) => spawnSync(process.execPath, [path.join(PLUGIN, "bin/groundwork.mjs"), ...args], { cwd: repo, encoding: "utf8" });
