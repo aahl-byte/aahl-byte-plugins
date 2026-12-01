@@ -393,6 +393,24 @@
           },
           "description": "A change tag, such as refactor, foundation or test-only, to the steps a change carrying it skips; check --tags names a change's tags."
         },
+        "redGreen": {
+          "type": "object",
+          "properties": {
+            "tests": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Globs naming the unit test files; default [\"**/*.test.{ts,tsx,js,jsx,mts,cts,mjs,cjs}\"]. Files under an e2e folder or e2e.specDir never count."
+            },
+            "command": {
+              "type": "array",
+              "items": { "type": "string" },
+              "minItems": 1,
+              "description": "Runs the test files appended to it, such as [\"npx\", \"jest\"] or [\"npx\", \"vitest\", \"run\"]; default commands.testRelated, then commands.test. It must print Jest's or Vitest's default report, which names each file's result."
+            }
+          },
+          "additionalProperties": false,
+          "description": "The redGreen step: each changed test file must fail on the merge base's source and pass with the change. Exempt the changes that cannot, e.g. gate.exempt {\"refactor\": [\"redGreen\"], \"foundation\": [\"redGreen\"], \"test-only\": [\"redGreen\"]}."
+        },
         "hookBlocks": {
           "type": "integer",
           "description": "times the Stop hook blocks before letting the agent stop and report"
