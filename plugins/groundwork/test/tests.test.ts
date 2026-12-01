@@ -163,11 +163,24 @@ test("a profile splits the wall time into setup, tests and idle slots, and group
   assert.equal(p.firstTestAtMs, 1000);
   assert.equal(p.tailMs, 1000);
   assert.deepEqual(p.tests, { count: 4, sumMs: 8000, medianMs: 2000, p90Ms: 4000 });
-  assert.deepEqual(p.workers, { processes: 3, slots: 2, firstTestMedianMs: 2000, laterTestMedianMs: 1000 });
+  assert.deepEqual(p.workers, { processes: 3, slots: 2, slotsMeasured: true, firstTestMedianMs: 2000, laterTestMedianMs: 1000 });
   assert.equal(p.idealWallMs, 4000);
   assert.equal(p.idleSlotMs, 2 * 8000 - 8000);
   assert.deepEqual(p.steps.map((g) => [g.name, g.count, g.sumMs]), [["pw:api: Navigate", 2, 1200], ["pw:api: Click", 1, 100]]);
   assert.deepEqual(p.setup.map((g) => g.name), ["build"]);
   assert.deepEqual(p.projects.map((g) => [g.name, g.startMs, g.endMs]), [["phone", 1000, 4000], ["tablet", 1000, 9000]]);
   assert.match(describeProfile("e2e", p), /before the first test  1.0s/);
+});
+
+test("nested steps count once, and a runner that names no workers gets its slots from peak concurrency", () => {
+  const p = profile([
+    { name: "Before Hooks", cat: "step", kind: "hook", start: 0, end: 1000, id: "h" },
+    { name: "Fixture \"appUrl\"", cat: "step", kind: "fixture", start: 100, end: 900, id: "f", parent: "h" },
+    { name: "a.test.ts", cat: "module", start: 0, end: 500 },
+    { name: "b.test.ts", cat: "module", start: 100, end: 600 },
+    { name: "c.test.ts", cat: "module", start: 700, end: 800 },
+    { name: "x", cat: "test", start: 10, end: 20 },
+  ]);
+  assert.deepEqual(p.steps.map((g) => [g.name, g.sumMs]), [["fixture: Fixture \"appUrl\"", 800], ["hook: Before Hooks", 200]]);
+  assert.deepEqual([p.workers.slots, p.workers.slotsMeasured], [2, false]);
 });

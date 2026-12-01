@@ -18,13 +18,14 @@ export interface Profile {
   tailMs: number | null;
   tests: { count: number; sumMs: number; medianMs: number; p90Ms: number };
   /** worker processes started, and the parallel slots they ran in */
-  workers: { processes: number; slots: number; firstTestMedianMs: number | null; laterTestMedianMs: number | null };
-  /** test time spread evenly over the slots: the wall time the tests alone would take */
+  /** slotsMeasured is false when the runner names no workers and slots is the peak number of modules or tests running at once */
+  workers: { processes: number; slots: number; slotsMeasured: boolean; firstTestMedianMs: number | null; laterTestMedianMs: number | null };
+  /** busy time spread evenly over the slots: tests, or for a runner that reports modules, each module's setup, collect and tests */
   idealWallMs: number | null;
   /** slot-milliseconds no test was running, between the first test and the last */
   idleSlotMs: number | null;
   setup: Group[];
-  /** steps inside tests, grouped by what they are: Navigate, Click, Expect, a named fixture, a hook */
+  /** steps inside tests by their own time, without the steps nested in them, grouped by what they are: Navigate, Click, Expect, a named fixture, a hook */
   steps: Group[];
   /** test modules' own phases, for runners that report them */
   modulePhases: Group[];
@@ -42,7 +43,9 @@ export function profile(spans: Span[]): Profile {
   const ms = (s: Span) => s.end - s.start;
   const durs = tests.map(ms).sort((a, b) => a - b);
 
-  const slots = new Set(tests.map((t) => t.slot ?? t.worker).filter((x) => x !== undefined));
+  const named = new Set(tests.map((t) => t.slot ?? t.worker).filter((x) => x !== undefined));
+  const modules = spans.filter((s) => s.cat === "module");
+  const slotCount = named.size || peakConcurrency(modules.length ? modules : tests) || null;
   const processes = new Set(tests.map((t) => t.worker).filter(Boolean));
   const firstOfWorker = new Map<string, Span>();
   for (const t of [...tests].sort((a, b) => a.start - b.start)) if (t.worker && !firstOfWorker.has(t.worker)) firstOfWorker.set(t.worker, t);
@@ -52,7 +55,9 @@ export function profile(spans: Span[]): Profile {
   const firstTest = tests.length ? Math.min(...tests.map((t) => t.start)) : null;
   const lastTest = tests.length ? Math.max(...tests.map((t) => t.end)) : null;
   const sumMs = durs.reduce((a, b) => a + b, 0);
-  const slotCount = slots.size || null;
+  const busyMs = modules.length ? modules.reduce((n, m) => n + moduleBusy(m), 0) : sumMs;
+  const windowStart = modules.length ? Math.min(...modules.map((m) => m.start)) : firstTest;
+  const windowEnd = modules.length ? Math.max(...modules.map((m) => m.end)) : lastTest;
 
   return {
     wallMs: end - start,
@@ -61,14 +66,15 @@ export function profile(spans: Span[]): Profile {
     tests: { count: tests.length, sumMs, medianMs: median(durs), p90Ms: durs[Math.floor(durs.length * 0.9)] ?? 0 },
     workers: {
       processes: processes.size,
-      slots: slots.size,
+      slots: slotCount ?? 0,
+      slotsMeasured: named.size > 0,
       firstTestMedianMs: firsts.length ? median(firsts.map(ms)) : null,
       laterTestMedianMs: laters.length ? median(laters.map(ms)) : null,
     },
-    idealWallMs: slotCount ? Math.round(sumMs / slotCount) : null,
-    idleSlotMs: slotCount && firstTest !== null && lastTest !== null ? slotCount * (lastTest - firstTest) - sumMs : null,
+    idealWallMs: slotCount ? Math.round(busyMs / slotCount) : null,
+    idleSlotMs: slotCount && windowStart !== null && windowEnd !== null ? Math.max(0, slotCount * (windowEnd - windowStart) - busyMs) : null,
     setup: groups(spans.filter((s) => s.cat === "setup"), (s) => s.name),
-    steps: groups(spans.filter((s) => s.cat === "step"), stepGroup),
+    steps: groups(selfTimes(spans.filter((s) => s.cat === "step")), stepGroup),
     modulePhases: modulePhases(spans.filter((s) => s.cat === "module")),
     projects: projects(tests, start),
     slowestTests: [...tests]
@@ -77,6 +83,28 @@ export function profile(spans: Span[]): Profile {
       .map((t) => ({ name: t.name, ...(t.file ? { file: t.file } : {}), ...(t.project ? { project: t.project } : {}), ms: ms(t) })),
     slowestFiles: groups(tests, (t) => t.file ?? "?").slice(0, TOP),
   };
+}
+
+/** Each step shortened to its own time: its duration less its children's, so nested steps count once. */
+function selfTimes(steps: Span[]): Span[] {
+  const children = new Map<string, number>();
+  for (const s of steps) if (s.parent) children.set(s.parent, (children.get(s.parent) ?? 0) + (s.end - s.start));
+  return steps.map((s) => ({ ...s, end: s.start + Math.max(0, s.end - s.start - (s.id ? (children.get(s.id) ?? 0) : 0)) }));
+}
+
+/** A module's busy time: its span, or the sum of its reported phases when those run outside the span. */
+function moduleBusy(m: Span): number {
+  const phases = ["environmentSetupMs", "prepareMs", "collectMs", "setupMs", "testsMs"].reduce((n, k) => n + Number(m.attrs?.[k] ?? 0), 0);
+  return Math.max(m.end - m.start, phases);
+}
+
+/** The most spans running at once: the slots a runner used when its spans do not name them. */
+function peakConcurrency(spans: Span[]): number {
+  const edges = spans.flatMap((s) => [[s.start, 1] as const, [s.end, -1] as const]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let now = 0;
+  let peak = 0;
+  for (const [, d] of edges) peak = Math.max(peak, (now += d));
+  return peak;
 }
 
 /**
@@ -142,17 +170,19 @@ export function describeProfile(suite: string, p: Profile): string {
     ms === null ? "?" : ms >= 10_000 ? `${Math.round(ms / 1000)}s` : ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms)}ms`;
   const row = (g: Group) => `  ${s(g.sumMs).padStart(6)}  ${String(g.count).padStart(5)}x  median ${String(g.medianMs).padStart(5)}ms  ${g.name}`;
   const lines = [
-    `${suite}: ${s(p.wallMs)} wall, ${p.tests.count} tests over ${p.workers.slots || "?"} slots (${p.workers.processes} worker processes)`,
+    `${suite}: ${s(p.wallMs)} wall, ${p.tests.count} tests over ${p.workers.slots || "?"} slots` +
+      (p.workers.slotsMeasured ? ` (${p.workers.processes} worker processes)` : " (peak concurrency; the runner names no workers)"),
     `  before the first test  ${s(p.firstTestAtMs)}`,
-    `  tests                  ${s(p.tests.sumMs)} of test time; ${s(p.idealWallMs)} if spread evenly over the slots`,
+    `  tests                  ${s(p.tests.sumMs)} of test time; ${s(p.idealWallMs)} of work if spread evenly over the slots`,
     `  idle slots             ${s(p.idleSlotMs)} of slot time with no test running`,
     `  after the last test    ${s(p.tailMs)}`,
-    `  test median ${p.tests.medianMs}ms, p90 ${p.tests.p90Ms}ms; a worker's first test ${p.workers.firstTestMedianMs ?? "?"}ms, later ones ${p.workers.laterTestMedianMs ?? "?"}ms`,
+    `  test median ${p.tests.medianMs}ms, p90 ${p.tests.p90Ms}ms` +
+      (p.workers.firstTestMedianMs === null ? "" : `; a worker's first test ${p.workers.firstTestMedianMs}ms, later ones ${p.workers.laterTestMedianMs ?? "?"}ms`),
   ];
   if (p.projects.length)
     lines.push("", "projects, in the order they ran", ...p.projects.map((g) => `${row(g)}  (+${s(g.startMs)} to +${s(g.endMs)})`));
   if (p.setup.length) lines.push("", "setup outside tests", ...p.setup.slice(0, TOP).map(row));
-  if (p.steps.length) lines.push("", "inside tests, by step", ...p.steps.slice(0, 15).map(row));
+  if (p.steps.length) lines.push("", "inside tests, by step (own time, nested steps counted once)", ...p.steps.slice(0, 15).map(row));
   if (p.modulePhases.length) lines.push("", "test modules, by phase", ...p.modulePhases.map(row));
   lines.push("", "slowest files", ...p.slowestFiles.map(row));
   lines.push("", "slowest tests", ...p.slowestTests.map((t) => `  ${s(t.ms).padStart(6)}  ${t.name}${t.project ? ` [${t.project}]` : ""}${t.file ? ` (${t.file})` : ""}`));
