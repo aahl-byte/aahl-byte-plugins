@@ -25,6 +25,7 @@ const CASES = [
       env: { E2E_PORT: "3530", PLAYWRIGHT_JSON_OUTPUT_NAME: "/tmp/T/playwright.json" },
     },
   ],
+  ["dev", "Build", {}, { program: "npm", args: ["run", "build"] }],
   ["dev", "Git_Diff", { base: "origin/master", path: "src" }, { program: "git", args: ["--no-pager", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "origin/master...HEAD", "--", "src"] }],
   ["dev", "Git_Log", {}, { program: "git", args: ["--no-pager", "log", "--no-color", "--max-count=20", "--date=short", "--format=%h %ad %an %s"] }],
   [
