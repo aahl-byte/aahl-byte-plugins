@@ -110,7 +110,7 @@ test("install makes the rules folders only when the config has a rules section",
   assert.deepEqual(installRules(repo, { rules: {} }).map((s) => s.did), ["kept", "kept"]);
 });
 
-test("doctor: no config, unsettled TODOs, and a settled install that runs the repo's own scripts", () => {
+test("doctor: no config, unsettled TODOs, and a settled install that runs the repo's own scripts", async () => {
   const repo = nextRepo();
   assert.deepEqual(doctor(repo).parts, [{ part: "config", state: "broken", fix: "run groundwork init, or /groundwork:adopt" }]);
 
@@ -127,8 +127,8 @@ test("doctor: no config, unsettled TODOs, and a settled install that runs the re
   installRecords(repo);
   installHooks(repo, cfg);
   installTiming(repo);
-  runSuite(repo, cfg, "test");
-  runSuite(repo, cfg, "e2e");
+  await runSuite(repo, cfg, "test");
+  await runSuite(repo, cfg, "e2e");
   const done = doctor(repo);
   assert.equal(done.ok, true, JSON.stringify(done.parts));
   const state = Object.fromEntries(done.parts.map((p) => [p.part, p.state]));

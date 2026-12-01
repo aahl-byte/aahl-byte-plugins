@@ -1,8 +1,9 @@
 // Runs a repo's test suites, times them from their JUnit reports, and keeps one record per run.
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { git, mainCheckout } from "../checkout.ts";
+import { sampleCpu } from "./cpu.ts";
 import { TIMELINE_ENV, readTimeline, recordSpan } from "./timeline.ts";
 import type { Config, SuiteName } from "../types.ts";
 
@@ -52,8 +53,8 @@ export const suiteNames = (cfg: Config): SuiteName[] => Object.keys(cfg.tests?.s
 export const budgetMs = (cfg: Config, suite: SuiteName): number =>
   (cfg.tests?.suites?.[suite]?.budgetSec ?? cfg.tests?.budgetSec ?? DEFAULT_BUDGET_SEC) * 1000;
 
-/** Runs one suite's command in `checkout`, its output going straight to the terminal, and records the run. */
-export function runSuite(checkout: string, cfg: Config, suite: SuiteName, now: () => Date = () => new Date()): SuiteRecord {
+/** Runs one suite's command in `checkout`, its output going straight to the terminal, sampling the CPU meanwhile, and records the run. */
+export async function runSuite(checkout: string, cfg: Config, suite: SuiteName, now: () => Date = () => new Date()): Promise<SuiteRecord> {
   const argv = cfg.commands?.[suite];
   const junit = cfg.tests?.suites?.[suite]?.junit;
   if (!argv?.length) throw new Error(`commands.${suite} is not set; name the command that runs the ${suite} suite`);
@@ -67,8 +68,14 @@ export function runSuite(checkout: string, cfg: Config, suite: SuiteName, now: (
   const env = { ...process.env, [TIMELINE_ENV]: timeline };
 
   const started = Date.now();
-  const r = spawnSync(argv[0], argv.slice(1), { cwd: checkout, stdio: "inherit", env });
+  const stopSampling = sampleCpu();
+  const exit = await new Promise<number>((resolve) => {
+    const child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: "inherit", env });
+    child.on("error", () => resolve(127));
+    child.on("close", (code) => resolve(code ?? 1));
+  });
   const ended = Date.now();
+  for (const sample of stopSampling()) recordSpan(sample, env);
   recordSpan({ name: suite, cat: "suite", start: started, end: ended, attrs: { command: argv.join(" ") } }, env);
   const wallMs = ended - started;
   const cases = fs.existsSync(report) ? parseJunit(fs.readFileSync(report, "utf8")) : null;
@@ -82,7 +89,7 @@ export function runSuite(checkout: string, cfg: Config, suite: SuiteName, now: (
     checkout,
     wallMs,
     budgetMs: budgetMs(cfg, suite),
-    exit: r.status ?? 1,
+    exit,
     tests: cases ? cases.length : null,
     failures: cases ? cases.filter((c) => c.failed).length : null,
     slowest: cases ? [...cases].sort((a, b) => b.ms - a.ms).slice(0, SLOWEST).map(({ name, file, ms }) => ({ name, file, ms })) : [],

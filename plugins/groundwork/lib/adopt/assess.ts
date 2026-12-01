@@ -17,6 +17,8 @@ export interface TestCosts {
   e2eTests: number;
   /** the runner configs that already name a JUnit reporter */
   junit: { unit: boolean; e2e: boolean };
+  /** whether the e2e config sets its own test timeout rather than the runner's default */
+  timeouts: { e2e: boolean };
   /** the runner configs that already load groundwork's timeline reporter */
   timeline: { unit: boolean; e2e: boolean };
   /** settings and calls in the repo's tests that a guard would refuse if added today, by guard */
@@ -203,6 +205,8 @@ function todos(a: Assessment): string[] {
   if (a.tests.e2e && !(a.testCosts.junit.e2e && a.testCosts.timeline.e2e))
     out.push(`${a.tests.e2eConfig ?? "the e2e config"} lacks a JUnit or groundwork timeline reporter; add both so every run records and profiles its times`);
   for (const [guard, s] of Object.entries(a.testCosts.standing)) out.push(`${s.count} standing ${guard} cost${s.count > 1 ? "s" : ""} in the tests, e.g. ${s.first[0]}`);
+  if (a.tests.e2e === "playwright" && !a.testCosts.timeouts.e2e)
+    out.push(`${a.tests.e2eConfig ?? "the playwright config"} keeps Playwright's 30 s test and 5 s expect timeouts; set timeout, expect.timeout and actionTimeout near what tests cost, so a broken test fails in about a second`);
   if (a.testCosts.e2eTests) out.push(`${a.testCosts.e2eTests} e2e tests in ${a.testCosts.e2eFiles} files; check each needs a browser`);
   return out;
 }
@@ -262,6 +266,7 @@ function testCosts(repo: string, e2eSpecDir: string | null, e2eConfig: string | 
     e2eFiles: e2eFiles.length,
     e2eTests: e2eFiles.reduce((n, f) => n + read(f).split("\n").filter((l) => /^\s*(test|it)(\.(only|fixme|fail|slow))?\s*\(/.test(l)).length, 0),
     junit: { unit: !!unitConfig && /junit/i.test(read(unitConfig)), e2e: !!e2eConfig && exists(repo, e2eConfig) && /junit/i.test(read(e2eConfig)) },
+    timeouts: { e2e: !!e2eConfig && exists(repo, e2eConfig) && /^\s*timeout\s*:/m.test(read(e2eConfig)) },
     timeline: {
       unit: !!unitConfig && read(unitConfig).includes(".groundwork/timing/"),
       e2e: !!e2eConfig && exists(repo, e2eConfig) && read(e2eConfig).includes(".groundwork/timing/"),

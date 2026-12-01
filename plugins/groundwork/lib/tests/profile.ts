@@ -32,6 +32,12 @@ export interface Profile {
   projects: (Group & { startMs: number; endMs: number })[];
   slowestTests: { name: string; file?: string; project?: string; ms: number }[];
   slowestFiles: Group[];
+  /** tests that timed out, and passing tests that used at least half their timeout */
+  timeouts: { timedOut: number; near: { name: string; ms: number; timeoutMs: number }[] };
+  /** the machine's CPU over the run, from the run's samples; null when none were taken */
+  cpu: { cores: number; meanBusyPct: number; peakBusyPct: number; shareOfRunAbove90Pct: number } | null;
+  /** server requests by name, and the share of test time the server spent on requests tests sent */
+  server: { requests: Group[]; serverMsInTests: number; shareOfTestTime: number } | null;
 }
 
 /** Profiles one run's spans. The suite span, when present, sets the run's start and end. */
@@ -82,7 +88,41 @@ export function profile(spans: Span[]): Profile {
       .slice(0, TOP)
       .map((t) => ({ name: t.name, ...(t.file ? { file: t.file } : {}), ...(t.project ? { project: t.project } : {}), ms: ms(t) })),
     slowestFiles: groups(tests, (t) => t.file ?? "?").slice(0, TOP),
+    timeouts: timeoutsOf(spans.filter((s) => s.cat === "test")),
+    cpu: cpuOf(spans.filter((s) => s.cat === "sample" && s.name === "cpu")),
+    server: serverOf(spans.filter((s) => s.cat === "server"), new Set(tests.map((t) => t.id).filter((x): x is string => !!x)), sumMs),
   };
+}
+
+const NEAR_TIMEOUT = 0.5;
+
+function timeoutsOf(tests: Span[]): Profile["timeouts"] {
+  const near = tests
+    .filter((t) => t.status !== "timedOut" && Number(t.attrs?.timeoutMs) > 0 && t.end - t.start >= NEAR_TIMEOUT * Number(t.attrs?.timeoutMs))
+    .map((t) => ({ name: t.name, ms: t.end - t.start, timeoutMs: Number(t.attrs?.timeoutMs) }))
+    .sort((a, b) => b.ms / b.timeoutMs - a.ms / a.timeoutMs)
+    .slice(0, TOP);
+  return { timedOut: tests.filter((t) => t.status === "timedOut").length, near };
+}
+
+function cpuOf(samples: Span[]): Profile["cpu"] {
+  if (!samples.length) return null;
+  const busy = samples.map((s) => Number(s.attrs?.cpuBusyPct ?? 0));
+  const weight = samples.map((s) => s.end - s.start);
+  const total = weight.reduce((a, b) => a + b, 0) || 1;
+  return {
+    cores: Number(samples[0].attrs?.cores ?? 0),
+    meanBusyPct: Math.round(busy.reduce((n, b, i) => n + b * weight[i], 0) / total),
+    peakBusyPct: Math.max(...busy),
+    shareOfRunAbove90Pct: Math.round((100 * busy.reduce((n, b, i) => n + (b > 90 ? weight[i] : 0), 0)) / total),
+  };
+}
+
+function serverOf(requests: Span[], testIds: Set<string>, testMs: number): Profile["server"] {
+  if (!requests.length) return null;
+  const inTests = requests.filter((r) => testIds.has(String(r.attrs?.test ?? "")));
+  const serverMsInTests = inTests.reduce((n, r) => n + (r.end - r.start), 0);
+  return { requests: groups(requests, (r) => r.name).slice(0, TOP), serverMsInTests, shareOfTestTime: testMs ? Math.round((100 * serverMsInTests) / testMs) : 0 };
 }
 
 /** Each step shortened to its own time: its duration less its children's, so nested steps count once. */
@@ -179,10 +219,21 @@ export function describeProfile(suite: string, p: Profile): string {
     `  test median ${p.tests.medianMs}ms, p90 ${p.tests.p90Ms}ms` +
       (p.workers.firstTestMedianMs === null ? "" : `; a worker's first test ${p.workers.firstTestMedianMs}ms, later ones ${p.workers.laterTestMedianMs ?? "?"}ms`),
   ];
+  if (p.cpu)
+    lines.push(
+      `  cpu                    mean ${p.cpu.meanBusyPct}% busy of ${p.cpu.cores} cores, peak ${p.cpu.peakBusyPct}%, above 90% for ${p.cpu.shareOfRunAbove90Pct}% of the run`,
+    );
+  if (p.timeouts.timedOut || p.timeouts.near.length)
+    lines.push(
+      `  timeouts               ${p.timeouts.timedOut} timed out; ${p.timeouts.near.length} passed using half their timeout or more`,
+      ...p.timeouts.near.map((t) => `    ${s(t.ms).padStart(6)} of ${s(t.timeoutMs)}  ${t.name}`),
+    );
   if (p.projects.length)
     lines.push("", "projects, in the order they ran", ...p.projects.map((g) => `${row(g)}  (+${s(g.startMs)} to +${s(g.endMs)})`));
   if (p.setup.length) lines.push("", "setup outside tests", ...p.setup.slice(0, TOP).map(row));
   if (p.steps.length) lines.push("", "inside tests, by step (own time, nested steps counted once)", ...p.steps.slice(0, 15).map(row));
+  if (p.server)
+    lines.push("", `server requests (${s(p.server.serverMsInTests)} inside tests, ${p.server.shareOfTestTime}% of test time)`, ...p.server.requests.map(row));
   if (p.modulePhases.length) lines.push("", "test modules, by phase", ...p.modulePhases.map(row));
   lines.push("", "slowest files", ...p.slowestFiles.map(row));
   lines.push("", "slowest tests", ...p.slowestTests.map((t) => `  ${s(t.ms).padStart(6)}  ${t.name}${t.project ? ` [${t.project}]` : ""}${t.file ? ` (${t.file})` : ""}`));

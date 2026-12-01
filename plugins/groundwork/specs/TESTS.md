@@ -37,7 +37,7 @@ otherwise. Three things hold that:
 |---|---|
 | `groundwork tests run <suite>...` | runs each suite's command, records its wall time and slowest tests, and fails a suite that fails or runs past its budget |
 | `groundwork tests report [--json]` | each suite's latest run against its budget, from the records; runs nothing |
-| `groundwork tests profile [<suite>...] [--run <dir>]` | where a run's time went: setup before the first test, test time against the slots, idle slots, worker churn, setup phases, steps by kind (navigation, clicks, expects, each fixture and hook), module phases, projects, slowest files and tests |
+| `groundwork tests profile [<suite>...] [--run <dir>]` | where a run's time went: setup before the first test, test time against the slots, idle slots, CPU use, worker churn, setup phases, steps by their own time (navigation, clicks, expects, each fixture and hook), server requests, module phases, projects, timeouts, slowest files and tests |
 | `groundwork tests check [--files <f,...>]` | the test-cost guards on changed lines; see below |
 | `groundwork tests build` | the build for the current source fingerprint, from the cache or built once into it |
 | `groundwork tests lease db` / `tests release db <identity>` | a database clone from the configured pool, as env lines mapped to the repo's names |
@@ -67,6 +67,12 @@ and end in epoch milliseconds, and the worker, project, file and kind it belongs
 - **Setup code** records its own phases with `span(name, fn)` from `.groundwork/timing/span.mjs`:
   global setup, builds, server starts, database leases. Any language can append the same JSON line.
 - **groundwork's own steps** (`tests build`, `tests lease db`, `tests release db`) record themselves.
+- **The app's server** records each request it handles with `serverSpan(name, headers, fn)` from
+  `span.mjs`. A test sends its span id in the `x-groundwork-test` header (`testHeaderValue(testInfo)`
+  through `setExtraHTTPHeaders`), so each server span names the test that caused it and the profile
+  shows how much of the test time the server spent.
+- **`tests run`** samples the machine's CPU every half second, so the profile shows whether a run
+  was CPU-bound or waiting, and how much room more workers have.
 
 A run whose runner wrote no test spans is unprofiled, and `tests run` fails it like a run with no
 JUnit report.
@@ -82,6 +88,11 @@ comment sits on the line or the line above. The reason names why the cheaper cho
 | serial | a setting that runs tests one at a time: Playwright `workers` of 1 or 2, `fullyParallel: false`, `mode: 'serial'`, `describe.serial`, vitest `fileParallelism: false`, jest `--runInBand` | `serial: <the shared state that forces it>` |
 | sleep | a fixed wait in a test: `waitForTimeout`, `setTimeout` with a literal, `time.sleep` | `sleep: <why no condition can be awaited>` |
 | trace | a trace or video kept for passing tests: `trace` or `video` set to `on` or `retain-on-failure` | `trace: <why>` |
+| timeout | a raised timeout in a test or runner config: `test.setTimeout`, `test.slow`, any `timeout` of 2 s or more | `slow: <why it needs longer>` |
+
+Timeouts sit close to what a test really costs, so a broken test fails in about a second and is
+retried, rather than waiting out a long default. `assess` flags an e2e config left on the runner's
+defaults, and the profile lists tests that timed out or passed using half their timeout or more.
 
 Each refused line and each over-budget run is appended to `.groundwork/observations/gate.jsonl` as
 rule `tests-<guard>` or `tests-budget-<suite>`, so `/groundwork:tune` can turn a recurring cost into

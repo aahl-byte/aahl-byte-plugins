@@ -4,8 +4,15 @@ import fs from "node:fs";
 /** The env var naming the timeline file; every process in a run appends its spans to it. */
 export const TIMELINE_ENV = "GROUNDWORK_TIMELINE";
 
-/** What a span covers: the whole suite, setup outside any test, a test module (file), a test, or a step inside a test. */
-export type SpanCat = "suite" | "setup" | "module" | "test" | "step";
+/**
+ * What a span covers: the whole suite, setup outside any test, a test module (file), a test, a step
+ * inside a test, a request the app's server handled (attrs.test names the test that sent it), or a
+ * machine sample such as CPU.
+ */
+export type SpanCat = "suite" | "setup" | "module" | "test" | "step" | "server" | "sample";
+
+/** The request header a test sets so the server's spans name it: the test span's id. */
+export const TEST_HEADER = "x-groundwork-test";
 
 /** One timed interval. Times are epoch milliseconds, so spans from any process line up. */
 export interface Span {

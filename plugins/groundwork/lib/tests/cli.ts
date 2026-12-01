@@ -59,7 +59,7 @@ export async function testsCommand(argv: string[]): Promise<number> {
     return 2;
   }
   try {
-    if (sub === "run") return run(ctx);
+    if (sub === "run") return await run(ctx);
     if (sub === "report") return report(ctx);
     if (sub === "profile") return profileRuns(ctx);
     if (sub === "check") return check(ctx);
@@ -75,7 +75,7 @@ export async function testsCommand(argv: string[]): Promise<number> {
 }
 
 /** Runs every named suite, even after one fails, so each gets a record. */
-function run({ checkout, cfg, values, rest }: Ctx): number {
+async function run({ checkout, cfg, values, rest }: Ctx): Promise<number> {
   const configured = suiteNames(cfg);
   const prePush = (cfg.gate?.prePush ?? []).filter((s): s is SuiteName => (configured as string[]).includes(s));
   const suites = values.all ? configured : values["pre-push"] ? prePush : (rest as SuiteName[]);
@@ -90,7 +90,7 @@ function run({ checkout, cfg, values, rest }: Ctx): number {
   }
   let exit = 0;
   for (const suite of suites) {
-    const record = runSuite(checkout, cfg, suite);
+    const record = await runSuite(checkout, cfg, suite);
     console.error(describe(record));
     if (verdict(record) === "over-budget") observeOverBudget(checkout, record);
     if (verdict(record) !== "pass") exit = 1;

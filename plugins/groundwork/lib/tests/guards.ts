@@ -4,7 +4,7 @@ import path from "node:path";
 import { git } from "../checkout.ts";
 import type { Config } from "../types.ts";
 
-export type GuardId = "browser-test" | "serial" | "sleep" | "trace";
+export type GuardId = "browser-test" | "serial" | "sleep" | "trace" | "timeout";
 
 interface Guard {
   id: GuardId;
@@ -36,6 +36,7 @@ const inSpecDir = (file: string, cfg: Config) => {
   return !!dir && (file === dir || file.startsWith(`${dir.replace(/\/$/, "")}/`));
 };
 const isTestFile = (file: string, cfg: Config) => TEST_FILE.test(file) || inSpecDir(file, cfg);
+const RUNNER_CONFIG = /(^|\/)(playwright|vitest|jest)[^/]*\.config\.[cm]?[jt]s$/;
 
 export const GUARDS: Guard[] = [
   {
@@ -66,6 +67,13 @@ export const GUARDS: Guard[] = [
     applies: isTestFile,
     patterns: [/\bwaitForTimeout\s*\(/, /\bsetTimeout\s*\([^)]*,\s*\d{2,}\s*\)/, /\btime\.sleep\s*\(/],
     fix: "Await the condition itself (a locator, a response, a fake timer) instead of a fixed wait. If nothing can be awaited, say why: // sleep: <why>.",
+  },
+  {
+    id: "timeout",
+    marker: "slow:",
+    applies: (file, cfg) => isTestFile(file, cfg) || RUNNER_CONFIG.test(file),
+    patterns: [/\btest\.setTimeout\s*\(/, /\btest\.slow\s*\(/, /\b(timeout|actionTimeout|navigationTimeout|testTimeout|hookTimeout)\s*:\s*([2-9]\d{3}|\d{5,})\b/],
+    fix: "Keep timeouts close to what the step really costs, so a broken test fails in about a second and is retried, instead of waiting out a long limit. If this one truly needs longer, say why: // slow: <why>.",
   },
   {
     id: "trace",

@@ -48,22 +48,22 @@ test("a JUnit report gives each test's name, file, time and whether it failed", 
   ]);
 });
 
-test("a run is recorded with its wall time and slowest tests; over budget and unmeasured runs do not pass", () => {
+test("a run is recorded with its wall time and slowest tests; over budget and unmeasured runs do not pass", async () => {
   const repo = gitRepo();
   const passing = XML.replace(/<failure[^<]*<\/failure>/, "");
   const cfg: Config = {
     commands: { test: suiteCommand("out/junit.xml", passing), e2e: [process.execPath, "-e", ""] },
     tests: { budgetSec: 60, suites: { test: { junit: "out/junit.xml" }, e2e: { junit: "out/e2e.xml" } } },
   };
-  const r = runSuite(repo, cfg, "test");
+  const r = await runSuite(repo, cfg, "test");
   assert.equal(verdict(r), "pass");
   assert.equal(r.tests, 3);
   assert.equal(r.slowest[0].name, "review.spec.ts > approve all & send");
   assert.deepEqual(latestRecords(repo, cfg).test, r);
 
   assert.equal(verdict({ ...r, wallMs: 61_000 }), "over-budget");
-  assert.equal(verdict(runSuite(repo, cfg, "e2e")), "unmeasured");
-  assert.equal(verdict(runSuite(repo, { ...cfg, commands: { test: suiteCommand("out/junit.xml", XML) } }, "test")), "failed");
+  assert.equal(verdict(await runSuite(repo, cfg, "e2e")), "unmeasured");
+  assert.equal(verdict(await runSuite(repo, { ...cfg, commands: { test: suiteCommand("out/junit.xml", XML) } }, "test")), "failed");
 });
 
 test("the CLI runs the pre-push suites and exits 1 when one goes over its budget", () => {
@@ -183,4 +183,26 @@ test("nested steps count once, and a runner that names no workers gets its slots
   ]);
   assert.deepEqual(p.steps.map((g) => [g.name, g.sumMs]), [["fixture: Fixture \"appUrl\"", 800], ["hook: Before Hooks", 200]]);
   assert.deepEqual([p.workers.slots, p.workers.slotsMeasured], [2, false]);
+});
+
+test("a profile reports timeouts, CPU samples and the server's share of test time", () => {
+  const p = profile([
+    { name: "a", cat: "test", id: "a#0", start: 0, end: 4000, status: "passed", attrs: { timeoutMs: 5000 } },
+    { name: "b", cat: "test", id: "b#0", start: 0, end: 5000, status: "timedOut", attrs: { timeoutMs: 5000 } },
+    { name: "GET /api/inspections/:id", cat: "server", start: 100, end: 300, attrs: { test: "a#0" } },
+    { name: "cpu", cat: "sample", start: 0, end: 500, attrs: { cpuBusyPct: 95, cores: 56 } },
+    { name: "cpu", cat: "sample", start: 500, end: 1000, attrs: { cpuBusyPct: 45, cores: 56 } },
+  ]);
+  assert.deepEqual(p.timeouts, { timedOut: 1, near: [{ name: "a", ms: 4000, timeoutMs: 5000 }] });
+  assert.deepEqual(p.cpu, { cores: 56, meanBusyPct: 70, peakBusyPct: 95, shareOfRunAbove90Pct: 50 });
+  assert.equal(p.server?.serverMsInTests, 200);
+  assert.equal(p.server?.shareOfTestTime, 2);
+});
+
+test("the timeout guard fails a raised timeout without a slow: reason", () => {
+  const repo = gitRepo();
+  write(repo, "e2e/a.spec.ts", ["test.setTimeout(60_000);", "await expect(x).toBeVisible({ timeout: 10000 }); // slow: OCR on a real photo", "await expect(y).toBeVisible({ timeout: 500 });"].join("\n"));
+  write(repo, "playwright.config.ts", "expect: { timeout: 5000 },");
+  const failures = checkGuards(repo, { e2e: { specDir: "e2e" } }, addedLines(repo, "HEAD")).filter((f) => f.guard === "timeout");
+  assert.deepEqual(failures.map((f) => `${f.file}:${f.line}`), ["e2e/a.spec.ts:1", "playwright.config.ts:1"]);
 });
