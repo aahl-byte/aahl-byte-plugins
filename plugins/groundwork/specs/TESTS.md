@@ -12,6 +12,7 @@ parent: RUN.md
 children: []
 sources:
   - lib/tests/**
+  - skills/fast-tests/**
   - templates/githooks/**
 tags: [tests]
 ---
@@ -41,6 +42,10 @@ otherwise. Three things hold that:
 | `groundwork tests check [--files <f,...>]` | the test-cost guards on changed lines; see below |
 | `groundwork tests build` | the build for the current source fingerprint, from the cache or built once into it |
 | `groundwork tests lease db` / `tests release db <identity>` | a database clone from the configured pool, as env lines mapped to the repo's names |
+
+The profile ends with findings: each names what it measured and the section of the
+`groundwork:fast-tests` skill that addresses it, so every run points at its next saving. The skill
+is the playbook agents load before changing tests or test infrastructure.
 
 A suite is one of the repo's `commands` (`test`, `e2e`) with a `tests.suites` entry naming its
 JUnit report. Records go to the main checkout's `.groundwork/timings/<suite>.jsonl`, so every

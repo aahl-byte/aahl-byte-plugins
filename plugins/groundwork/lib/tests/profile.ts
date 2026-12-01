@@ -38,10 +38,24 @@ export interface Profile {
   cpu: { cores: number; meanBusyPct: number; peakBusyPct: number; shareOfRunAbove90Pct: number } | null;
   /** server requests by name, and the share of test time the server spent on requests tests sent */
   server: { requests: Group[]; serverMsInTests: number; shareOfTestTime: number } | null;
+  /** what the numbers above point to, each with the fast-tests step that addresses it */
+  findings: Finding[];
+}
+
+/** One thing the profile saw and what to do about it; `step` is the section of the fast-tests skill. */
+export interface Finding {
+  saw: string;
+  fix: string;
+  step: 1 | 2 | 3 | 4 | 5 | 6;
 }
 
 /** Profiles one run's spans. The suite span, when present, sets the run's start and end. */
 export function profile(spans: Span[]): Profile {
+  const p = measure(spans);
+  return { ...p, findings: findings(p) };
+}
+
+function measure(spans: Span[]): Omit<Profile, "findings"> {
   const suite = spans.find((s) => s.cat === "suite");
   const tests = spans.filter((s) => s.cat === "test" && s.status !== "skipped");
   const start = suite?.start ?? Math.min(...spans.map((s) => s.start));
@@ -95,6 +109,49 @@ export function profile(spans: Span[]): Profile {
 }
 
 const NEAR_TIMEOUT = 0.5;
+
+const pct = (part: number, whole: number) => (whole > 0 ? Math.round((100 * part) / whole) : 0);
+const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
+
+/** Reads the measurements for the patterns the fast-tests skill names, in the skill's order. */
+function findings(p: Omit<Profile, "findings">): Finding[] {
+  const out: Finding[] = [];
+  const stepTotal = p.steps.reduce((n, g) => n + g.sumMs, 0);
+  const step = (name: string) => p.steps.find((g) => g.name === name);
+  const longest = p.slowestTests[0];
+
+  if (longest && p.wallMs > 0 && longest.ms > 0.15 * p.wallMs)
+    out.push({ saw: `one test, "${longest.name}", takes ${secs(longest.ms)}, ${pct(longest.ms, p.wallMs)}% of the wall time`, fix: "split it, or prove its parts at a cheaper layer and keep one short journey", step: 1 });
+  if (p.idleSlotMs !== null && p.idealWallMs && p.idleSlotMs > 0.3 * (p.idleSlotMs + p.idealWallMs * (p.workers.slots || 1)))
+    out.push({ saw: `slots sat idle for ${secs(p.idleSlotMs)}, ${pct(p.idleSlotMs, p.idleSlotMs + p.idealWallMs * (p.workers.slots || 1))}% of slot time`, fix: "shorten the long tests the run waits on at its end, and move setup out of the critical path", step: 1 });
+  if (p.server && p.server.shareOfTestTime > 30)
+    out.push({ saw: `the server spent ${p.server.shareOfTestTime}% of test time answering the tests' requests`, fix: "time each request's phases with span() and make local requests single-digit ms; send a screen's data with the page", step: 2 });
+  if (p.firstTestAtMs !== null && p.firstTestAtMs > 0.15 * p.wallMs)
+    out.push({ saw: `${secs(p.firstTestAtMs)} passes before the first test, ${pct(p.firstTestAtMs, p.wallMs)}% of the run`, fix: "build once per fingerprint, lease clones from the warm pool, and start servers in parallel", step: 3 });
+  if (p.workers.slotsMeasured && p.workers.processes > 1.5 * p.workers.slots)
+    out.push({ saw: `${p.workers.processes} worker processes ran in ${p.workers.slots} slots`, fix: "hold servers and clones in global setup by parallelIndex; workers restart on every project change", step: 3 });
+  const { firstTestMedianMs: first, laterTestMedianMs: later } = p.workers;
+  if (first !== null && later !== null && later > 0 && first > 1.4 * later && first - later > 200)
+    out.push({ saw: `a worker's first test takes ${first}ms against ${later}ms for later ones`, fix: "warm each server's routes in setup and reuse warm browser profiles", step: 3 });
+  const pageCost = ["pw:api: Navigate", "pw:api: Create", "fixture: Fixture \"page\"", "fixture: Fixture \"context\""].reduce((n, k) => n + (step(k)?.sumMs ?? 0), 0);
+  if (stepTotal > 0 && pageCost > 0.25 * stepTotal)
+    out.push({ saw: `page loads and fresh contexts take ${pct(pageCost, stepTotal)}% of the time inside tests`, fix: "keep one page per worker, reset it between tests, and navigate inside the loaded app", step: 4 });
+  const polls = p.steps.filter((g) => g.name.startsWith("expect: Expect poll") && g.medianMs >= 90);
+  if (polls.length)
+    out.push({ saw: `expect.poll steps take ${polls[0].medianMs}ms at the median`, fix: "pass { intervals: [10, 25, 50, 100] } in place of the default [100, 250, 500, 1000]", step: 4 });
+  const phase = (n: string) => p.modulePhases.find((g) => g.name === n)?.sumMs ?? 0;
+  if (p.modulePhases.length && phase("environmentSetup") + phase("collect") > phase("tests"))
+    out.push({ saw: `test files spend ${secs(phase("environmentSetup") + phase("collect"))} on environment setup and imports against ${secs(phase("tests"))} running tests`, fix: "run pure-logic files in node, keep jsdom for files that render, and trim heavy imports", step: 4 });
+  if (p.timeouts.timedOut || p.timeouts.near.length)
+    out.push({ saw: `${p.timeouts.timedOut} tests timed out and ${p.timeouts.near.length} used half their timeout or more`, fix: "set timeouts near what each step costs so a broken test fails in about a second, and find what the slow ones wait for", step: 5 });
+  if (p.cpu && p.cpu.meanBusyPct < 50 && p.idleSlotMs !== null && p.idleSlotMs >= 0)
+    out.push({ saw: `the CPU averaged ${p.cpu.meanBusyPct}% busy across ${p.cpu.cores} cores`, fix: "add workers until the CPU stays above 90%; share servers and give each worker its own clone", step: 6 });
+  if (p.cpu && p.cpu.shareOfRunAbove90Pct > 50)
+    out.push({ saw: `the CPU was above 90% busy for ${p.cpu.shareOfRunAbove90Pct}% of the run`, fix: "the run is CPU-bound: make tests cheaper before adding workers", step: 6 });
+  if (!p.server && p.workers.slotsMeasured)
+    out.push({ saw: "the run recorded no server spans", fix: "wrap the app's request handlers in serverSpan() and send x-groundwork-test from a page fixture", step: 2 });
+  return out.sort((a, b) => a.step - b.step);
+}
 
 function timeoutsOf(tests: Span[]): Profile["timeouts"] {
   const near = tests
@@ -237,5 +294,11 @@ export function describeProfile(suite: string, p: Profile): string {
   if (p.modulePhases.length) lines.push("", "test modules, by phase", ...p.modulePhases.map(row));
   lines.push("", "slowest files", ...p.slowestFiles.map(row));
   lines.push("", "slowest tests", ...p.slowestTests.map((t) => `  ${s(t.ms).padStart(6)}  ${t.name}${t.project ? ` [${t.project}]` : ""}${t.file ? ` (${t.file})` : ""}`));
+  if (p.findings.length)
+    lines.push(
+      "",
+      "findings (step numbers are sections of the groundwork:fast-tests skill)",
+      ...p.findings.map((f) => `  [${f.step}] ${f.saw}\n      fix: ${f.fix}`),
+    );
   return lines.join("\n");
 }

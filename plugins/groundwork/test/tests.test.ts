@@ -197,6 +197,8 @@ test("a profile reports timeouts, CPU samples and the server's share of test tim
   assert.deepEqual(p.cpu, { cores: 56, meanBusyPct: 70, peakBusyPct: 95, shareOfRunAbove90Pct: 50 });
   assert.equal(p.server?.serverMsInTests, 200);
   assert.equal(p.server?.shareOfTestTime, 2);
+  assert.deepEqual(p.findings.map((f) => f.step), [1, 5]);
+  assert.match(p.findings[1].saw, /1 tests timed out and 1 used half their timeout/);
 });
 
 test("the timeout guard fails a raised timeout without a slow: reason", () => {

@@ -14,3 +14,5 @@ The contract is `specs/ADOPT.md`.
    own scripts before confirming a `run` command's arguments.
 4. `groundwork install`, then `groundwork doctor`; report each part on, off or broken, with the fix
    for each broken one.
+5. `groundwork tests run --all`, then `groundwork tests profile`. Report each suite's time against
+   its budget and the profile's findings; load the `fast-tests` skill before acting on them.
