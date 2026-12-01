@@ -157,6 +157,8 @@ export interface Config {
     specOwner?: { specs?: string[] };
     /** a change tag, such as refactor, to the steps a change with that tag skips */
     exempt?: Record<string, GateStep[]>;
+    /** globs naming the unit test files, and the argv that runs the test files appended to it */
+    redGreen?: { tests?: string[]; command?: string[] };
     run?: string[];
     env?: Record<string, string>;
     timeoutMin?: number;

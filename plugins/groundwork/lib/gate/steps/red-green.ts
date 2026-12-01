@@ -1,0 +1,245 @@
+// The redGreen step: each test file the change adds or modifies fails on the base's source and passes with the change.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { git } from "../../checkout.ts";
+import { mustGit } from "../../isolation/place.ts";
+import { gateEnv, tail } from "../../rh.ts";
+import { runProgram } from "../../sessions.ts";
+import type { Failure } from "../check.ts";
+import type { Config } from "../../types.ts";
+import type { StepContext, StepOutcome } from "./index.ts";
+
+/** Unit test files by default; `.spec` files are left out, since most repos name their browser specs so. */
+const DEFAULT_TESTS = ["**/*.test.{ts,tsx,js,jsx,mts,cts,mjs,cjs}"];
+const E2E_DIRS = ["**/e2e/**"];
+const DEFAULT_TIMEOUT_MIN = 30;
+
+/**
+ * What a failure looks like when the test never reached an assertion because a module or export the change adds is
+ * missing on the base: Jest, Node, Vite and Vitest resolution errors, TypeScript's, and the call of a missing named
+ * export that Babel, SWC, tsc and Vite compile to `(0, mod.name)(...)`.
+ */
+const UNRESOLVED_IMPORT = [
+  /Cannot find module/i,
+  /Cannot find package/i,
+  /ERR_MODULE_NOT_FOUND/,
+  /Module not found/i,
+  /Failed to (?:resolve|load) (?:import|url)/i,
+  /is not exported by/i,
+  /does not provide an export named/i,
+  /has no exported member/i,
+  /\(0\s*,\s*[\w$]+\.[\w$]+\) is not a function/,
+  /__vi(?:te)?_(?:ssr_)?import_\d+__\.[\w$]+ is not a (?:function|constructor)/,
+  /\b(?:_[\w$]+|[\w$]+_\d+)\.[\w$]+ is not a constructor/,
+];
+
+/** One failing test, or the whole file when `test` is absent, and the runner's lines about it. */
+interface TestFailure {
+  test?: string;
+  lines: string[];
+}
+
+/** What a runner said about one test file: whether it passed, each failure, and the passing tests it named. */
+interface FileRun {
+  status: "pass" | "fail" | "unreported";
+  failures: TestFailure[];
+  passed: string[];
+}
+
+interface TestRun {
+  output: string;
+  files: Map<string, FileRun>;
+}
+
+/**
+ * Runs the change's test files once on the base's source, where each must fail on an assertion, and once at head,
+ * where each must pass. A file the runner does not report fails, since nothing was proved about it.
+ */
+export async function redGreen({ checkout, cfg, change }: StepContext): Promise<StepOutcome> {
+  const tests = changedTests(checkout, cfg, change.files);
+  if (!tests.length) return { skipped: "no changed test file" };
+  const command = cfg.gate?.redGreen?.command ?? cfg.commands?.testRelated ?? cfg.commands?.test;
+  if (!command?.length) {
+    return [{ rule: "redGreen", message: "no command runs the test files", fix: "set gate.redGreen.command, commands.testRelated or commands.test to a command the test files can be appended to" }];
+  }
+  const snapshots = change.files.filter((f) => f.includes("__snapshots__/") && fs.existsSync(path.join(checkout, f)));
+  const base = await inBaseTree(checkout, cfg, change.base, [...tests, ...snapshots], (tree) => runTests(command, tests, tree, cfg, change.base));
+  const head = await runTests(command, tests, checkout, cfg, change.base);
+  return tests.flatMap((file) => [...judgeBase(file, base), ...judgeHead(file, head)]);
+}
+
+/** The changed files still on disk that gate.redGreen.tests calls tests, never one under an e2e folder. */
+export function changedTests(checkout: string, cfg: Config, files: string[]): string[] {
+  const globs = cfg.gate?.redGreen?.tests ?? DEFAULT_TESTS;
+  const e2e = [...E2E_DIRS, ...(cfg.e2e?.specDir ? [`${cfg.e2e.specDir}/**`] : [])];
+  const matches = (f: string, gs: string[]) => gs.some((g) => path.matchesGlob(f, g));
+  return files.filter((f) => matches(f, globs) && !matches(f, e2e) && fs.existsSync(path.join(checkout, f)));
+}
+
+function judgeBase(file: string, run: TestRun): Failure[] {
+  const r = run.files.get(file)!;
+  if (r.status === "unreported") return [unreported(file, "on the base", run)];
+  if (r.status === "pass") {
+    const named = r.passed.length ? ` (${r.passed.join("; ")})` : "";
+    return [{ rule: "redGreen", file, message: `passes without the change${named}`, fix: "this test passes without the change, so it proves nothing; assert the behavior the change adds" }];
+  }
+  if (r.failures.length && r.failures.every((f) => isUnresolvedImport(f.lines))) {
+    return [
+      {
+        rule: "redGreen",
+        file,
+        message: `fails without the change only because an import does not resolve, so it never reached an assertion:\n${describeFailures(r)}`,
+        fix: "make the test reach an assertion on the base: test the new behavior through an existing entry point, or add a separate assertion that can fail without the change",
+      },
+    ];
+  }
+  return [];
+}
+
+function judgeHead(file: string, run: TestRun): Failure[] {
+  const r = run.files.get(file)!;
+  if (r.status === "unreported") return [unreported(file, "with the change", run)];
+  if (r.status === "pass") return [];
+  return [{ rule: "redGreen", file, message: `fails with the change:\n${describeFailures(r)}`, fix: "fix the code or the test until it passes with the change" }];
+}
+
+function unreported(file: string, where: string, run: TestRun): Failure {
+  return {
+    rule: "redGreen",
+    file,
+    message: `the test runner did not report this file ${where}, so it proved nothing:\n${tail(run.output, 30)}`,
+    fix: "make gate.redGreen.command run the files appended to it and print each file's result, as Jest's and Vitest's default reporters do",
+  };
+}
+
+function isUnresolvedImport(lines: string[]): boolean {
+  const text = lines.join("\n");
+  return UNRESOLVED_IMPORT.some((p) => p.test(text));
+}
+
+function describeFailures(r: FileRun): string {
+  const text = r.failures.flatMap((f) => [...(f.test ? [`${f.test}:`] : []), ...f.lines]).join("\n");
+  return tail(text, 40);
+}
+
+/**
+ * Runs `fn` in a detached worktree of `base` that holds the checkout's node_modules, its worktrees.copy files and the
+ * change's versions of `files`; the worktree is always removed after.
+ */
+async function inBaseTree<T>(checkout: string, cfg: Config, base: string, files: string[], fn: (tree: string) => Promise<T>): Promise<T> {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "groundwork-red-green-"));
+  const tree = path.join(scratch, "base");
+  try {
+    // No hooks: a post-checkout hook has no business in a throwaway tree.
+    mustGit(checkout, ["-c", "core.hooksPath=/dev/null", "worktree", "add", "--quiet", "--detach", tree, base]);
+    try {
+      linkDependencies(checkout, tree);
+      for (const rel of [...(cfg.worktrees?.copy ?? []), ...files]) copyInto(checkout, tree, rel);
+      return await fn(tree);
+    } finally {
+      mustGit(checkout, ["worktree", "remove", "--force", tree]);
+    }
+  } finally {
+    if (!fs.readdirSync(scratch).length) fs.rmdirSync(scratch);
+  }
+}
+
+/** Links the checkout's root node_modules into the tree, and each one beside a workspace's package.json. */
+function linkDependencies(checkout: string, tree: string): void {
+  const manifests = (git(tree, ["ls-files", "**/package.json"]) ?? "").split("\n").filter(Boolean);
+  for (const dir of new Set([".", ...manifests.map((m) => path.dirname(m))])) {
+    const deps = path.join(checkout, dir, "node_modules");
+    const link = path.join(tree, dir, "node_modules");
+    if (fs.existsSync(deps) && !fs.existsSync(link)) fs.symlinkSync(deps, link, "dir");
+  }
+}
+
+function copyInto(checkout: string, tree: string, rel: string): void {
+  const from = path.join(checkout, rel);
+  if (!fs.existsSync(from)) return;
+  fs.mkdirSync(path.dirname(path.join(tree, rel)), { recursive: true });
+  fs.cpSync(from, path.join(tree, rel), { recursive: true });
+}
+
+/** Runs `command` with the test files appended, in `cwd`, and reads each file's result; throws when it cannot run. */
+async function runTests(command: string[], files: string[], cwd: string, cfg: Config, base: string): Promise<TestRun> {
+  const [program, ...args] = command;
+  const timeoutMin = cfg.gate?.timeoutMin ?? DEFAULT_TIMEOUT_MIN;
+  const r = await runProgram(program, [...args, ...files], { cwd, env: { ...gateEnv(cfg, base), FORCE_COLOR: "0", NO_COLOR: "1" }, timeoutMs: timeoutMin * 60_000 });
+  const output = `${r.stdout}\n${r.stderr}`.replace(/\x1b\[[0-9;]*m/g, "");
+  if (r.timedOut) throw new Error(`\`${command.join(" ")}\` ran past gate.timeoutMin (${timeoutMin} min) in ${cwd}`);
+  if (r.exit === null) throw new Error(`\`${command.join(" ")}\` could not start in ${cwd}: ${tail(output, 10)}`);
+  return { output, files: readRun(output, files) };
+}
+
+const STOP = /^\s*(?:Test Suites:|Tests:|Test Files\s)|⎯/;
+const STATUS_LINE = /^\s*(PASS|FAIL)\s+(.*)$/;
+const VITEST_FILE_LINE = /^\s*([✓❯×])\s+(\S+)\s+\(\d+ tests?\b/;
+const JEST_FAILURE = /^\s*● (.+)$/;
+const PASSED_TEST = /^\s*[✓√]\s+(.+?)(?:\s+\(\d+(?:\.\d+)? m?s\)|\s+\d+m?s)?$/;
+
+/**
+ * Each file's result from Jest's or Vitest's default output: Jest's `PASS file` and `FAIL file` blocks with a `●`
+ * line per failure, and Vitest's `✓ file (n tests)` lines with a `FAIL file > test` block per failure.
+ */
+export function readRun(output: string, files: string[]): Map<string, FileRun> {
+  const runs = new Map<string, FileRun>(files.map((f) => [f, { status: "unreported", failures: [], passed: [] }]));
+  let current: FileRun | null = null;
+  let failure: TestFailure | null = null;
+  for (const line of output.split("\n")) {
+    if (/^\s*Summary of all failing tests/.test(line)) break;
+    const status = STATUS_LINE.exec(line);
+    const vitestFile = VITEST_FILE_LINE.exec(line);
+    if (status) {
+      const [file, rest] = fileAndRest(status[2], files);
+      current = file ? runs.get(file)! : null;
+      failure = null;
+      if (!current) continue;
+      mark(current, status[1] === "PASS");
+      // Vitest heads each failure `FAIL file > describe > test`, or `FAIL file [ file ]` for the whole file.
+      if (rest.startsWith(">") || rest.startsWith("[")) {
+        failure = { test: rest.startsWith(">") ? rest.slice(1).trim() : undefined, lines: [] };
+        current.failures.push(failure);
+      }
+    } else if (vitestFile) {
+      const file = files.find((f) => samePath(vitestFile[2], f));
+      current = file ? runs.get(file)! : null;
+      failure = null;
+      if (current) mark(current, vitestFile[1] === "✓");
+    } else if (STOP.test(line)) {
+      current = null;
+      failure = null;
+    } else if (current && JEST_FAILURE.test(line)) {
+      const name = JEST_FAILURE.exec(line)![1].trim();
+      failure = { test: name === "Test suite failed to run" ? undefined : name, lines: [] };
+      // Jest heads a test's console output `● Console`; it is not a failure.
+      if (name !== "Console") current.failures.push(failure);
+    } else if (failure) {
+      failure.lines.push(line);
+    } else if (current && PASSED_TEST.test(line)) {
+      current.passed.push(PASSED_TEST.exec(line)![1]);
+    }
+  }
+  return runs;
+}
+
+/** A file fails once any line says it failed. */
+function mark(run: FileRun, passed: boolean): void {
+  run.status = passed && run.status !== "fail" ? "pass" : "fail";
+}
+
+/** The changed file a status line names, and the text after it; a Jest project badge may come first. */
+function fileAndRest(text: string, files: string[]): [string | null, string] {
+  const tokens = text.trim().split(/\s+/);
+  for (let i = 0; i < tokens.length; i++) {
+    const file = files.find((f) => samePath(tokens[i], f));
+    if (file) return [file, tokens.slice(i + 1).join(" ")];
+  }
+  return [null, ""];
+}
+
+function samePath(printed: string, file: string): boolean {
+  const p = printed.replace(/\\/g, "/").replace(/^\.\//, "");
+  return p === file || p.endsWith(`/${file}`) || file.endsWith(`/${p}`);
+}

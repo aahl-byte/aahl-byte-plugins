@@ -24,11 +24,20 @@ tags: [gate]
   (TESTS.md). `typecheck` and `build` run the repo's command whole. `lint` and `testRelated` are given
   the changed files that `gate.files.<step>` globs let through, and pass as skipped when none are.
   `test` and `e2e` run through the suite runner when `tests.suites` names them, so each run is timed
-  against its budget. `doors` runs the doors checker on the changed files. `specOwner` reads each spec's
-  frontmatter `sources:` globs (`gate.specOwner.specs`, `specs/**/*.md` by default) and fails when
-  the most specific spec owning a changed file didn't change with it; a spec whose glob is broader
-  never has to change, and a file no spec owns passes. The rule steps run first,
-  then the repo's commands side by side.
+  against its budget. `doors` runs the doors checker on the changed files. `redGreen` proves each test
+  file the change adds or modifies: in a throwaway worktree of the merge base, holding the change's
+  version of the file and its snapshots and linked to the checkout's `node_modules`, the file must fail,
+  and then pass at head. A file that passes on the base fails the step, and so does one whose base run
+  fails only on an import that does not resolve, since it never reached an assertion. Which files are
+  tests is `gate.redGreen.tests` (`**/*.test.*` by default, never under an e2e folder), and
+  `gate.redGreen.command` (by default `commands.testRelated`, then `commands.test`) gets them appended
+  and must print Jest's or Vitest's default report; both runs take every file at once. Changes that
+  cannot fail on the base skip it by tag, e.g. `"exempt": { "refactor": ["redGreen"], "foundation":
+  ["redGreen"], "test-only": ["redGreen"] }`.
+  `specOwner` reads each spec's frontmatter `sources:` globs (`gate.specOwner.specs`, `specs/**/*.md`
+  by default) and fails when the most specific spec owning a changed file didn't change with it; a
+  spec whose glob is broader never has to change, and a file no spec owns passes. The rule steps run
+  first, then the other steps side by side.
 - **Tags.** `--tags` names what kind of change this is, such as `refactor`, `foundation` or
   `test-only`, and `gate.exempt` maps each tag to the steps it skips; a skipped step passes and
   says `exempt: <tag>`. The steps computed from the change itself live one per file in
