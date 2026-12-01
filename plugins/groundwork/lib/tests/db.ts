@@ -7,9 +7,16 @@ import type { TestsConfig } from "../types.ts";
 
 export type DbConfig = NonNullable<TestsConfig["db"]>;
 
+/** A leased clone: its identity, the repo's env names filled from it, and what the pool said about it. */
 export interface Lease {
   identity: string;
   env: Record<string, string>;
+  /** the clone's connection URL, when the pool gives one */
+  url?: string;
+  /** when the pool takes the clone back, when the pool says */
+  expiresAt?: string;
+  /** every field of the pool's lease, as strings */
+  fields: Record<string, string>;
 }
 
 /** What a lease may ask the pool for beyond a default clone; each is passed through tests.db.options. */
@@ -53,7 +60,7 @@ function acquire(checkout: string, db: DbConfig, ownerPid: number, options: Leas
   const vars = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, String(v)]));
   if (!vars.identity) throw new Error(`${argv[0]}'s lease has no identity, so it could not be released`);
   const env = Object.fromEntries(Object.entries(db.env).map(([name, template]) => [name, fill([template], vars)[0]]));
-  return { identity: vars.identity, env };
+  return { identity: vars.identity, env, ...(vars.url ? { url: vars.url } : {}), ...(vars.expiresAt ? { expiresAt: vars.expiresAt } : {}), fields: vars };
 }
 
 /** Releases a clone; releasing one already gone is not an error. */

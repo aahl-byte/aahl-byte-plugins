@@ -155,12 +155,12 @@ test("a build moves into a cache on another filesystem by copying it", () => {
   assert.deepEqual([fs.readFileSync(path.join(to, "server/page.js"), "utf8"), fs.readlinkSync(path.join(to, "link.js")), fs.existsSync(path.join(from, "out"))], ["x", "server/page.js", false]);
 });
 
-test("a lease maps the pool's JSON into the repo's env names, with the prepare key filled in", () => {
+test("a lease maps the pool's JSON into the repo's env names, with the prepare key filled in, and keeps its url, expiry and fields", () => {
   const repo = gitRepo();
   write(repo, "docs/db/1.sql", "select 1;");
-  const acquire = [process.execPath, "-e", `console.log(JSON.stringify({identity:"pool-1",url:"postgres://x/{y}",key:process.argv[1]}))`, "{prepareKey}"];
+  const acquire = [process.execPath, "-e", `console.log(JSON.stringify({identity:"pool-1",url:"postgres://x/{y}",expiresAt:"2026-12-01T06:00:00Z",key:process.argv[1]}))`, "{prepareKey}"];
   const l = lease(repo, { acquire, release: ["true"], env: { WRITE_DATABASE_URI: "{url}", PREPARED: "{key}" }, prepareInputs: ["docs/db"] }, process.pid);
-  assert.equal(l.identity, "pool-1");
+  assert.deepEqual([l.identity, l.url, l.expiresAt, l.fields.key], ["pool-1", "postgres://x/{y}", "2026-12-01T06:00:00Z", fingerprint(repo, ["docs/db"])]);
   assert.equal(l.env.WRITE_DATABASE_URI, "postgres://x/{y}");
   assert.equal(l.env.PREPARED, fingerprint(repo, ["docs/db"]));
   assert.match(dotenv(l), /^WRITE_DATABASE_URI="postgres:\/\/x\/\{y\}"\nPREPARED="[0-9a-f]{16}"\nGROUNDWORK_DB_IDENTITY="pool-1"$/);
