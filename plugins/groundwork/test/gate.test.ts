@@ -111,6 +111,15 @@ test("a step the config cannot run fails with the fix, and the report keeps the 
   assert.match(failuresOf(r, "doors")[0].fix, /groundwork install --part doors/);
 });
 
+test("a change's tag skips each step gate.exempt names for it, and the report says which tag", async () => {
+  const cfg: Config = { gate: { exempt: { refactor: ["rules"] } } };
+  const repo = gatedRepo(cfg);
+  fs.writeFileSync(path.join(repo, "new.test.ts"), "test.only('new', f)\n");
+  const r = await runCheck(repo, cfg, { base: "main", baseRef: "main", steps: ["rules"], tags: ["refactor"] });
+  assert.deepEqual(r.steps, [{ step: "rules", ok: true, ms: 0, skipped: "exempt: refactor" }]);
+  assert.equal((await runCheck(repo, cfg, { base: "main", baseRef: "main", steps: ["rules"], tags: ["feature"] })).ok, false);
+});
+
 test("the CLI prints the versioned report with the head it judged, records each failure once, and exits 0, 1 or 2", () => {
   const cfg: Config = { gate: { steps: ["rules"] } };
   const repo = gatedRepo(cfg);

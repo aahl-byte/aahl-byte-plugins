@@ -17,17 +17,19 @@ const HELP = `groundwork check: the gate every change passes
 
   groundwork check [--files <f,...>] [--base <ref>] [--steps <s,...>] [--json]
       gate.steps on the working tree's change against the merge base with --base (gate.base by default)
+  groundwork check --tags <t,...>  the change's kind, such as refactor; gate.exempt names the steps each tag skips
   groundwork check --staged       gate.preCommit (rules by default) on what is staged
   groundwork check --pre-push     gate.prePush on the branch's whole change
   groundwork check --hook         the Stop and SubagentStop hook: reads the hook's JSON on stdin and blocks the
                                   stop while the gate fails, up to gate.hookBlocks times (3 by default)
 
-Steps: rules, ratchet, testCost, typecheck, lint, test, testRelated, build, e2e, doors.
+Steps: rules, ratchet, testCost, typecheck, lint, test, testRelated, build, e2e, doors, redGreen, relatedTest,
+callers, specOwner.
 Every failure names its fix and is appended to .groundwork/observations/gate.jsonl.
 --json prints the report (examples/output/check.json); its version field rises only when a field changes meaning.
 Exit 0 pass, 1 fail, 2 bad arguments.`;
 
-const STEPS: GateStep[] = ["rules", "ratchet", "testCost", "typecheck", "lint", "test", "testRelated", "build", "e2e", "doors"];
+const STEPS: GateStep[] = ["rules", "ratchet", "testCost", "typecheck", "lint", "test", "testRelated", "build", "e2e", "doors", "redGreen", "relatedTest", "callers", "specOwner"];
 const DEFAULT_HOOK_BLOCKS = 3;
 
 export async function checkCommand(argv: string[]): Promise<number> {
@@ -40,6 +42,7 @@ export async function checkCommand(argv: string[]): Promise<number> {
         files: { type: "string" },
         base: { type: "string" },
         steps: { type: "string" },
+        tags: { type: "string" },
         staged: { type: "boolean" },
         "pre-push": { type: "boolean" },
         hook: { type: "boolean" },
@@ -79,6 +82,7 @@ export async function checkCommand(argv: string[]): Promise<number> {
     steps: steps as GateStep[],
     files: values.files?.split(",").filter(Boolean),
     staged: values.staged,
+    tags: values.tags?.split(",").filter(Boolean),
     output: values.json ? "stderr" : "stdout",
   });
   observeFailures(checkout, report, new Date());

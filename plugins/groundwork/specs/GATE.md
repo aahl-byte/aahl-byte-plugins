@@ -26,6 +26,10 @@ tags: [gate]
   `test` and `e2e` run through the suite runner when `tests.suites` names them, so each run is timed
   against its budget. `doors` runs the doors checker on the changed files. The rule steps run first,
   then the repo's commands side by side.
+- **Tags.** `--tags` names what kind of change this is, such as `refactor`, `foundation` or
+  `test-only`, and `gate.exempt` maps each tag to the steps it skips; a skipped step passes and
+  says `exempt: <tag>`. The steps computed from the change itself live one per file in
+  `lib/gate/steps/`.
 - `--staged` runs `gate.preCommit` (rules by default) on what is staged, and `--pre-push` runs
   `gate.prePush`; the installed pre-push hook runs the latter.
 - `--hook`, and the Stop and SubagentStop hooks, block a session from stopping while the gate fails

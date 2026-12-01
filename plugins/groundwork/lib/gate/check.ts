@@ -3,6 +3,7 @@ import path from "node:path";
 import fs from "node:fs";
 import { git } from "../checkout.ts";
 import { readChange, type Change } from "../diff.ts";
+import { CHANGE_STEPS, type StepOutcome } from "./steps/index.ts";
 import { gateEnv, PLUGIN, tail } from "../rh.ts";
 import { violations } from "../rules/evaluate.ts";
 import { baselinedIds, ratchetStatus } from "../rules/ratchet.ts";
@@ -58,9 +59,10 @@ export interface CheckOptions {
   staged?: boolean;
   /** where a suite step's output goes; stderr when stdout carries the report */
   output?: "stdout" | "stderr";
+  /** what kind of change this is, such as refactor; gate.exempt names the steps each tag skips */
+  tags?: string[];
 }
 
-type StepOutcome = Failure[] | { skipped: string };
 
 const RULE_STEPS: GateStep[] = ["rules", "ratchet", "testCost"];
 const SUITES: SuiteName[] = ["test", "e2e"];
@@ -86,10 +88,12 @@ export async function runCheck(checkout: string, cfg: Config, opts: CheckOptions
   const change = readChange(checkout, opts.base, { files: opts.files, staged: opts.staged });
   const registry = opts.steps.some((s) => s === "rules" || s === "ratchet") ? await loadRules(checkout) : null;
   const results = new Map<GateStep, StepResult>();
-  for (const step of opts.steps.filter((s) => RULE_STEPS.includes(s))) {
+  const exempt = exemptions(cfg, opts.tags ?? []);
+  for (const [step, tag] of exempt) if (opts.steps.includes(step)) results.set(step, { step, ok: true, ms: 0, skipped: `exempt: ${tag}` });
+  for (const step of opts.steps.filter((s) => RULE_STEPS.includes(s) && !exempt.has(s))) {
     results.set(step, await timed(step, () => ruleStep(step, checkout, cfg, change, registry!)));
   }
-  const commandSteps = opts.steps.filter((s) => !RULE_STEPS.includes(s));
+  const commandSteps = opts.steps.filter((s) => !RULE_STEPS.includes(s) && !exempt.has(s));
   const ran = await Promise.all(commandSteps.map((step) => timed(step, () => commandStep(step, checkout, cfg, change, opts))));
   for (const r of ran) results.set(r.step, r);
   const steps = opts.steps.map((s) => results.get(s)!);
@@ -103,6 +107,13 @@ export async function runCheck(checkout: string, cfg: Config, opts: CheckOptions
     files: change.files,
     steps,
   };
+}
+
+/** Each step a tag of this change exempts, and the tag that does. */
+function exemptions(cfg: Config, tags: string[]): Map<GateStep, string> {
+  const out = new Map<GateStep, string>();
+  for (const tag of tags) for (const step of cfg.gate?.exempt?.[tag] ?? []) if (!out.has(step)) out.set(step, tag);
+  return out;
 }
 
 async function timed(step: GateStep, run: () => Promise<StepOutcome>): Promise<StepResult> {
@@ -151,8 +162,13 @@ async function ratchetFailures(checkout: string, cfg: Config, registry: Registry
   );
 }
 
-/** A repo command step: the suite runner for a configured suite, the doors checker, or the repo's own command. */
+/**
+ * A step that runs beside the others: one groundwork computes from the change, the suite runner for a configured
+ * suite, the doors checker, or the repo's own command.
+ */
 async function commandStep(step: GateStep, checkout: string, cfg: Config, change: Change, opts: CheckOptions): Promise<StepOutcome> {
+  const own = CHANGE_STEPS[step];
+  if (own) return own({ checkout, cfg, change, opts });
   if (step === "doors") return doorsStep(checkout, cfg, change);
   if ((SUITES as GateStep[]).includes(step) && cfg.tests?.suites?.[step as SuiteName]) return suiteStep(step as SuiteName, checkout, cfg, opts);
   const argv = cfg.commands?.[step as CommandName];

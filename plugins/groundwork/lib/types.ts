@@ -90,7 +90,21 @@ export interface PortsConfig {
 export type CommandName = "install" | "build" | "typecheck" | "lint" | "test" | "testRelated" | "e2e";
 
 /** A gate step: one of the repo's commands, or one of groundwork's checks. */
-export type GateStep = "rules" | "ratchet" | "testCost" | "typecheck" | "lint" | "test" | "testRelated" | "build" | "e2e" | "doors";
+export type GateStep =
+  | "rules"
+  | "ratchet"
+  | "testCost"
+  | "typecheck"
+  | "lint"
+  | "test"
+  | "testRelated"
+  | "build"
+  | "e2e"
+  | "doors"
+  | "redGreen"
+  | "relatedTest"
+  | "callers"
+  | "specOwner";
 
 /** A suite is one of the repo's commands whose runs write a JUnit report. */
 export type SuiteName = Extract<CommandName, "test" | "e2e">;
@@ -139,6 +153,8 @@ export interface Config {
     /** globs narrowing the changed files a per-file step (lint, testRelated) is given */
     files?: Partial<Record<GateStep, string[]>>;
     hookBlocks?: number;
+    /** a change tag, such as refactor, to the steps a change with that tag skips */
+    exempt?: Record<string, GateStep[]>;
     run?: string[];
     env?: Record<string, string>;
     timeoutMin?: number;

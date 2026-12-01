@@ -323,7 +323,11 @@
               "testRelated",
               "build",
               "e2e",
-              "doors"
+              "doors",
+              "redGreen",
+              "relatedTest",
+              "callers",
+              "specOwner"
             ]
           },
           "description": "groundwork check and the Stop hook; e2e here runs only the specs for changed screens"
@@ -341,7 +345,11 @@
               "testRelated",
               "build",
               "e2e",
-              "doors"
+              "doors",
+              "redGreen",
+              "relatedTest",
+              "callers",
+              "specOwner"
             ]
           },
           "description": "on staged lines"
@@ -359,7 +367,11 @@
               "testRelated",
               "build",
               "e2e",
-              "doors"
+              "doors",
+              "redGreen",
+              "relatedTest",
+              "callers",
+              "specOwner"
             ]
           },
           "description": "whole repo"
@@ -372,6 +384,14 @@
             "testRelated": { "type": "array", "items": { "type": "string" } }
           },
           "description": "Globs narrowing the changed files lint and testRelated are given, e.g. [\"**/*.{ts,tsx}\"]; all changed files when absent."
+        },
+        "exempt": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "description": "A change tag, such as refactor, foundation or test-only, to the steps a change carrying it skips; check --tags names a change's tags."
         },
         "hookBlocks": {
           "type": "integer",

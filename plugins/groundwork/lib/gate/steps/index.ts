@@ -1,0 +1,19 @@
+// The gate steps groundwork computes from the change itself, each in its own file, keyed by the step's name.
+import type { Change } from "../../diff.ts";
+import type { CheckOptions, Failure } from "../check.ts";
+import type { Config, GateStep } from "../../types.ts";
+
+/** What a change step reads: the checkout, its config, the change and the check's options. */
+export interface StepContext {
+  checkout: string;
+  cfg: Config;
+  change: Change;
+  opts: CheckOptions;
+}
+
+/** The failures a step found, or why it had nothing to read. */
+export type StepOutcome = Failure[] | { skipped: string };
+
+export type ChangeStep = (ctx: StepContext) => Promise<StepOutcome>;
+
+export const CHANGE_STEPS: Partial<Record<GateStep, ChangeStep>> = {};
