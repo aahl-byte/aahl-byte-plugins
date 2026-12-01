@@ -53,8 +53,17 @@ export const suiteNames = (cfg: Config): SuiteName[] => Object.keys(cfg.tests?.s
 export const budgetMs = (cfg: Config, suite: SuiteName): number =>
   (cfg.tests?.suites?.[suite]?.budgetSec ?? cfg.tests?.budgetSec ?? DEFAULT_BUDGET_SEC) * 1000;
 
-/** Runs one suite's command in `checkout`, its output going straight to the terminal, sampling the CPU meanwhile, and records the run. */
-export async function runSuite(checkout: string, cfg: Config, suite: SuiteName, now: () => Date = () => new Date()): Promise<SuiteRecord> {
+/**
+ * Runs one suite's command in `checkout`, sampling the CPU meanwhile, and records the run. Its output goes to the
+ * terminal's stdout, or to stderr when stdout carries a report.
+ */
+export async function runSuite(
+  checkout: string,
+  cfg: Config,
+  suite: SuiteName,
+  now: () => Date = () => new Date(),
+  output: "stdout" | "stderr" = "stdout",
+): Promise<SuiteRecord> {
   const argv = cfg.commands?.[suite];
   const junit = cfg.tests?.suites?.[suite]?.junit;
   if (!argv?.length) throw new Error(`commands.${suite} is not set; name the command that runs the ${suite} suite`);
@@ -70,7 +79,7 @@ export async function runSuite(checkout: string, cfg: Config, suite: SuiteName, 
   const started = Date.now();
   const stopSampling = sampleCpu();
   const exit = await new Promise<number>((resolve) => {
-    const child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: "inherit", env });
+    const child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: output === "stdout" ? "inherit" : ["inherit", 2, 2], env });
     child.on("error", () => resolve(127));
     child.on("close", (code) => resolve(code ?? 1));
   });

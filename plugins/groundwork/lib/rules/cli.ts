@@ -29,7 +29,7 @@ export async function rulesCommand(argv: string[]): Promise<number> {
     return sub ? 0 : 2;
   }
   const parsed = await parse(`rules ${sub}`, args, { all: { type: "boolean" } });
-  if (!parsed) return 2;
+  if (typeof parsed === "number") return parsed;
   const { ctx, values, rest } = parsed;
   try {
     if (sub === "list") return list(ctx);
@@ -48,7 +48,7 @@ export async function ratchetCommand(argv: string[]): Promise<number> {
     return 0;
   }
   const parsed = await parse("ratchet", argv, { update: { type: "boolean" }, start: { type: "string" } });
-  if (!parsed) return 2;
+  if (typeof parsed === "number") return parsed;
   const { ctx, values } = parsed;
   const { checkout, cfg, registry, json } = ctx;
   try {
@@ -99,20 +99,24 @@ async function proveRules({ checkout, registry, json }: Ctx, ids: string[]): Pro
   return proofs.every((p) => p.ok) ? 0 : 1;
 }
 
-/** The parsed flags and the loaded rules, or null after printing why the arguments are wrong. */
-async function parse(
-  name: string,
-  args: string[],
-  extra: Record<string, { type: "boolean" | "string" }>,
-): Promise<{ ctx: Ctx; values: Record<string, string | boolean | undefined>; rest: string[] } | null> {
+type Parsed = { ctx: Ctx; values: Record<string, string | boolean | undefined>; rest: string[] };
+
+/** The parsed flags and the loaded rules, or the exit code after printing why not: 2 for bad flags, 1 for no config. */
+async function parse(name: string, args: string[], extra: Record<string, { type: "boolean" | "string" }>): Promise<Parsed | number> {
+  let parsed;
   try {
-    const { values, positionals } = parseArgs({ args, strict: true, allowPositionals: true, options: { json: { type: "boolean" }, repo: { type: "string" }, ...extra } });
-    const checkout = checkoutRoot(typeof values.repo === "string" ? values.repo : process.cwd());
-    const cfg = readConfig(checkout);
-    const ctx: Ctx = { checkout, cfg, registry: await loadRules(checkout, cfg), json: values.json === true };
-    return { ctx, values, rest: positionals };
+    parsed = parseArgs({ args, strict: true, allowPositionals: true, options: { json: { type: "boolean" }, repo: { type: "string" }, ...extra } });
   } catch (e) {
     console.error(`groundwork ${name}: ${(e as Error).message}`);
-    return null;
+    return 2;
+  }
+  const { values, positionals } = parsed;
+  try {
+    const checkout = checkoutRoot(typeof values.repo === "string" ? values.repo : process.cwd());
+    const cfg = readConfig(checkout);
+    return { ctx: { checkout, cfg, registry: await loadRules(checkout, cfg), json: values.json === true }, values, rest: positionals };
+  } catch (e) {
+    console.error(`groundwork ${name}: ${(e as Error).message}`);
+    return 1;
   }
 }

@@ -67,7 +67,8 @@ const COMMANDS: Record<string, Command> = {
   tune: harness("../rh/tune.rh.ts"),
   cleanup: async (argv) => (argv[0] === "report" ? cleanupReport(argv.slice(1)) : runCleanup(argv)),
   doors: subcommands("doors", { check: script("doors/check.mjs"), install: script("doors/install.mjs") }),
-  hook: async () => 0,
+  hook: async (argv) => (await import("./hooks.ts")).hookCommand(argv),
+  check: async (argv) => (await import("./gate/cli.ts")).checkCommand(argv),
 };
 
 /** Runs one command line and returns its exit code. */

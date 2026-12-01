@@ -1,0 +1,37 @@
+// Records each gate failure in the main checkout's .groundwork/observations/gate.jsonl, once per key.
+import fs from "node:fs";
+import path from "node:path";
+import { git, mainCheckout } from "../checkout.ts";
+import type { CheckReport } from "./check.ts";
+
+const LEDGER = ".groundwork/observations/gate.jsonl";
+const MAX_WHAT = 300;
+
+/** Appends a line per failure whose key is not in the ledger yet, and returns how many it appended. */
+export function observeFailures(checkout: string, report: CheckReport, at: Date): number {
+  const file = path.join(mainCheckout(checkout), LEDGER);
+  const known = new Set(
+    fs.existsSync(file)
+      ? fs
+          .readFileSync(file, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((l) => (JSON.parse(l) as { key: string }).key)
+      : [],
+  );
+  const branch = git(checkout, ["branch", "--show-current"]);
+  const sha = git(checkout, ["rev-parse", "--short", "HEAD"]);
+  const lines: string[] = [];
+  for (const f of report.steps.flatMap((s) => s.failures ?? [])) {
+    const key = `gate:${sha ?? "worktree"}:${f.rule}${f.file ? `:${f.file}` : ""}${f.line ? `:${f.line}` : ""}`;
+    if (known.has(key)) continue;
+    known.add(key);
+    const what = f.message.split("\n")[0].slice(0, MAX_WHAT);
+    lines.push(JSON.stringify({ at: at.toISOString(), source: "gate", key, ...(branch ? { branch } : {}), ...(sha ? { sha } : {}), ...(f.file ? { file: f.file } : {}), ...(f.line ? { line: f.line } : {}), rule: f.rule, what, fix: f.fix }));
+  }
+  if (lines.length) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, `${lines.join("\n")}\n`);
+  }
+  return lines.length;
+}

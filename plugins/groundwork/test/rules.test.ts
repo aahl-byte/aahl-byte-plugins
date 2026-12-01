@@ -1,0 +1,147 @@
+import { execFileSync } from "node:child_process";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { prove } from "../lib/rules/prove.ts";
+import { lowerBaselines, ratchetStatus, startBaseline } from "../lib/rules/ratchet.ts";
+import { loadRules, ruleById } from "../lib/rules/registry.ts";
+import { refusal } from "../lib/rules/guard.ts";
+import type { Config } from "../lib/types.ts";
+import { PLUGIN, tmpDir } from "./helpers.ts";
+
+const LINT_TESTIDS = path.join(PLUGIN, "test/fixtures/lint-testids.mjs");
+
+function gitRepo(): string {
+  const repo = tmpDir();
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+  commit(repo, "init");
+  return repo;
+}
+
+function commit(repo: string, message: string): void {
+  execFileSync("git", ["add", "-A"], { cwd: repo });
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", message], { cwd: repo });
+}
+
+function write(repo: string, rel: string, text: string): void {
+  fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
+  fs.writeFileSync(path.join(repo, rel), text);
+}
+
+/** A category file holding `body` as its rules list. */
+const category = (body: string) => `export const rules = ${body};\n`;
+
+const NO_ONLY = `{
+  id: "no-focused-tests",
+  why: "A focused test skips the rest of the suite.",
+  layer: "check",
+  kind: "added-lines",
+  files: ["**/*.test.ts"],
+  match: /\\b(it|test|describe)\\.only\\s*\\(/g,
+  fix: "remove .only",
+  fixtures: { fails: [{ file: "a.test.ts", text: "test.only('x', () => {})" }], passes: [{ file: "a.test.ts", text: "test('x', () => {})" }] },
+}`;
+
+const TESTIDS = `{
+  id: "interactive-testids",
+  why: "E2E specs select by data-testid.",
+  layer: "test",
+  kind: "command",
+  run: ["node", ${JSON.stringify(LINT_TESTIDS)}],
+  files: ["**/*.tsx"],
+  finding: /^(?<file>[^:]+):(?<line>\\d+)\\s+(?<message>.+)$/,
+  fix: "add a data-testid",
+  fixtures: {
+    fails: [{ file: "components/Save.tsx", text: "<button onClick={save}>Save</button>" }],
+    passes: [{ file: "components/Save.tsx", text: "<button data-testid=\\"save\\" onClick={save}>Save</button>" }],
+  },
+}`;
+
+test("every example rule of the three file kinds is proven against its fixtures", async () => {
+  const repo = gitRepo();
+  for (const f of ["comments.mjs", "files.mjs"]) fs.cpSync(path.join(PLUGIN, "examples/rules", f), path.join(repo, ".groundwork/rules", f));
+  const registry = await loadRules(repo, {});
+  assert.deepEqual(registry.problems, []);
+  assert.deepEqual(registry.rules.map((r) => [r.category, r.id]), [["comments", "no-ticket-ids-in-comments"], ["files", "tsconfig-untouched"], ["files", "no-env-files"]]);
+  for (const rule of registry.rules) assert.equal((await prove(rule, repo)).ok, true, rule.id);
+});
+
+test("a command rule is proven by running its command on each fixture written as a file", async () => {
+  const repo = gitRepo();
+  write(repo, ".groundwork/rules/testing.mjs", category(`[${TESTIDS}]`));
+  const proof = await prove(ruleById(await loadRules(repo, {}), "interactive-testids"), repo);
+  assert.equal(proof.ok, true);
+  assert.equal(proof.fails[0].message, "button without a data-testid");
+});
+
+test("a proof names the sample that came out wrong", async () => {
+  const repo = gitRepo();
+  const wrong = NO_ONLY.replace(`passes: [{ file: "a.test.ts", text: "test('x', () => {})" }]`, `passes: [{ file: "a.test.ts", text: "it.only('y', f)" }]`);
+  write(repo, ".groundwork/rules/testing.mjs", category(`[${wrong}]`));
+  const proof = await prove((await loadRules(repo, {})).rules[0], repo);
+  assert.equal(proof.ok, false);
+  assert.deepEqual(proof.passes.map((p) => p.result), ["failed"]);
+});
+
+test("an entry missing a field, of an unknown kind, or reusing an id is a problem and does not load", async () => {
+  const repo = gitRepo();
+  write(repo, ".groundwork/rules/a.mjs", category(`[${NO_ONLY}, { id: "half", kind: "added-lines" }, { ...${NO_ONLY}, kind: "regex" }]`));
+  write(repo, ".groundwork/rules/b.mjs", category(`[${NO_ONLY}]`));
+  write(repo, ".groundwork/rules/c.mjs", "export const nothing = 1;\n");
+  const registry = await loadRules(repo, {});
+  assert.deepEqual(registry.rules.map((r) => r.id), ["no-focused-tests"]);
+  assert.equal(registry.problems.length, 4);
+  assert.match(registry.problems.join("\n"), /a\.mjs entry 2 \(half\): needs why; needs layer; needs fix; needs fixtures/);
+  assert.match(registry.problems.join("\n"), /kind must be added-lines, unchanged, paths or command/);
+  assert.match(registry.problems.join("\n"), /b\.mjs entry 1: id no-focused-tests is already used/);
+  assert.match(registry.problems.join("\n"), /c\.mjs: exports no `rules` list/);
+});
+
+test("the ratchet counts by fingerprint, so moved code keeps its count, a new violation is over, and --update only lowers", async () => {
+  const repo = gitRepo();
+  const cfg: Config = {};
+  write(repo, ".groundwork/rules/testing.mjs", category(`[${NO_ONLY}]`));
+  write(repo, "a.test.ts", "test.only('one', f)\ntest.only('two', f)\n");
+  const registry = await loadRules(repo, cfg);
+  assert.equal((await startBaseline(repo, cfg, registry, "no-focused-tests")).baseline, 2);
+  await assert.rejects(startBaseline(repo, cfg, registry, "no-focused-tests"), /already has a baseline/);
+
+  fs.renameSync(path.join(repo, "a.test.ts"), path.join(repo, "b.test.ts"));
+  assert.equal((await ratchetStatus(repo, cfg, registry)).ok, true);
+
+  write(repo, "c.test.ts", "  test.only('three',   f)\n");
+  const over = await ratchetStatus(repo, cfg, registry);
+  assert.equal(over.ok, false);
+  assert.deepEqual(over.rules[0].over.map((o) => [o.count, o.baseline, o.seen]), [[1, 0, ["c.test.ts:1"]]]);
+
+  fs.rmSync(path.join(repo, "c.test.ts"));
+  write(repo, "b.test.ts", "test.only('one', f)\n");
+  assert.equal((await lowerBaselines(repo, cfg, registry)).rules[0].baseline, 1);
+  write(repo, "b.test.ts", "test.only('one', f)\ntest.only('two', f)\n");
+  const after = await lowerBaselines(repo, cfg, registry);
+  assert.deepEqual([after.ok, after.rules[0].baseline], [false, 1]);
+});
+
+test("the guard refuses edits to the config, rules, baselines and protected paths, except for a role the entry names", () => {
+  const cfg: Config = { guard: { protect: ["scripts/check.mjs", { path: "e2e/fixtures/", editableBy: ["tune-build"] }] } };
+  const edit = (file: string, role?: string) => refusal({ tool_name: "Edit", tool_input: { file_path: file }, cwd: "/repo" }, "/repo", cfg, role);
+  assert.match(edit(".groundwork/config.jsonc") ?? "", /enforcement file/);
+  assert.match(edit("/repo/.groundwork/baselines/testing.json") ?? "", /enforcement file/);
+  assert.match(edit("scripts/check.mjs", "tune-build") ?? "", /enforcement file/);
+  assert.equal(edit("e2e/fixtures/user.ts", "tune-build"), null);
+  assert.match(edit("e2e/fixtures/user.ts") ?? "", /unless they run as tune-build/);
+  assert.equal(edit("src/app.ts"), null);
+  assert.equal(refusal({ tool_name: "Edit", tool_input: { file_path: ".groundwork/config.jsonc" }, cwd: "/repo" }, "/repo", {}, undefined), null);
+});
+
+test("the Bash guard refuses what the parts that are on replace, and lets the rest run", () => {
+  const cfg: Config = { worktrees: { sharedDeps: true } };
+  const bash = (command: string, cwd = "/repo") => refusal({ tool_name: "Bash", tool_input: { command }, cwd }, "/repo", cfg, undefined);
+  assert.match(bash("git worktree add ../x") ?? "", /groundwork wt new/);
+  assert.match(bash("cd x && pkill node") ?? "", /kill <pid>/);
+  assert.match(bash("git stash") ?? "", /stash is shared/);
+  assert.match(bash("npm install lodash", "/repo/.claude/worktrees/a") ?? "", /shared deps cache/);
+  for (const fine of ["npm install lodash", "echo pkill", "git stash push -u -m wip-1", "git status"]) assert.equal(bash(fine), null, fine);
+  assert.equal(refusal({ tool_name: "Bash", tool_input: { command: "git worktree add x" } }, "/repo", {}, undefined), null);
+});

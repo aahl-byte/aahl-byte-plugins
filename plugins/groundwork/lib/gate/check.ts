@@ -1,1 +1,192 @@
-// Skeleton. The gate: runs the configured steps on changed files, names each fix, records each failure. Generalizes inspection-app's scripts/check.mjs.
+// The gate: runs the configured steps on a change and names the fix for every failure.
+import path from "node:path";
+import fs from "node:fs";
+import { readChange, type Change } from "../diff.ts";
+import { gateEnv, PLUGIN, tail } from "../rh.ts";
+import { violations } from "../rules/evaluate.ts";
+import { baselinedIds, ratchetStatus } from "../rules/ratchet.ts";
+import { loadRules, type Registry } from "../rules/registry.ts";
+import { runProgram } from "../sessions.ts";
+import { checkGuards } from "../tests/guards.ts";
+import { describe, runSuite, verdict } from "../tests/suites.ts";
+import type { CommandName, Config, GateStep, SuiteName } from "../types.ts";
+
+/** Raised when a field of the report changes meaning or goes away; added fields keep it. */
+export const CHECK_VERSION = 1;
+
+/** One thing the change must fix: the rule or step that failed, where, and what to do. */
+export interface Failure {
+  rule: string;
+  file?: string;
+  line?: number;
+  message: string;
+  fix: string;
+}
+
+/** One step's verdict; a step with nothing to read is ok and says why it was skipped. */
+export interface StepResult {
+  step: GateStep;
+  ok: boolean;
+  ms: number;
+  skipped?: string;
+  failures?: Failure[];
+}
+
+/** What `groundwork check --json` prints. `ok` is true only when every step is. */
+export interface CheckReport {
+  version: typeof CHECK_VERSION;
+  ok: boolean;
+  base: string;
+  files: string[];
+  steps: StepResult[];
+}
+
+export interface CheckOptions {
+  /** the ref the change is measured from, already resolved to a commit or the merge base */
+  base: string;
+  /** the ref as the person or config named it, reported as `base` */
+  baseRef: string;
+  steps: GateStep[];
+  files?: string[];
+  staged?: boolean;
+  /** where a suite step's output goes; stderr when stdout carries the report */
+  output?: "stdout" | "stderr";
+}
+
+type StepOutcome = Failure[] | { skipped: string };
+
+const RULE_STEPS: GateStep[] = ["rules", "ratchet", "testCost"];
+const SUITES: SuiteName[] = ["test", "e2e"];
+/** Steps whose command is given the changed files it reads. */
+const PER_FILE: GateStep[] = ["lint", "testRelated"];
+const DEFAULT_TIMEOUT_MIN = 30;
+
+/** The steps a config turns on: `gate.steps`, or each part the config has. */
+export function defaultSteps(cfg: Config): GateStep[] {
+  if (cfg.gate?.steps?.length) return cfg.gate.steps;
+  const steps: GateStep[] = ["rules", "ratchet"];
+  if (cfg.tests) steps.push("testCost");
+  for (const c of ["typecheck", "lint", "testRelated"] as const) if (cfg.commands?.[c]) steps.push(c);
+  if (cfg.doors) steps.push("doors");
+  return steps;
+}
+
+/**
+ * Runs every step on the change and returns the report; never throws for a step, since a step that cannot run is a
+ * failed step. The rule steps run first in this process; the repo's commands then run side by side.
+ */
+export async function runCheck(checkout: string, cfg: Config, opts: CheckOptions): Promise<CheckReport> {
+  const change = readChange(checkout, opts.base, { files: opts.files, staged: opts.staged });
+  const registry = opts.steps.some((s) => s === "rules" || s === "ratchet") ? await loadRules(checkout, cfg) : null;
+  const results = new Map<GateStep, StepResult>();
+  for (const step of opts.steps.filter((s) => RULE_STEPS.includes(s))) {
+    results.set(step, await timed(step, () => ruleStep(step, checkout, cfg, change, registry!)));
+  }
+  const commandSteps = opts.steps.filter((s) => !RULE_STEPS.includes(s));
+  const ran = await Promise.all(commandSteps.map((step) => timed(step, () => commandStep(step, checkout, cfg, change, opts))));
+  for (const r of ran) results.set(r.step, r);
+  const steps = opts.steps.map((s) => results.get(s)!);
+  return { version: CHECK_VERSION, ok: steps.every((s) => s.ok), base: opts.baseRef, files: change.files, steps };
+}
+
+async function timed(step: GateStep, run: () => Promise<StepOutcome>): Promise<StepResult> {
+  const started = Date.now();
+  let outcome: StepOutcome;
+  try {
+    outcome = await run();
+  } catch (e) {
+    outcome = [{ rule: step, message: `the ${step} step could not run: ${(e as Error).message}`, fix: `fix what stops ${step} from running, or drop it from gate.steps` }];
+  }
+  const ms = Date.now() - started;
+  if (!Array.isArray(outcome)) return { step, ok: true, ms, skipped: outcome.skipped };
+  return outcome.length ? { step, ok: false, ms, failures: outcome } : { step, ok: true, ms };
+}
+
+async function ruleStep(step: GateStep, checkout: string, cfg: Config, change: Change, registry: Registry): Promise<StepOutcome> {
+  if (step === "testCost") {
+    return checkGuards(checkout, cfg, change.added).map((f) => ({ rule: `tests-${f.guard}`, file: f.file, line: f.line, message: `adds: ${f.text}`, fix: f.fix }));
+  }
+  if (step === "ratchet") return ratchetFailures(checkout, cfg, registry);
+  const problems: Failure[] = registry.problems.map((p) => ({ rule: "rules", message: p, fix: "fix the entry in .groundwork/rules/; groundwork rules list names each problem" }));
+  // A baselined rule is the ratchet's: its existing violations may move, so it is counted across the repo instead.
+  const baselined = baselinedIds(checkout, cfg);
+  const scope = { checkout, root: checkout, files: change.files, lines: change.added, wholeFiles: false };
+  const found: Failure[] = [];
+  for (const rule of registry.rules.filter((r) => !baselined.has(r.id))) {
+    for (const v of await violations(rule, scope)) found.push({ rule: v.rule, file: v.file, line: v.line, message: v.message, fix: rule.fix });
+  }
+  return [...problems, ...found];
+}
+
+async function ratchetFailures(checkout: string, cfg: Config, registry: Registry): Promise<StepOutcome> {
+  const status = await ratchetStatus(checkout, cfg, registry);
+  if (!status.rules.length) return { skipped: "no rule has a baseline" };
+  return status.rules.flatMap((r) =>
+    r.over.map((o) => {
+      const [file, line] = (o.seen[0] ?? "").split(":");
+      return {
+        rule: r.rule,
+        ...(file ? { file } : {}),
+        ...(line ? { line: Number(line) } : {}),
+        message: `${o.count} of ${o.fingerprint} against a baseline of ${o.baseline}, at ${o.seen.join(", ")}`,
+        fix: registry.rules.find((x) => x.id === r.rule)?.fix ?? "fix the new violation",
+      };
+    }),
+  );
+}
+
+/** A repo command step: the suite runner for a configured suite, the doors checker, or the repo's own command. */
+async function commandStep(step: GateStep, checkout: string, cfg: Config, change: Change, opts: CheckOptions): Promise<StepOutcome> {
+  if (step === "doors") return doorsStep(checkout, cfg, change);
+  if ((SUITES as GateStep[]).includes(step) && cfg.tests?.suites?.[step as SuiteName]) return suiteStep(step as SuiteName, checkout, cfg, opts);
+  const argv = cfg.commands?.[step as CommandName];
+  if (!argv?.length) return [{ rule: step, message: `gate.steps names ${step} but commands.${step} is not set`, fix: `add commands.${step} to .groundwork/config.jsonc, or drop ${step} from gate.steps` }];
+  let files: string[] = [];
+  if (PER_FILE.includes(step)) {
+    files = filesFor(step, checkout, cfg, change);
+    if (!files.length) return { skipped: "no changed file it reads" };
+  }
+  return runCommand(step, [...argv, ...files], checkout, cfg, opts.base);
+}
+
+/** The changed files still on disk, narrowed by gate.files.<step> when the config names globs for it. */
+function filesFor(step: GateStep, checkout: string, cfg: Config, change: Change): string[] {
+  const globs = cfg.gate?.files?.[step];
+  return change.files.filter((f) => fs.existsSync(path.join(checkout, f)) && (!globs?.length || globs.some((g) => path.matchesGlob(f, g))));
+}
+
+async function runCommand(step: GateStep, argv: string[], checkout: string, cfg: Config, base: string): Promise<Failure[]> {
+  const [program, ...args] = argv;
+  const r = await runProgram(program, args, { cwd: checkout, env: { ...gateEnv(cfg, base), FORCE_COLOR: "0" }, timeoutMs: (cfg.gate?.timeoutMin ?? DEFAULT_TIMEOUT_MIN) * 60_000 });
+  if (r.exit === 0) return [];
+  const how = r.timedOut ? `ran past gate.timeoutMin (${cfg.gate?.timeoutMin ?? DEFAULT_TIMEOUT_MIN} min)` : r.exit === null ? "could not start" : `exited ${r.exit}`;
+  return [{ rule: step, message: `\`${argv.slice(0, 4).join(" ")}${argv.length > 4 ? " ..." : ""}\` ${how}:\n${tail(`${r.stdout}\n${r.stderr}`, 40)}`, fix: `fix what ${step} reports above` }];
+}
+
+async function suiteStep(suite: SuiteName, checkout: string, cfg: Config, opts: CheckOptions): Promise<Failure[]> {
+  const record = await runSuite(checkout, cfg, suite, undefined, opts.output ?? "stdout");
+  const v = verdict(record);
+  if (v === "pass") return [];
+  const fix = v === "over-budget" ? "bring the suite back inside its budget; groundwork tests profile shows where the time went" : `fix the failing ${suite} tests`;
+  return [{ rule: suite === "test" ? "tests-test" : "tests-e2e", ...(record.slowest[0]?.file ? { file: record.slowest[0].file } : {}), message: describe(record), fix }];
+}
+
+/** groundwork's doors checker, as its own process, on the changed files. */
+async function doorsStep(checkout: string, cfg: Config, change: Change): Promise<StepOutcome> {
+  if (!cfg.doors) return [{ rule: "doors", message: "gate.steps names doors but the config has no doors section", fix: "add a doors section with groundwork install --part doors, or drop doors from gate.steps" }];
+  if (!change.files.length) return { skipped: "no changed file" };
+  const args = [path.join(PLUGIN, "lib/doors/check.mjs"), "--repo", checkout, `--files=${change.files.join(",")}`];
+  const r = await runProgram(process.execPath, args, { cwd: checkout, timeoutMs: (cfg.gate?.timeoutMin ?? DEFAULT_TIMEOUT_MIN) * 60_000 });
+  if (r.exit === 0) return [];
+  return [{ rule: "doors", message: tail(`${r.stdout}\n${r.stderr}`, 40), fix: "use the door the finding names, or sign the new code as a door with its why" }];
+}
+
+/** The report as people read it: each step, then each failure with its fix. */
+export function describeCheck(r: CheckReport): string {
+  const lines = [`check: ${r.ok ? "pass" : "FAIL"} against ${r.base}, ${r.files.length} changed file(s)`];
+  for (const s of r.steps) {
+    lines.push(`  ${s.ok ? "ok  " : "FAIL"} ${s.step} ${(s.ms / 1000).toFixed(1)}s${s.skipped ? ` (skipped: ${s.skipped})` : ""}`);
+    for (const f of s.failures ?? []) lines.push(`       [${f.rule}]${f.file ? ` ${f.file}${f.line ? `:${f.line}` : ""}` : ""} ${f.message.split("\n").join("\n         ")}\n       fix: ${f.fix}`);
+  }
+  return lines.join("\n");
+}

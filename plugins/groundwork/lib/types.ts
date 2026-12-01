@@ -81,7 +81,7 @@ export type WorktreeCommand = "new" | "newDetached" | "rm";
 export type CommandName = "install" | "build" | "typecheck" | "lint" | "test" | "testRelated" | "e2e";
 
 /** A gate step: one of the repo's commands, or one of groundwork's checks. */
-export type GateStep = "rules" | "ratchet" | "typecheck" | "lint" | "test" | "testRelated" | "build" | "e2e" | "doors";
+export type GateStep = "rules" | "ratchet" | "testCost" | "typecheck" | "lint" | "test" | "testRelated" | "build" | "e2e" | "doors";
 
 /** A suite is one of the repo's commands whose runs write a JUnit report. */
 export type SuiteName = Extract<CommandName, "test" | "e2e">;
@@ -114,6 +114,7 @@ export interface Config {
     dir?: string;
     base?: string;
     copy?: string[];
+    sharedDeps?: boolean;
     run?: Partial<Record<WorktreeCommand, string[]>>;
   };
   gate?: {
@@ -121,6 +122,9 @@ export interface Config {
     steps?: GateStep[];
     preCommit?: GateStep[];
     prePush?: GateStep[];
+    /** globs narrowing the changed files a per-file step (lint, testRelated) is given */
+    files?: Partial<Record<GateStep, string[]>>;
+    hookBlocks?: number;
     run?: string[];
     env?: Record<string, string>;
     timeoutMin?: number;

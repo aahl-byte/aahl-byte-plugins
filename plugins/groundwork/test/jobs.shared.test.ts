@@ -1,4 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runGate } from "../jobs/shared/gate.ts";
@@ -27,14 +30,16 @@ test("the gate runs the repo's gate command in the worktree with its env, or gro
   assert.deepEqual([r2.pass, /\[tsc\] failed/.test(r2.tail)], [false, true]);
 });
 
-test("the groundwork CLI prints its help, runs each harness, exits 0 for hooks, and fails every command not built yet", () => {
+test("the groundwork CLI prints its help, runs each harness, exits 0 for hooks, and refuses a command in a repo without a config", () => {
   const [node, cli] = groundwork();
   assert.match(execFileSync(node, [cli], { encoding: "utf8" }), /^groundwork: tune a repo/);
   assert.match(execFileSync(node, [cli, "cleanup", "--help"], { encoding: "utf8" }), /^groundwork cleanup: /);
   assert.equal(spawnSync(node, [cli, "tune", "--no-such-flag"]).status, 2);
   assert.equal(spawnSync(node, [cli, "hook", "stop"]).status, 0);
-  const prove = spawnSync(node, [cli, "rules", "prove", "x"], { encoding: "utf8" });
-  assert.deepEqual([prove.status, prove.stderr.trim()], [1, "groundwork rules: not built yet"]);
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "groundwork-noconfig-"));
+  const prove = spawnSync(node, [cli, "rules", "prove", "x"], { cwd: outside, encoding: "utf8" });
+  assert.equal(prove.status, 1);
+  assert.match(prove.stderr, /config\.jsonc is missing; run \/groundwork:adopt/);
 });
 
 test("ship commits, pushes the branch and opens a PR into prBase from the change it is given", async () => {
