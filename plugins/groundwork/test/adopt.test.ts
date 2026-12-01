@@ -230,6 +230,16 @@ test("doctor: gate without run is on, rules and guard report on or off, and a pr
   assert.equal(byPart.records.state, "on");
 });
 
+test("doctor: timing is broken until install has written the Jest reporter beside the others", () => {
+  const repo = nextRepo();
+  writeConfig(repo, JSON.stringify({ tests: { suites: { test: { junit: "test-results/junit-jest.xml" } } } }));
+  installTiming(repo);
+  fs.unlinkSync(path.join(repo, ".groundwork/timing/jest.mjs"));
+  assert.match(doctor(repo).parts.find((p) => p.part === "timing")?.fix ?? "", /lacks jest\.mjs; run groundwork install --part timing/);
+  assert.equal(installTiming(repo).find((s) => s.path.endsWith("jest.mjs"))?.did, "wrote");
+  assert.equal(doctor(repo).parts.find((p) => p.part === "timing")?.state, "on");
+});
+
 test("doctor: a command naming a missing package script, or a run naming a missing file, is broken", () => {
   const repo = nextRepo();
   writeConfig(repo, JSON.stringify({ commands: { typecheck: ["npm", "run", "typecheck"] }, gate: { run: ["node", "scripts/gone.mjs"] } }));
