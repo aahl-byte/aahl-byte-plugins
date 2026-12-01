@@ -17,7 +17,7 @@ test("the presets are cleanup, dev, ops and verify", () => {
   assert.deepEqual(roleNames(), ["cleanup", "dev", "ops", "verify"]);
 });
 
-test("cleanup gets dev's file tools, Test, Check, E2E, git reads, RequestTool, and the doors check and cleanup report", async () => {
+test("cleanup gets dev's file tools, Test, Check, Build, E2E, git reads, RequestTool, and the doors check and cleanup report", async () => {
   const r = await resolveRole(loadRole("cleanup"), { cwd: CWD });
   assert.deepEqual(r.builtins, ["Read", "Edit", "Write", "Grep", "Glob"]);
   assert.deepEqual(r.allowedTools, [
@@ -28,9 +28,13 @@ test("cleanup gets dev's file tools, Test, Check, E2E, git reads, RequestTool, a
     "Glob",
     "mcp__dev__Test",
     "mcp__dev__Check",
+    "mcp__dev__Build",
     "mcp__dev__E2E",
     "mcp__dev__Git_Status",
     "mcp__dev__Git_Diff",
+    "mcp__dev__Git_Log",
+    "mcp__dev__Git_Show",
+    "mcp__dev__Git_Blame",
     "mcp__plugin-scripts__Groundwork_DoorsCheck",
     "mcp__plugin-scripts__Groundwork_CleanupReport",
     "mcp__request__RequestTool",
@@ -38,7 +42,7 @@ test("cleanup gets dev's file tools, Test, Check, E2E, git reads, RequestTool, a
   assert.equal(r.mcpServers.playwright, undefined);
 });
 
-test("dev resolves to file tools, Test, Check, git reads, todo reads and notes, RequestTool", async () => {
+test("dev resolves to file tools, Test, Check, Build, git reads, todo reads and notes, RequestTool", async () => {
   const r = await resolveRole(loadRole("dev"), { cwd: CWD });
   assert.deepEqual(r.builtins, ["Read", "Edit", "Write", "Grep", "Glob"]);
   assert.deepEqual(r.allowedTools, [
@@ -49,8 +53,12 @@ test("dev resolves to file tools, Test, Check, git reads, todo reads and notes, 
     "Glob",
     "mcp__dev__Test",
     "mcp__dev__Check",
+    "mcp__dev__Build",
     "mcp__dev__Git_Status",
     "mcp__dev__Git_Diff",
+    "mcp__dev__Git_Log",
+    "mcp__dev__Git_Show",
+    "mcp__dev__Git_Blame",
     "mcp__todo__Todo_Get",
     "mcp__todo__Todo_List",
     "mcp__todo__Todo_Note",
@@ -58,12 +66,12 @@ test("dev resolves to file tools, Test, Check, git reads, todo reads and notes, 
     "mcp__request__RequestTool",
   ]);
   assert.deepEqual(Object.keys(r.mcpServers), ["dev", "todo", "request"]);
-  assert.deepEqual(r.mcpServers.dev.args, [path.join(PLUGIN_ROOT, "bin/server.mjs"), "dev", "--cwd", CWD, "--only", "Test,Check,Git_Status,Git_Diff"]);
+  assert.deepEqual(r.mcpServers.dev.args, [path.join(PLUGIN_ROOT, "bin/server.mjs"), "dev", "--cwd", CWD, "--only", "Test,Check,Build,Git_Status,Git_Diff,Git_Log,Git_Show,Git_Blame"]);
   assert.equal(r.mcpServers.dev.command, process.execPath);
   assert.equal(r.mcpServers.dev.env.AGENT_TOOLS_ROLE, "dev");
 });
 
-test("verify gets dev's read tools, E2E and the official Playwright plugin's server, pointed at the worktree's port", async () => {
+test("verify gets dev's read tools, Build, E2E and the official Playwright plugin's server, pointed at the worktree's port", async () => {
   const r = await resolveRole(loadRole("verify"), { cwd: CWD, port: "3530", playwrightPlugin: fakePlaywrightPlugin() });
   assert.deepEqual(r.builtins, ["Read", "Grep", "Glob"]);
   assert.deepEqual(r.allowedTools, [
@@ -72,8 +80,12 @@ test("verify gets dev's read tools, E2E and the official Playwright plugin's ser
     "Glob",
     "mcp__dev__Test",
     "mcp__dev__Check",
+    "mcp__dev__Build",
     "mcp__dev__Git_Status",
     "mcp__dev__Git_Diff",
+    "mcp__dev__Git_Log",
+    "mcp__dev__Git_Show",
+    "mcp__dev__Git_Blame",
     "mcp__dev__E2E",
     "mcp__todo__Todo_Get",
     "mcp__todo__Todo_List",
@@ -94,6 +106,14 @@ test("ops gets todo writes, jira and wt-session, and no file writes", async () =
   assert.deepEqual(Object.keys(r.mcpServers), ["todo", "jira", "wt-session", "request"]);
   for (const t of ["mcp__todo__Todo_Task", "mcp__todo__Todo_Status", "mcp__jira__Jira_Comment", "mcp__wt-session__Session_Ask"]) assert.ok(r.allowedTools.includes(t), t);
   assert.ok(!r.allowedTools.includes("Edit"));
+});
+
+test("every role that reads diffs also reads history, and every role with Test or E2E has Build", () => {
+  for (const name of roleNames()) {
+    const dev = loadRole(name).servers.dev ?? [];
+    if (dev.includes("Git_Diff")) for (const t of ["Git_Log", "Git_Show", "Git_Blame"]) assert.ok(dev.includes(t), `${name} has ${t}`);
+    if (dev.includes("Test") || dev.includes("E2E")) assert.ok(dev.includes("Build"), `${name} has Build`);
+  }
 });
 
 test("no preset grants db-request", () => {
