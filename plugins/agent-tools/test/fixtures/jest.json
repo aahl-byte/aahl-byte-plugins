@@ -1,0 +1,126 @@
+{
+ "numFailedTestSuites": 2,
+ "numFailedTests": 1,
+ "numPassedTestSuites": 0,
+ "numPassedTests": 1,
+ "numPendingTestSuites": 0,
+ "numPendingTests": 1,
+ "numRuntimeErrorTestSuites": 1,
+ "numTodoTests": 0,
+ "numTotalTestSuites": 2,
+ "numTotalTests": 3,
+ "openHandles": [],
+ "snapshot": {
+  "added": 0,
+  "didUpdate": false,
+  "failure": false,
+  "filesAdded": 0,
+  "filesRemoved": 0,
+  "filesRemovedList": [],
+  "filesUnmatched": 0,
+  "filesUpdated": 0,
+  "matched": 0,
+  "total": 0,
+  "unchecked": 0,
+  "uncheckedKeysByFile": [],
+  "unmatched": 0,
+  "updated": 0
+ },
+ "startTime": 1796092174718,
+ "success": false,
+ "testResults": [
+  {
+   "assertionResults": [
+    {
+     "ancestorTitles": [
+      "agent-tools probe"
+     ],
+     "duration": 6,
+     "failing": false,
+     "failureDetails": [],
+     "failureMessages": [],
+     "fullName": "agent-tools probe passes",
+     "invocations": 1,
+     "location": {
+      "column": 3,
+      "line": 2
+     },
+     "numPassingAsserts": 1,
+     "retryReasons": [],
+     "startAt": 1796092175473,
+     "status": "passed",
+     "title": "passes"
+    },
+    {
+     "ancestorTitles": [
+      "agent-tools probe"
+     ],
+     "duration": 4,
+     "failing": false,
+     "failureDetails": [
+      {
+       "matcherResult": {
+        "actual": "undefined",
+        "expected": "string",
+        "message": "expect(received).toBe(expected) // Object.is equality\n\nExpected: \"string\"\nReceived: \"undefined\"",
+        "name": "toBe",
+        "pass": false
+       }
+      }
+     ],
+     "failureMessages": [
+      "Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: \"string\"\nReceived: \"undefined\"\n    at Object.toBe (/repo/src/lib/probe.test.js:6:30)\n    at Promise.finally.completed (/repo/node_modules/jest-circus/build/jestAdapterInit.js:1561:28)\n    at new Promise (<anonymous>)\n    at callAsyncCircusFn (/repo/node_modules/jest-circus/build/jestAdapterInit.js:1501:10)\n    at _callCircusTest (/repo/node_modules/jest-circus/build/jestAdapterInit.js:1011:40)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at _runTest (/repo/node_modules/jest-circus/build/jestAdapterInit.js:951:3)\n    at /repo/node_modules/jest-circus/build/jestAdapterInit.js:853:7\n    at _runTestsForDescribeBlock (/repo/node_modules/jest-circus/build/jestAdapterInit.js:866:11)\n    at _runTestsForDescribeBlock (/repo/node_modules/jest-circus/build/jestAdapterInit.js:861:11)\n    at run (/repo/node_modules/jest-circus/build/jestAdapterInit.js:765:3)\n    at runAndTransformResultsToJestFormat (/repo/node_modules/jest-circus/build/jestAdapterInit.js:1993:21)\n    at jestAdapter (/repo/node_modules/jest-circus/build/runner.js:111:19)\n    at runTestInternal (/repo/node_modules/jest-runner/build/testWorker.js:276:16)\n    at runTest (/repo/node_modules/jest-runner/build/testWorker.js:344:7)\n    at Object.worker (/repo/node_modules/jest-runner/build/testWorker.js:498:12)"
+     ],
+     "fullName": "agent-tools probe fails on purpose",
+     "invocations": 1,
+     "location": {
+      "column": 3,
+      "line": 5
+     },
+     "numPassingAsserts": 0,
+     "retryReasons": [],
+     "startAt": 1796092175485,
+     "status": "failed",
+     "title": "fails on purpose"
+    },
+    {
+     "ancestorTitles": [
+      "agent-tools probe"
+     ],
+     "duration": null,
+     "failing": false,
+     "failureDetails": [],
+     "failureMessages": [],
+     "fullName": "agent-tools probe skipped",
+     "invocations": 1,
+     "location": {
+      "column": 8,
+      "line": 8
+     },
+     "numPassingAsserts": 0,
+     "retryReasons": [],
+     "startAt": 1796092175491,
+     "status": "pending",
+     "title": "skipped"
+    }
+   ],
+   "endTime": 1796092175511,
+   "message": "  ● agent-tools probe › fails on purpose\n\n    expect(received).toBe(expected) // Object.is equality\n\n    Expected: \"string\"\n    Received: \"undefined\"\n\n      4 |   });\n      5 |   test(\"fails on purpose\", () => {\n    > 6 |     expect(typeof undefined).toBe(\"string\");\n        |                              ^\n      7 |   });\n      8 |   test.skip(\"skipped\", () => {});\n      9 | });\n\n      at Object.toBe (src/lib/probe.test.js:6:30)\n",
+   "name": "/repo/src/lib/probe.test.js",
+   "startTime": 1796092175099,
+   "status": "failed",
+   "summary": ""
+  },
+  {
+   "assertionResults": [],
+   "coverage": {},
+   "endTime": 1796092175614,
+   "message": "  ● Test suite failed to run\n\n    Cannot find module './doesNotExist' from 'src/lib/broken.test.js'\n\n    > 1 | const missing = require(\"./doesNotExist\");\n        |                 ^\n      2 |\n      3 | test(\"never runs\", () => {\n      4 |   expect(missing).toBeDefined();\n\n      at Resolver._throwModNotFoundError (node_modules/jest-resolve/build/index.js:895:11)\n      at Object.require (src/lib/broken.test.js:1:17)\n",
+   "name": "/repo/src/lib/broken.test.js",
+   "startTime": 1796092175614,
+   "status": "failed",
+   "summary": ""
+  }
+ ],
+ "wasInterrupted": false
+}

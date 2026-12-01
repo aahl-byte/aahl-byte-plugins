@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { render, redact, vitestReport, playwrightReport, commandReport } from "../lib/shape.mjs";
+import { render, redact, vitestReport, jestReport, playwrightReport, commandReport } from "../lib/shape.mjs";
 
 const fixture = (name) => JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "fixtures", name), "utf8"));
 
@@ -58,6 +58,17 @@ test("vitestReport lists only failures, each with file:line, suite errors includ
   ]);
   assert.deepEqual(report.lines, []);
   assert.doesNotMatch(report.failures.join("\n"), /node_modules|chunk-artifact/);
+});
+
+test("jestReport lists only failures, each with file:line, and a file that failed to load by its error alone", () => {
+  const report = jestReport(fixture("jest.json"), "/repo");
+  assert.equal(report.status, "Test: 1 failed, 1 passed, 1 file failed to load");
+  assert.deepEqual(report.failures, [
+    "src/lib/probe.test.js:6 agent-tools probe > fails on purpose\n  Error: expect(received).toBe(expected) // Object.is equality\n  Expected: \"string\"\n  Received: \"undefined\"",
+    "src/lib/broken.test.js: failed to load: Cannot find module './doesNotExist' from 'src/lib/broken.test.js'",
+  ]);
+  assert.deepEqual(report.lines, []);
+  assert.doesNotMatch(report.failures.join("\n"), /node_modules|●|\|/);
 });
 
 test("playwrightReport lists unexpected and flaky tests with file:line and project", () => {

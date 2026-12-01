@@ -136,7 +136,7 @@ function describe(a: Assessment): string {
     "commands",
     ...Object.entries(a.commands).map(([k, v]) => `  ${k.padEnd(12)}${argv(v)}`),
     "",
-    `tests: unit ${a.tests.unit ?? "-"} in ${a.testCosts.unitFiles} files, e2e ${a.tests.e2e ?? "-"}${a.tests.e2eConfig ? ` (${a.tests.e2eConfig})` : ""} with ${a.testCosts.e2eTests} tests in ${a.testCosts.e2eFiles} files`,
+    `tests: unit ${a.tests.unit ?? "-"}${a.tests.unitConfig ? ` (${a.tests.unitConfig})` : ""} in ${a.testCosts.unitFiles} files, e2e ${a.tests.e2e ?? "-"}${a.tests.e2eConfig ? ` (${a.tests.e2eConfig})` : ""} with ${a.testCosts.e2eTests} tests in ${a.testCosts.e2eFiles} files`,
     `git hooks in ${a.hooks.git.hooksPath}: ${a.hooks.git.hooks.join(", ") || "none"}`,
     "claude hooks",
     ...(a.hooks.claude.length ? a.hooks.claude.map((h) => `  ${h.event}${h.matcher ? ` (${h.matcher})` : ""}: ${h.runs}`) : ["  none"]),

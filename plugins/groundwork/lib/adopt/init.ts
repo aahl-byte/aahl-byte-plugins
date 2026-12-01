@@ -63,16 +63,27 @@ function e2eSection(a: Assessment): Section | null {
   };
 }
 
-/** The suites, each timed from its JUnit report against the budget, with a TODO where no reporter writes one yet. */
+/** One suite as init sees it: the runner behind it, its config, and whether both reporters are in place. */
+interface SuiteSeen {
+  suite: "test" | "e2e";
+  runner: string | null;
+  config: string | null;
+  hasReporters: boolean;
+  junit: string;
+}
+
+/**
+ * The suites, each timed from its JUnit report against the budget. A suite whose runner lacks the
+ * JUnit or timeline reporter gets a TODO, and the section says how to add both for that runner.
+ */
 function testsSection(a: Assessment): Section | null {
-  const suites: [suite: "test" | "e2e", runner: string | null, hasReporters: boolean][] = [
-    ["test", a.tests.unit, a.testCosts.junit.unit && a.testCosts.timeline.unit],
-    ["e2e", a.tests.e2e, a.testCosts.junit.e2e && a.testCosts.timeline.e2e],
+  const suites: SuiteSeen[] = [
+    { suite: "test", runner: a.tests.unit, config: a.tests.unitConfig, hasReporters: a.testCosts.junit.unit && a.testCosts.timeline.unit, junit: `test-results/junit-${a.tests.unit ?? "test"}.xml` },
+    { suite: "e2e", runner: a.tests.e2e, config: a.tests.e2eConfig, hasReporters: a.testCosts.junit.e2e && a.testCosts.timeline.e2e, junit: "test-results/junit-e2e.xml" },
   ];
-  const present = suites.filter(([suite]) => a.commands[suite]);
-  const fields: Field[] = present.map(([suite, runner]) => ({ key: suite, value: { junit: `test-results/junit-${suite === "e2e" ? "e2e" : (runner ?? "test")}.xml` } }));
-  const missing = present.filter(([, , hasReporters]) => !hasReporters).map(([suite, runner]) => runner ?? suite);
-  if (!fields.length) return null;
+  const present = suites.filter((s) => a.commands[s.suite]);
+  if (!present.length) return null;
+  const missing = present.filter((s) => !s.hasReporters);
   return {
     key: "tests",
     about: [
@@ -81,9 +92,43 @@ function testsSection(a: Assessment): Section | null {
       "gate.prePush runs them before every push. `build` shares one build per",
       "source fingerprint and `db` leases a database clone per worker; add them when the e2e suite has",
       "a build or a database.",
+      ...missing.flatMap((s) => wrap(reporterHint(s), LINE_WIDTH - 5)),
     ],
-    fields: [{ key: "budgetSec", value: 180 }, { key: "suites", value: Object.fromEntries(fields.map((f) => [f.key, f.value])), todo: missing.length ? `give ${missing.join(", ")} a JUnit reporter (path below) and .groundwork/timing/` : undefined }],
+    fields: [
+      { key: "budgetSec", value: 180 },
+      {
+        key: "suites",
+        value: Object.fromEntries(present.map((s) => [s.suite, { junit: s.junit }])),
+        todo: missing.length ? `add the reporters above to ${missing.map((s) => s.runner ?? s.suite).join(" and ")}` : undefined,
+      },
+    ],
   };
+}
+
+/** How to give one runner both reporters: a JUnit report at the suite's path, and groundwork's timeline. */
+function reporterHint({ suite, runner, config, junit }: SuiteSeen): string {
+  const where = config === "package.json" ? "package.json's jest key" : (config ?? `the ${runner ?? suite} config`);
+  const [dir, file] = [junit.slice(0, junit.lastIndexOf("/")), junit.slice(junit.lastIndexOf("/") + 1)];
+  if (runner === "jest")
+    return `Jest: npm i -D jest-junit, then in ${where} set reporters: ["default", ["jest-junit", { outputDirectory: "${dir}", outputName: "${file}" }], "<rootDir>/.groundwork/timing/jest.mjs"].`;
+  if (runner === "vitest")
+    return `Vitest: in ${where} set reporters: ["default", "junit", "./.groundwork/timing/vitest.mjs"] and outputFile: { junit: "${junit}" }.`;
+  if (runner === "playwright")
+    return `Playwright: in ${where} add ["junit", { outputFile: "${junit}" }] and ["./.groundwork/timing/playwright.mjs"] to reporter.`;
+  return `${runner ?? suite}: write a JUnit report to ${junit}; groundwork has no timeline reporter for it, so record spans with .groundwork/timing/span.mjs.`;
+}
+
+/** `text` broken into lines of at most `width`, at spaces. */
+function wrap(text: string, width: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    if (line && line.length + 1 + word.length > width) {
+      lines.push(line);
+      line = word;
+    } else line = line ? `${line} ${word}` : word;
+  }
+  return line ? [...lines, line] : lines;
 }
 
 function worktreesSection(a: Assessment): Section {

@@ -39,6 +39,7 @@ export interface Span {
 export function currentWorker(env: NodeJS.ProcessEnv = process.env): string | undefined {
   if (env.TEST_WORKER_INDEX !== undefined) return `w${env.TEST_WORKER_INDEX}`;
   if (env.VITEST_POOL_ID !== undefined) return `v${env.VITEST_POOL_ID}`;
+  if (env.JEST_WORKER_ID !== undefined) return `j${env.JEST_WORKER_ID}`;
   return undefined;
 }
 

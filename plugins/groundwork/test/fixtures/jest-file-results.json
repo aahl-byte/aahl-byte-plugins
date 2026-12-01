@@ -1,0 +1,111 @@
+[
+  {
+    "test": {
+      "path": "/repo/b.test.js"
+    },
+    "result": {
+      "testFilePath": "/repo/b.test.js",
+      "perfStats": {
+        "end": 1796091693235,
+        "loadTestEnvironmentEnd": 1796091692812,
+        "loadTestEnvironmentStart": 1796091692658,
+        "runtime": 421,
+        "setupAfterEnvEnd": 1796091693189,
+        "setupAfterEnvStart": 1796091692989,
+        "setupFilesEnd": 1796091692814,
+        "setupFilesStart": 1796091692814,
+        "slow": false,
+        "start": 1796091692814
+      },
+      "testResults": [
+        {
+          "ancestorTitles": [],
+          "duration": 8,
+          "failing": false,
+          "fullName": "fails",
+          "invocations": 1,
+          "location": null,
+          "numPassingAsserts": 0,
+          "retryReasons": [],
+          "startAt": 1796091693199,
+          "status": "failed",
+          "title": "fails"
+        }
+      ]
+    }
+  },
+  {
+    "test": {
+      "path": "/repo/a.test.js"
+    },
+    "result": {
+      "testFilePath": "/repo/a.test.js",
+      "perfStats": {
+        "end": 1796091693242,
+        "loadTestEnvironmentEnd": 1796091692799,
+        "loadTestEnvironmentStart": 1796091692652,
+        "runtime": 441,
+        "setupAfterEnvEnd": 1796091693189,
+        "setupAfterEnvStart": 1796091692973,
+        "setupFilesEnd": 1796091692801,
+        "setupFilesStart": 1796091692801,
+        "slow": false,
+        "start": 1796091692801
+      },
+      "testResults": [
+        {
+          "ancestorTitles": ["math"],
+          "duration": 5,
+          "failing": false,
+          "fullName": "math adds",
+          "invocations": 1,
+          "location": null,
+          "numPassingAsserts": 1,
+          "retryReasons": [],
+          "startAt": 1796091693203,
+          "status": "passed",
+          "title": "adds"
+        },
+        {
+          "ancestorTitles": ["math"],
+          "duration": 31,
+          "failing": false,
+          "fullName": "math waits",
+          "invocations": 1,
+          "location": null,
+          "numPassingAsserts": 0,
+          "retryReasons": [],
+          "startAt": 1796091693209,
+          "status": "passed",
+          "title": "waits"
+        },
+        {
+          "ancestorTitles": ["math"],
+          "duration": null,
+          "failing": false,
+          "fullName": "math skipped",
+          "invocations": 1,
+          "location": null,
+          "numPassingAsserts": 0,
+          "retryReasons": [],
+          "startAt": 1796091693240,
+          "status": "pending",
+          "title": "skipped"
+        },
+        {
+          "ancestorTitles": ["math"],
+          "duration": null,
+          "failing": false,
+          "fullName": "math later",
+          "invocations": 1,
+          "location": null,
+          "numPassingAsserts": 0,
+          "retryReasons": [],
+          "startAt": 1796091693240,
+          "status": "todo",
+          "title": "later"
+        }
+      ]
+    }
+  }
+]

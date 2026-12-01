@@ -42,6 +42,8 @@ export interface Assessment {
   commands: Record<CommandName, string[] | null>;
   tests: {
     unit: "vitest" | "jest" | "pytest" | null;
+    /** the unit runner's config file, or package.json when its jest key holds the config */
+    unitConfig: string | null;
     e2e: "playwright" | null;
     e2eConfig: string | null;
     e2eSpecDir: string | null;
@@ -83,6 +85,7 @@ export interface Assessment {
 
 interface PackageJson {
   scripts?: Record<string, string>;
+  jest?: Record<string, unknown>;
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
 }
@@ -122,6 +125,7 @@ export function assess(repo: string): Assessment {
   const scripts = pkg?.scripts ?? {};
   const e2eScript = Object.keys(scripts).find((s) => s === "e2e" || s === "test:e2e") ?? null;
   const e2eConfig = e2e ? findE2eConfig(repo, e2eScript ? scripts[e2eScript] : "") : null;
+  const unitConfig = findUnitConfig(repo, unit, scripts.test ?? "", pkg);
 
   const defaultBase = git(repo, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
   const otherBases = LONG_LIVED.filter((b) => b !== defaultBase && git(repo, ["rev-parse", "--verify", "--quiet", `refs/remotes/${b}`]));
@@ -136,8 +140,8 @@ export function assess(repo: string): Assessment {
     repo: repoName(repo),
     stack: { language, framework, packageManager },
     commands,
-    tests: { unit, e2e, e2eConfig, e2eSpecDir },
-    testCosts: testCosts(repo, e2eSpecDir, e2eConfig),
+    tests: { unit, unitConfig, e2e, e2eConfig, e2eSpecDir },
+    testCosts: testCosts(repo, { runner: unit, config: unitConfig, script: scripts.test ?? "", pkg }, e2eSpecDir, e2eConfig),
     git: { defaultBase, otherBases },
     hooks: { claude: claudeHooks(repo), git: gitHooks(repo) },
     existing: {
@@ -201,7 +205,7 @@ function todos(a: Assessment): string[] {
   if (a.existing.guard) out.push(`${a.existing.guard} is the repo's own guard; it stays in the repo's hooks`);
   if (!a.hooks.git.hooks.includes("pre-push")) out.push("no pre-push hook; install writes one that runs the suites inside their budgets");
   if (a.tests.unit && !(a.testCosts.junit.unit && a.testCosts.timeline.unit))
-    out.push(`the ${a.tests.unit} config lacks a JUnit or groundwork timeline reporter; add both so every run records and profiles its times`);
+    out.push(`${a.tests.unitConfig ?? `the ${a.tests.unit} config`} lacks a JUnit or groundwork timeline reporter; add both so every run records and profiles its times`);
   if (a.tests.e2e && !(a.testCosts.junit.e2e && a.testCosts.timeline.e2e))
     out.push(`${a.tests.e2eConfig ?? "the e2e config"} lacks a JUnit or groundwork timeline reporter; add both so every run records and profiles its times`);
   for (const [guard, s] of Object.entries(a.testCosts.standing)) out.push(`${s.count} standing ${guard} cost${s.count > 1 ? "s" : ""} in the tests, e.g. ${s.first[0]}`);
@@ -238,20 +242,32 @@ function pythonCommands(pm: "uv" | "poetry", unit: Assessment["tests"]["unit"]):
   };
 }
 
-const UNIT_CONFIGS = ["vitest.config.ts", "vitest.config.mts", "vitest.config.js", "vitest.config.mjs", "jest.config.ts", "jest.config.js", "jest.config.mjs"];
+const UNIT_CONFIGS: Record<"vitest" | "jest", string[]> = {
+  vitest: ["vitest.config.ts", "vitest.config.mts", "vitest.config.js", "vitest.config.mjs"],
+  jest: ["jest.config.ts", "jest.config.mts", "jest.config.cts", "jest.config.js", "jest.config.mjs", "jest.config.cjs", "jest.config.json"],
+};
 const TEST_FILES = ["*.test.*", "*.spec.*", "test_*.py", "*_test.py", "*_test.go"].flatMap((g) => [g, `**/${g}`]);
 
-/** Counts the tests and finds the costs already standing in them, by running the guards over every line. */
-function testCosts(repo: string, e2eSpecDir: string | null, e2eConfig: string | null): TestCosts {
-  const listed = git(repo, ["ls-files", "--", ...TEST_FILES]) ?? "";
-  const testFiles = listed.split("\n").filter(Boolean);
-  const inE2e = (f: string) => !!e2eSpecDir && f.startsWith(`${e2eSpecDir}/`);
-  const e2eFiles = testFiles.filter(inE2e);
-  const unitConfig = existingFile(repo, UNIT_CONFIGS);
-  const configs = [unitConfig, e2eConfig].filter((f): f is string => !!f && exists(repo, f));
-  const read = (f: string) => fs.readFileSync(path.join(repo, f), "utf8");
+/** The unit runner as assess found it: which runner, its config, and the script that runs it. */
+interface UnitRunner {
+  runner: Assessment["tests"]["unit"];
+  config: string | null;
+  script: string;
+  pkg: PackageJson | null;
+}
 
-  const everyLine = [...testFiles, ...configs].flatMap((file) => read(file).split("\n").map((text, i) => ({ file, line: i + 1, text })));
+/** Counts the tests and finds the costs already standing in them, by running the guards over every line. */
+function testCosts(repo: string, unit: UnitRunner, e2eSpecDir: string | null, e2eConfig: string | null): TestCosts {
+  const listed = (git(repo, ["ls-files", "--", ...TEST_FILES]) ?? "").split("\n").filter(Boolean);
+  const inE2e = (f: string) => !!e2eSpecDir && f.startsWith(`${e2eSpecDir}/`);
+  const e2eFiles = listed.filter(inE2e);
+  const unitConfigText = configText(repo, unit);
+  const unitFiles = (unit.runner === "jest" ? jestTestFiles(repo, unitConfigText) : listed).filter((f) => !inE2e(f));
+  const read = (f: string) => fs.readFileSync(path.join(repo, f), "utf8");
+  const scripts = unit.pkg ? ["package.json"] : [];
+  const configs = [...new Set([unit.config, e2eConfig, ...scripts])].filter((f): f is string => !!f && exists(repo, f));
+
+  const everyLine = [...unitFiles, ...e2eFiles, ...configs].flatMap((file) => read(file).split("\n").map((text, i) => ({ file, line: i + 1, text })));
   const found = checkGuards(repo, { e2e: e2eSpecDir ? { specDir: e2eSpecDir } : undefined }, everyLine).filter(
     (f): f is GuardFailure & { guard: Exclude<GuardId, "browser-test"> } => f.guard !== "browser-test",
   );
@@ -261,18 +277,75 @@ function testCosts(repo: string, e2eSpecDir: string | null, e2eConfig: string | 
     s.count++;
     if (s.first.length < 3) s.first.push(`${f.file}:${f.line} ${f.text}`);
   }
+  const unitReporters = unit.runner ? `${unitConfigText}\n${unit.script}` : "";
+  const e2eText = e2eConfig && exists(repo, e2eConfig) ? read(e2eConfig) : "";
   return {
-    unitFiles: testFiles.length - e2eFiles.length,
+    unitFiles: unitFiles.length,
     e2eFiles: e2eFiles.length,
     e2eTests: e2eFiles.reduce((n, f) => n + read(f).split("\n").filter((l) => TEST_CALL.test(l)).length, 0),
-    junit: { unit: !!unitConfig && /junit/i.test(read(unitConfig)), e2e: !!e2eConfig && exists(repo, e2eConfig) && /junit/i.test(read(e2eConfig)) },
-    timeouts: { e2e: !!e2eConfig && exists(repo, e2eConfig) && /^\s*timeout\s*:/m.test(read(e2eConfig)) },
-    timeline: {
-      unit: !!unitConfig && read(unitConfig).includes(".groundwork/timing/"),
-      e2e: !!e2eConfig && exists(repo, e2eConfig) && read(e2eConfig).includes(".groundwork/timing/"),
-    },
+    junit: { unit: /junit/i.test(unitReporters), e2e: /junit/i.test(e2eText) },
+    timeouts: { e2e: /^\s*timeout\s*:/m.test(e2eText) },
+    timeline: { unit: unitReporters.includes(".groundwork/timing/"), e2e: e2eText.includes(".groundwork/timing/") },
     standing,
   };
+}
+
+/** The config named by the test script's -c or --config, else the runner's config at the root, else package.json's jest key. */
+function findUnitConfig(repo: string, unit: Assessment["tests"]["unit"], testScript: string, pkg: PackageJson | null): string | null {
+  if (unit !== "vitest" && unit !== "jest") return null;
+  const named = testScript.match(/(?:-c|--config)[ =](\S+)/)?.[1];
+  if (named) return named;
+  return existingFile(repo, UNIT_CONFIGS[unit]) ?? (unit === "jest" && pkg?.jest ? "package.json" : null);
+}
+
+/** The unit runner's config as text; for a config in package.json, only its jest key. */
+function configText(repo: string, unit: UnitRunner): string {
+  if (unit.config === "package.json") return JSON.stringify(unit.pkg?.jest ?? {});
+  return unit.config && exists(repo, unit.config) ? fs.readFileSync(path.join(repo, unit.config), "utf8") : "";
+}
+
+const JEST_DEFAULT_MATCH = ["**/__tests__/**/*.?([mc])[jt]s?(x)", "**/?(*.)+(spec|test).?([mc])[jt]s?(x)"];
+
+/**
+ * The tracked files Jest runs: those its testRegex or testMatch selects, less its
+ * testPathIgnorePatterns, each tested against the absolute path as Jest does. Jest's default
+ * stands in for a key the config text does not name.
+ */
+export function jestTestFiles(repo: string, configText: string): string[] {
+  const rootDir = (s: string) => s.replaceAll("<rootDir>", repo);
+  const regexes = configStrings(configText, "testRegex").map((s) => new RegExp(rootDir(s)));
+  const named = configStrings(configText, "testMatch").map(rootDir);
+  const globs = named.length ? named : JEST_DEFAULT_MATCH;
+  const selected = (abs: string) => (regexes.length ? regexes.some((r) => r.test(abs)) : globs.some((g) => matchesGlobWithDots(abs, g)));
+  const ignored = [...configStrings(configText, "testPathIgnorePatterns"), "/node_modules/"].map((s) => new RegExp(rootDir(s)));
+  const tracked = (git(repo, ["ls-files"]) ?? "").split("\n").filter((f) => /\.[cm]?[jt]sx?$/.test(f));
+  return tracked.filter((f) => {
+    const abs = path.join(repo, f);
+    return selected(abs) && !ignored.some((r) => r.test(abs));
+  });
+}
+
+/** Jest's globs match dot folders and path.matchesGlob's do not, so both sides hide the leading dots. */
+function matchesGlobWithDots(file: string, glob: string): boolean {
+  const undot = (s: string) => s.replace(/(^|\/)\./g, "$1_dot_");
+  return path.matchesGlob(undot(file), undot(glob));
+}
+
+const STRING = String.raw`'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"`;
+const LINE_COMMENT = String.raw`//[^\n]*`;
+
+/**
+ * The string literals a config's `key` holds, as one string or an array of strings and comments;
+ * none when the key is absent or holds anything else.
+ */
+function configStrings(text: string, key: string): string[] {
+  const array = String.raw`\[(?:\s|,|${LINE_COMMENT}|${STRING})*\]`;
+  const value = text.match(new RegExp(String.raw`["']?\b${key}["']?\s*:\s*(${array}|${STRING})`))?.[1];
+  if (!value) return [];
+  return [...value.matchAll(new RegExp(`${LINE_COMMENT}|${STRING}`, "g"))]
+    .map((m) => m[0])
+    .filter((token) => !token.startsWith("//"))
+    .map((literal) => literal.slice(1, -1).replace(/\\(.)/g, "$1"));
 }
 
 /** The config named by the e2e script's -c or --config, else a playwright.config at the root. */

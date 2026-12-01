@@ -94,6 +94,16 @@ export function vitestReport(report, cwd) {
   return { status, failures, lines: [] };
 }
 
+/**
+ * A Jest JSON report reduced the same way. Vitest's report copies Jest's shape; Jest also puts a
+ * banner and a code frame in a failed file's message, which drop so the error itself leads.
+ */
+export function jestReport(report, cwd) {
+  const isDecoration = (l) => /^\s*●/.test(l) || /^\s*(>\s*)?\d*\s*\|/.test(l);
+  const testResults = (report.testResults ?? []).map((file) => ({ ...file, message: lines(file.message).filter((l) => !isDecoration(l)).join("\n") }));
+  return vitestReport({ ...report, testResults }, cwd);
+}
+
 /** A Playwright JSON report reduced to its failed and flaky tests, each with file:line, project and error. */
 export function playwrightReport(report, cwd) {
   const rootDir = report.config?.rootDir ?? cwd;

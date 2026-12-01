@@ -13,7 +13,7 @@ export const INSTALL_PARTS = ["records", "timing", "hooks", "rules", "doors"] as
 
 /** Where install puts the span helper and the runners' timeline reporters. */
 export const TIMING_DIR = ".groundwork/timing";
-export const TIMING_FILES = ["span.mjs", "span.d.mts", "playwright.mjs", "vitest.mjs"];
+export const TIMING_FILES = ["span.mjs", "span.d.mts", "playwright.mjs", "vitest.mjs", "jest.mjs"];
 export type InstallPart = (typeof INSTALL_PARTS)[number];
 
 /** What one step did to one path; `skipped` says why nothing was written. */

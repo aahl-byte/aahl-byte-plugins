@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { z } from "zod";
-import { fakeCtx, INJECTION } from "./helpers.mjs";
+import { fakeCtx, INJECTION, PLUGIN_ROOT, tmpDir } from "./helpers.mjs";
 import { loadServer, serverNames } from "../lib/server.mjs";
 import { buildSpec } from "../lib/call.mjs";
 
@@ -174,6 +176,35 @@ for (const [server, name, input] of CASES) {
     }
   });
 }
+
+const jestConfig = JSON.parse(fs.readFileSync(path.join(PLUGIN_ROOT, "examples/jest.agent-tools.json"), "utf8"));
+const jestCtx = { ...fakeCtx({ cwd: WT, config: jestConfig }), pluginDir: P };
+
+test("Test on Jest writes Jest's JSON report and runs the files named, or the tests related to them", async () => {
+  const tool = (await toolsByName()).get("dev/Test");
+  const report = ["--json", "--outputFile=/tmp/T/jest.json", "--testLocationInResults"];
+  const run = await buildSpec(tool, { files: ["src/lib/a.test.ts"] }, jestCtx);
+  assert.deepEqual([run.program, run.args], ["npx", ["jest", "--ci", ...report, "--runTestsByPath", "src/lib/a.test.ts"]]);
+  const all = await buildSpec(tool, {}, jestCtx);
+  assert.deepEqual(all.args, ["jest", "--ci", ...report]);
+  const related = await buildSpec(tool, { files: ["src/lib/a.ts"], related: true }, jestCtx);
+  assert.deepEqual(related.args, ["jest", "--ci", "--findRelatedTests", ...report, "src/lib/a.ts"]);
+});
+
+test("Test on Jest returns the same status line and file:line failures as on vitest", async () => {
+  const tool = (await toolsByName()).get("dev/Test");
+  const dir = tmpDir();
+  fs.copyFileSync(path.join(PLUGIN_ROOT, "test/fixtures/jest.json"), path.join(dir, "jest.json"));
+  const report = tool.shape({ exit: 1, stdout: "", stderr: "" }, {}, { ...jestCtx, cwd: "/repo", tmp: (name) => path.join(dir, name) });
+  assert.equal(report.status, "Test: 1 failed, 1 passed, 1 file failed to load");
+  assert.equal(report.failures.length, 2);
+});
+
+test("Test refuses a runner it does not know, naming the ones it does", async () => {
+  const tool = (await toolsByName()).get("dev/Test");
+  const config = { test: { runner: "mocha", run: ["npx", "mocha"] } };
+  await assert.rejects(buildSpec(tool, {}, { ...fakeCtx({ cwd: WT, config }), pluginDir: P }), /test.runner is "mocha"; use one of vitest, jest/);
+});
 
 test("a value starting with a dash is refused, so it can never become a flag", async () => {
   const all = await toolsByName();

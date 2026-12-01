@@ -70,12 +70,74 @@ test("assess reads the stack, commands, runners and the repo's own scripts from 
     testRelated: ["npx", "vitest", "related", "--run"],
     e2e: ["npm", "run", "e2e"],
   });
-  assert.deepEqual(a.tests, { unit: "vitest", e2e: "playwright", e2eConfig: "e2e/playwright.config.ts", e2eSpecDir: "e2e" });
+  assert.deepEqual(a.tests, { unit: "vitest", unitConfig: null, e2e: "playwright", e2eConfig: "e2e/playwright.config.ts", e2eSpecDir: "e2e" });
   assert.equal(a.git.defaultBase, "origin/main");
   assert.equal(a.existing.worktrees, "scripts/wt.mjs");
   assert.equal(a.existing.gate, "scripts/check.mjs");
   assert.deepEqual(a.envFiles, [".env.local"]);
   assert.ok(a.todo.some((t) => t.includes("origin/staging exists beside origin/main")));
+});
+
+/** A repo whose unit tests run on Jest, with `files` committed beside its package.json. */
+function jestRepo(testScript: string, files: Record<string, string>, jestKey?: object): string {
+  const repo = tmpDir();
+  const pkg = { scripts: { test: testScript }, devDependencies: { jest: "30" }, ...(jestKey ? { jest: jestKey } : {}) };
+  for (const [rel, text] of Object.entries({ "package.json": JSON.stringify(pkg), ".gitignore": ".TODO\n", ...files })) {
+    fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
+    fs.writeFileSync(path.join(repo, rel), text);
+  }
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "ignore" });
+  git("init", "-q", "-b", "main");
+  git("add", "-A");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init");
+  linkProject(repo);
+  return repo;
+}
+
+const JEST_TEST_FILES = {
+  "a.test.ts": "",
+  "lib/b.test.ts": "",
+  ".config/c.test.ts": "",
+  "lib/d.spec.ts": "",
+  "e2e/e.test.ts": "",
+  ".claude/worktrees/x/f.test.ts": "",
+};
+
+test("assess counts the files Jest selects, less its ignores, and reads reporters from its config or its script", () => {
+  const config = [
+    "export default {",
+    "  testMatch: ['**/*.test.ts', '**/*.test.tsx'],",
+    "  testPathIgnorePatterns: [",
+    "    '/node_modules/',",
+    "    '/e2e/',",
+    "    // the harness's worktrees hold other branches' tests",
+    "    '<rootDir>/.claude/worktrees/',",
+    "  ],",
+    "  transformIgnorePatterns: ['^.+\\\\.module\\\\.(css|sass|scss)$'],",
+    "};",
+  ].join("\n");
+  const viaScript = assess(jestRepo("jest --reporters=default --reporters=jest-junit", { ...JEST_TEST_FILES, "jest.config.ts": config }));
+  assert.deepEqual([viaScript.tests.unit, viaScript.tests.unitConfig], ["jest", "jest.config.ts"]);
+  assert.equal(viaScript.testCosts.unitFiles, 3);
+  assert.deepEqual(viaScript.testCosts.junit.unit, true);
+  assert.deepEqual(viaScript.testCosts.timeline.unit, false);
+  assert.deepEqual(viaScript.commands.testRelated, ["npx", "jest", "--ci", "--findRelatedTests"]);
+  assert.ok(viaScript.todo.some((t) => t.startsWith("jest.config.ts lacks a JUnit or groundwork timeline reporter")));
+
+  const reporters = { reporters: ["default", "jest-junit", "<rootDir>/.groundwork/timing/jest.mjs"] };
+  const viaKey = assess(jestRepo("jest", JEST_TEST_FILES, reporters));
+  assert.equal(viaKey.tests.unitConfig, "package.json");
+  assert.deepEqual([viaKey.testCosts.junit.unit, viaKey.testCosts.timeline.unit], [true, true]);
+  assert.equal(viaKey.testCosts.unitFiles, 6, "Jest's default testMatch takes every .test and .spec file, dot folders too");
+});
+
+test("init tells a Jest repo how to add jest-junit and groundwork's Jest reporter", () => {
+  const text = configText(assess(jestRepo("jest", { ...JEST_TEST_FILES, "jest.config.js": "module.exports = {};" })));
+  assert.match(text, /"test": \{ "junit": "test-results\/junit-jest\.xml" \}/);
+  assert.match(text, /Jest: npm i -D jest-junit, then in jest\.config\.js set reporters/);
+  assert.match(text, /"<rootDir>\/\.groundwork\/timing\/jest\.mjs"\]/);
+  assert.ok(text.split("\n").some((l) => l.includes(TODO_MARK) && l.includes("add the reporters above to jest")));
+  assert.ok(text.split("\n").every((l) => l.length <= 100), "every line fits in 100 columns");
 });
 
 test("init's config parses, points run at the repo's own scripts, and marks each guess TODO", () => {
@@ -166,6 +228,16 @@ test("doctor: gate without run is on, rules and guard report on or off, and a pr
   assert.equal(byPart.guard.state, "on");
   assert.equal(byPart.observe.state, "on");
   assert.equal(byPart.records.state, "on");
+});
+
+test("doctor: timing is broken until install has written the Jest reporter beside the others", () => {
+  const repo = nextRepo();
+  writeConfig(repo, JSON.stringify({ tests: { suites: { test: { junit: "test-results/junit-jest.xml" } } } }));
+  installTiming(repo);
+  fs.unlinkSync(path.join(repo, ".groundwork/timing/jest.mjs"));
+  assert.match(doctor(repo).parts.find((p) => p.part === "timing")?.fix ?? "", /lacks jest\.mjs; run groundwork install --part timing/);
+  assert.equal(installTiming(repo).find((s) => s.path.endsWith("jest.mjs"))?.did, "wrote");
+  assert.equal(doctor(repo).parts.find((p) => p.part === "timing")?.state, "on");
 });
 
 test("doctor: a command naming a missing package script, or a run naming a missing file, is broken", () => {

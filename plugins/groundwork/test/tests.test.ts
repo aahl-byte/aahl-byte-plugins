@@ -9,7 +9,7 @@ import { addedLines, parseAddedLines } from "../lib/diff.ts";
 import { checkGuards } from "../lib/tests/guards.ts";
 import { describeProfile, profile } from "../lib/tests/profile.ts";
 import { latestRecords, parseJunit, runSuite, verdict } from "../lib/tests/suites.ts";
-import type { Span } from "../lib/tests/timeline.ts";
+import { type Span, readTimeline } from "../lib/tests/timeline.ts";
 import type { Config } from "../lib/types.ts";
 import { PLUGIN, linkProject, tmpDir } from "./helpers.ts";
 
@@ -243,6 +243,55 @@ test("a profile reports timeouts, CPU samples and the server's share of test tim
   assert.equal(p.server?.shareOfTestTime, 2);
   assert.deepEqual(p.findings.map((f) => f.step), [1, 5]);
   assert.match(p.findings[1].saw, /1 tests timed out and 1 used half their timeout/);
+});
+
+/** Jest's per-file results from a real Jest 30 run of two files, with their folder as /repo. */
+const jestFileResults = () => JSON.parse(fs.readFileSync(path.join(PLUGIN, "test/fixtures/jest-file-results.json"), "utf8"));
+
+/** groundwork's Jest reporter as Jest constructs it, with GROUNDWORK_TIMELINE naming `timeline`, or unset. */
+async function jestReporter(timeline: string | undefined) {
+  const { default: JestTimeline } = await import(path.join(PLUGIN, "templates/timing/jest.mjs"));
+  const outer = process.env.GROUNDWORK_TIMELINE;
+  if (timeline) process.env.GROUNDWORK_TIMELINE = timeline;
+  else delete process.env.GROUNDWORK_TIMELINE;
+  try {
+    return new JestTimeline({ rootDir: "/repo" });
+  } finally {
+    if (outer === undefined) delete process.env.GROUNDWORK_TIMELINE;
+    else process.env.GROUNDWORK_TIMELINE = outer;
+  }
+}
+
+test("the Jest reporter writes each file's phases and each test it placed, and the profile reads them", async () => {
+  const timeline = path.join(tmpDir(), "timeline.jsonl");
+  const reporter = await jestReporter(timeline);
+  for (const { test, result } of jestFileResults()) reporter.onTestFileResult(test, result);
+  reporter.onRunComplete();
+
+  const spans = readTimeline(timeline);
+  const b = spans.find((s) => s.cat === "module" && s.file === "b.test.js");
+  assert.deepEqual(b?.attrs, { environmentSetupMs: 154, setupMs: 375, collectMs: 10, testsMs: 36 });
+  assert.deepEqual(
+    spans.filter((s) => s.cat === "test").map((s) => [s.name, s.status, s.end - s.start, s.parent === `m::${s.file}`]),
+    [["fails", "failed", 8, true], ["math adds", "passed", 5, true], ["math waits", "passed", 31, true], ["math skipped", "skipped", 0, true], ["math later", "skipped", 0, true]],
+  );
+  const p = profile(spans);
+  assert.equal(p.tests.count, 3);
+  assert.deepEqual([p.workers.slots, p.workers.slotsMeasured], [2, false]);
+  assert.deepEqual(p.modulePhases.map((g) => g.name), ["environmentSetup", "collect", "setup", "tests"]);
+});
+
+test("a Jest file that failed before it ran leaves no module span, and outside a timed run the reporter writes nothing", async () => {
+  const dir = tmpDir();
+  const zeroed = { end: 0, loadTestEnvironmentEnd: 0, loadTestEnvironmentStart: 0, runtime: 0, setupAfterEnvEnd: 0, setupAfterEnvStart: 0, setupFilesEnd: 0, setupFilesStart: 0, slow: false, start: 0 };
+  const timed = await jestReporter(path.join(dir, "timed.jsonl"));
+  timed.onTestFileResult({ path: "/repo/broken.test.js" }, { testFilePath: "/repo/broken.test.js", perfStats: zeroed, testResults: [] });
+  timed.onRunComplete();
+
+  const untimed = await jestReporter(undefined);
+  for (const { test, result } of jestFileResults()) untimed.onTestFileResult(test, result);
+  untimed.onRunComplete();
+  assert.deepEqual(fs.readdirSync(dir), []);
 });
 
 test("the timeout guard fails a raised timeout without a slow: reason", () => {

@@ -78,6 +78,18 @@ Two optional `e2e` keys prepare the app before the specs:
 - **Adding `e2e.build`** runs it before every E2E call; a failed build ends the call with the build's errors and runs no spec. With no `e2e.build`, E2E goes straight to the specs.
 - **Adding `e2e.env`** sets those variables for both the build and the specs. `portEnv` and Playwright's report path win over a key of the same name.
 
+`test.runner` names the unit test runner: `vitest` when unset, or `jest`. For Jest, Test adds `--json --outputFile=<file> --testLocationInResults` and passes files after `--runTestsByPath`, so each is the file named rather than a path pattern; `related` passes them as they are, after the config's `--findRelatedTests`. The agent gets the same status line and `file:line` failures either way. The `test` section for a Jest repo, in `examples/jest.agent-tools.json`:
+
+```json
+{
+  "test": {
+    "runner": "jest",
+    "run": ["npx", "jest", "--ci"],
+    "related": ["npx", "jest", "--ci", "--findRelatedTests"]
+  }
+}
+```
+
 ## Output and the ledger
 
 Every tool returns a status line, then failures, then anything else, cut at 200 lines or 24 KB with a note saying how much was cut. Test and E2E return failures only, each as `file:line`, test name and message. Build returns each error line with the six lines after it. Connection strings, URL credentials, tokens and `*_PASSWORD=`-style values are redacted from all output.

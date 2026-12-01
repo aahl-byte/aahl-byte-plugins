@@ -1,0 +1,7 @@
+{
+  "test": {
+    "runner": "jest",
+    "run": ["npx", "jest", "--ci"],
+    "related": ["npx", "jest", "--ci", "--findRelatedTests"]
+  }
+}

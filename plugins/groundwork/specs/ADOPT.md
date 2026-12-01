@@ -33,7 +33,12 @@ tags: [adopt]
   name beat a guess from git. Rules, guard, observe, doors and cleanup stay off until a person adds
   their sections.
 - **Assess reads the tests before anything runs:** test files per layer, e2e tests, whether each
-  runner writes a JUnit report, and the standing costs the test guards would refuse today.
+  runner writes a JUnit report and a groundwork timeline, and the standing costs the test guards
+  would refuse today. A runner's reporters count whether its config or its package script names
+  them. For Jest, the unit files are those its `testMatch` or `testRegex` selects less its
+  `testPathIgnorePatterns`, read from the config text, with Jest's defaults where it names none.
+- **Init says how to add the missing reporters** for each runner: `jest-junit` and `jest.mjs` for
+  Jest, Vitest's `junit` and `vitest.mjs`, Playwright's `junit` and `playwright.mjs`.
 - **A TODO is settled by deleting its line.** Doctor reports the config broken while any remains.
 - **Install scaffolds four parts.** `records` adds groundwork's local records and build cache to
   `.gitignore`; `hooks` writes the pre-push hook that runs `gate.prePush`'s suites; `rules` makes the
