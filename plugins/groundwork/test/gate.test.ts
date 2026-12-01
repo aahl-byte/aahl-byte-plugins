@@ -151,11 +151,19 @@ test("the Stop hook blocks a writer while the gate fails, up to gate.hookBlocks,
   }
   const last = await stopHook(input);
   assert.equal(last.stdout, undefined);
-  assert.match(last.stderr ?? "", /still fails after 2 blocks; letting the session stop/);
+  assert.match(last.stderr ?? "", /blocked this session 2 times; letting it stop without running the gate again/);
 
   fs.writeFileSync(path.join(repo, "new.test.ts"), "test('new', f)\n");
   assert.deepEqual(await stopHook(input), {});
   assert.deepEqual(await stopHook({ cwd: gatedRepo({}), session_id: "s2" }), {}, "a config without a gate section is never gated");
+  const off = gatedRepo({ gate: { base: "main", steps: ["typecheck"], hookBlocks: 0 } });
+  fs.writeFileSync(path.join(off, "new.test.ts"), "test.only('new', f)\n");
+  assert.deepEqual(await stopHook({ cwd: off, session_id: "s4" }), {}, "hookBlocks 0 turns the hook off before any step runs");
+  const cheap = gatedRepo({ gate: { base: "main", steps: ["typecheck"], hookSteps: ["rules"] } });
+  fs.writeFileSync(path.join(cheap, "new.test.ts"), "test.only('new', f)\n");
+  const reason = JSON.parse((await stopHook({ cwd: cheap, session_id: "s5" })).stdout ?? "{}").reason as string;
+  assert.match(reason, /no-focused-tests/);
+  assert.doesNotMatch(reason, /typecheck/, "the hook runs gate.hookSteps, not gate.steps");
   fs.writeFileSync(path.join(repo, "new.test.ts"), "test.only('again', f)\n");
   assert.deepEqual(await stopHook({ cwd: repo, session_id: "s3" }, "verify"), {}, "a role with no file-editing tools is never gated");
   assert.equal(JSON.parse((await stopHook({ cwd: repo, session_id: "s3" }, "dev")).stdout ?? "{}").decision, "block");

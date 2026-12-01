@@ -463,7 +463,30 @@
         },
         "hookBlocks": {
           "type": "integer",
-          "description": "times the Stop hook blocks before letting the agent stop and report"
+          "minimum": 0,
+          "description": "times the Stop hook blocks a session before letting it stop and report (3 by default); 0 turns the Stop hook off while groundwork check keeps its steps"
+        },
+        "hookSteps": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "rules",
+              "ratchet",
+              "testCost",
+              "typecheck",
+              "lint",
+              "test",
+              "testRelated",
+              "build",
+              "e2e",
+              "doors",
+              "redGreen",
+              "relatedTest",
+              "callers",
+              "specOwner"
+            ]
+          },
+          "description": "the steps the Stop hook runs, when they should be cheaper than gate.steps; gate.steps when absent"
         },
         "run": {
           "type": "array",

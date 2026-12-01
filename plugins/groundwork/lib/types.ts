@@ -152,7 +152,10 @@ export interface Config {
     prePush?: GateStep[];
     /** globs narrowing the changed files a per-file step (lint, testRelated) is given */
     files?: Partial<Record<GateStep, string[]>>;
+    /** times the Stop hook blocks a session; 0 turns the hook off while check keeps its steps */
     hookBlocks?: number;
+    /** the steps the Stop hook runs, when cheaper than gate.steps */
+    hookSteps?: GateStep[];
     /** the spec files the specOwner step reads, each owning the files its frontmatter `sources:` lists */
     specOwner?: { specs?: string[] };
     /** a change tag, such as refactor, to the steps a change with that tag skips */

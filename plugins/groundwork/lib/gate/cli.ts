@@ -103,7 +103,8 @@ export interface HookReply {
 
 /**
  * The Stop and SubagentStop hook. It blocks while the gate fails on a change, and lets the session stop after
- * gate.hookBlocks blocks so it can report what is still failing. A repo without a gate section is never gated, and
+ * gate.hookBlocks blocks so it can report what is still failing; hookBlocks 0 turns it off. It runs gate.hookSteps, or
+ * gate.steps when that is unset. A repo without a gate section is never gated, and
  * neither is a checkout with no change, nor a session whose agent-tools `role` cannot change files, since a reader
  * could fix nothing it was blocked on.
  */
@@ -113,9 +114,17 @@ export async function stopHook(input: { cwd?: string; session_id?: string }, rol
   if (!hasConfig(checkout)) return {};
   const cfg = readConfig(checkout);
   if (!cfg.gate) return {};
+  const limit = cfg.gate.hookBlocks ?? DEFAULT_HOOK_BLOCKS;
+  if (limit === 0) return {};
+  const counter = blockCounter(checkout, input.session_id ?? "session");
+  const blocks = fs.existsSync(counter) ? Number(fs.readFileSync(counter, "utf8")) || 0 : 0;
+  // The limit is checked before the gate runs, so a session past it stops without paying for another run.
+  if (blocks >= limit) {
+    fs.rmSync(counter, { force: true });
+    return { stderr: `groundwork check blocked this session ${limit} times; letting it stop without running the gate again. Report what the last block said was still failing.\n` };
+  }
   const baseRef = baseRefOf(checkout, cfg);
   const base = changeBase(checkout, baseRef);
-  const counter = blockCounter(checkout, input.session_id ?? "session");
   if (!readChange(checkout, base).files.length) {
     fs.rmSync(counter, { force: true });
     return {};
@@ -126,12 +135,6 @@ export async function stopHook(input: { cwd?: string; session_id?: string }, rol
     fs.rmSync(counter, { force: true });
     return {};
   }
-  const blocks = fs.existsSync(counter) ? Number(fs.readFileSync(counter, "utf8")) || 0 : 0;
-  const limit = cfg.gate.hookBlocks ?? DEFAULT_HOOK_BLOCKS;
-  if (blocks >= limit) {
-    fs.rmSync(counter, { force: true });
-    return { stderr: `groundwork check still fails after ${limit} blocks; letting the session stop. Report these failures:\n${failures}\n` };
-  }
   fs.mkdirSync(path.dirname(counter), { recursive: true });
   fs.writeFileSync(counter, String(blocks + 1));
   const reason = `groundwork check fails in ${checkout} (block ${blocks + 1} of ${limit}). Fix these before you finish, or, if one is outside your change, say so in your report:\n\n${failures}`;
@@ -140,7 +143,8 @@ export async function stopHook(input: { cwd?: string; session_id?: string }, rol
 
 /** The failures as text, or null when the gate passes. */
 async function groundworkGateFailures(checkout: string, cfg: Config, base: string, baseRef: string): Promise<string | null> {
-  const report: CheckReport = await runCheck(checkout, cfg, { base, baseRef, steps: defaultSteps(cfg), output: "stderr" });
+  const steps = cfg.gate?.hookSteps ?? defaultSteps(cfg);
+  const report: CheckReport = await runCheck(checkout, cfg, { base, baseRef, steps, output: "stderr" });
   observeFailures(checkout, report, new Date());
   if (report.ok) return null;
   return describeCheck({ ...report, steps: report.steps.filter((s) => !s.ok) });

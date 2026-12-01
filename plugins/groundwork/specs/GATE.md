@@ -70,8 +70,9 @@ tags: [gate]
 - `--staged` runs `gate.preCommit` (rules by default) on what is staged, and `--pre-push` runs
   `gate.prePush`; the installed pre-push hook runs the latter.
 - `--hook`, and the Stop and SubagentStop hooks, block a session from stopping while the gate fails
-  on a change, up to `gate.hookBlocks` times (3 by default), then let it stop and report what still
-  fails. A config without a `gate` section is never gated, and neither is a session whose agent-tools
+  on a change, up to `gate.hookBlocks` times (3 by default; checked before the gate runs, and 0 turns
+  the hook off while `check` keeps its steps), running `gate.hookSteps` when set and `gate.steps`
+  otherwise, then let it stop and report what still fails. A config without a `gate` section is never gated, and neither is a session whose agent-tools
   role (`AGENT_TOOLS_ROLE`) has no file-editing tool, since a reader could fix nothing it was blocked
   on. `gate.run` replaces groundwork's steps with the repo's own command.
 - Each failure is appended once, by key, to the store's `observations/gate.jsonl` for tuning.
