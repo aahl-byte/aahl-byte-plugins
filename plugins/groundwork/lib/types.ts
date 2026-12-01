@@ -44,6 +44,14 @@ export type SessionSpec = SessionAccess & {
   logFile: string;
 };
 
+/** The tokens a session used, from its result event. */
+export interface Usage {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreationTokens: number;
+}
+
 /** What a finished session reports. `structured` is its answer, checked against the spec's schema. */
 export interface SessionResult {
   exit: number | null;
@@ -54,9 +62,10 @@ export interface SessionResult {
   sessionId: string | null;
   subtype?: string | null;
   timedOut?: boolean;
+  usage?: Usage | null;
 }
 
-/** A session's cost and time, as a run line keeps them. */
+/** A session's cost, time, tokens and log, as a run line keeps them. */
 export interface SessionSummary {
   sessionId: string | null;
   costUsd: number | null;
@@ -64,6 +73,9 @@ export interface SessionSummary {
   turns: number | null;
   exit: number | null;
   timedOut?: true;
+  usage?: Usage;
+  /** the session's stream-json log */
+  log?: string;
 }
 
 /** The world a harness runs in: programs, sessions, the clock and the log. Tests pass their own. */
@@ -229,13 +241,18 @@ export interface AskSpec<T> {
   log?: string;
   /** When set, the session runs with the gate's environment for this base. */
   base?: string;
-  accept?: (answer: unknown) => Verdict<T>;
+  /** folders the session may read and edit beside its cwd and the round folder */
+  addDirs?: string[];
+  /** checks the answer; it may await a program, which then runs under the harness's io like any other */
+  accept?: (answer: unknown) => Verdict<T> | Promise<Verdict<T>>;
 }
 
-/** A session's answer, null when it gave none, and its cost and time. */
+/** A session's answer, null when it gave none, the session that gave it, and every session the ask ran. */
 export interface Asked<T> {
   answer: T | null;
   session: SessionSummary;
+  /** each session in order, a rejected one included, with its log; the last is `session` */
+  attempts: SessionSummary[];
 }
 
 /** A session's answer and cost from a worktree, and whether the worktree changed. */
@@ -299,7 +316,7 @@ export interface Rh {
   inWorktree<L extends RunLine>(stem: string, log: L, fn: (wt: Wt) => Promise<Ended>): Promise<L>;
   /** Like inWorktree, in the worktree called `name`, made when missing and never removed, so later rounds resume in it. */
   inNamedWorktree<L extends RunLine>(name: string, log: L, fn: (wt: Wt) => Promise<Ended>): Promise<L>;
-  session<T>(meta: JobMeta, spec: AskSpec<T> & { accept: (answer: unknown) => Verdict<T> }): Promise<Asked<T> & { answer: T }>;
+  session<T>(meta: JobMeta, spec: AskSpec<T> & { accept: (answer: unknown) => Verdict<T> | Promise<Verdict<T>> }): Promise<Asked<T> & { answer: T }>;
   session<T>(meta: JobMeta, spec: AskSpec<T>): Promise<Asked<T>>;
 }
 

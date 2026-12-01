@@ -16,7 +16,7 @@ const settingsSpec = (s: SessionSettings) => ({
  * sessions["<meta.id>"] overrides. `prompt` is added after the brief. With `accept`, a rejected answer gets one
  * fresh session told why, and a second rejection throws. Returns `{ answer, session }`.
  */
-export async function askSession<T>(rh: Rh, meta: JobMeta, { schema, prompt = "", cwd, log, base, accept }: AskSpec<T>): Promise<Asked<T>> {
+export async function askSession<T>(rh: Rh, meta: JobMeta, { schema, prompt = "", cwd, log, base, addDirs = [], accept }: AskSpec<T>): Promise<Asked<T>> {
   const { session, brief: briefName } = meta;
   if (!session || !briefName) throw new Error(`${meta.id} declares no session or brief in its meta`);
   const settings: SessionSettings = { ...session, ...rh.cfg.sessions?.[meta.id] };
@@ -26,7 +26,7 @@ export async function askSession<T>(rh: Rh, meta: JobMeta, { schema, prompt = ""
     cwd,
     ...settingsSpec(settings),
     schema,
-    addDirs: [rh.rec.dir],
+    addDirs: [rh.rec.dir, ...addDirs],
     ...(base ? { env: gateEnv(rh.cfg, base) } : {}),
     prompt: [brief(briefName, rh.briefs), prompt].filter(Boolean).join("\n"),
     logFile: rh.rec.sessionLog(log ?? kind),
@@ -34,10 +34,11 @@ export async function askSession<T>(rh: Rh, meta: JobMeta, { schema, prompt = ""
   rh.log(`${kind} session (${settings.model}, ${settings.effort})`);
   if (!accept) {
     const s = await rh.io.session(spec);
-    return { answer: (s.structured as T) ?? null, session: sessionSummary(s) };
+    const summary = sessionSummary(s, spec.logFile);
+    return { answer: (s.structured as T) ?? null, session: summary, attempts: [summary] };
   }
   const attempts = 2;
   const r = await checkedSession(rh.io, spec, accept, attempts);
   if (!r.ok) throw new Error(`${meta.id} is invalid after ${attempts} sessions: ${r.errors.slice(0, 5).join("; ")}`);
-  return { answer: r.value, session: sessionSummary(r.session) };
+  return { answer: r.value, session: r.tried.at(-1)!, attempts: r.tried };
 }

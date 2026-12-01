@@ -115,6 +115,14 @@ export function sessionResult(logFile: string): Omit<SessionResult, "exit"> {
       turns: event.num_turns ?? null,
       sessionId: event.session_id ?? null,
       subtype: event.subtype ?? null,
+      usage: event.usage
+        ? {
+            inputTokens: event.usage.input_tokens ?? 0,
+            outputTokens: event.usage.output_tokens ?? 0,
+            cacheReadTokens: event.usage.cache_read_input_tokens ?? 0,
+            cacheCreationTokens: event.usage.cache_creation_input_tokens ?? 0,
+          }
+        : null,
     };
   }
   return { structured: null, costUsd: null, durationMs: null, turns: null, sessionId: null, subtype: "no-result" };
@@ -135,25 +143,37 @@ export async function runSession(s: SessionSpec): Promise<SessionResult> {
 export async function checkedSession<T>(
   io: Io,
   spec: SessionSpec,
-  accept: (answer: unknown) => Verdict<T>,
+  accept: (answer: unknown) => Verdict<T> | Promise<Verdict<T>>,
   attempts = 2
-): Promise<{ ok: true; value: T; session: SessionResult } | { ok: false; errors: string[] }> {
+): Promise<({ ok: true; value: T; session: SessionResult } | { ok: false; errors: string[] }) & { tried: SessionSummary[] }> {
   let errors: string[] = [];
+  const tried: SessionSummary[] = [];
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const prompt = errors.length
       ? [spec.prompt, "", "A previous answer to this was rejected for:", ...errors.slice(0, 40).map((e) => `- ${e}`)].join("\n")
       : spec.prompt;
-    const s = await io.session({ ...spec, prompt, logFile: spec.logFile.replace(/\.jsonl$/, `-${attempt}.jsonl`) });
+    const logFile = spec.logFile.replace(/\.jsonl$/, `-${attempt}.jsonl`);
+    const s = await io.session({ ...spec, prompt, logFile });
+    tried.push(sessionSummary(s, logFile));
     if (!s.structured) {
       errors = [`no structured output (exit ${s.exit}, ${s.subtype ?? "no result"})`];
       continue;
     }
-    const verdict = accept(s.structured);
-    if (!verdict.errors) return { ok: true, value: verdict.value, session: s };
+    const verdict = await accept(s.structured);
+    if (!verdict.errors) return { ok: true, value: verdict.value, session: s, tried };
     errors = verdict.errors;
   }
-  return { ok: false, errors };
+  return { ok: false, errors, tried };
 }
 
-/** The parts of a session worth keeping in a run record. */
-export const sessionSummary = (s: SessionResult): SessionSummary => ({ sessionId: s.sessionId, costUsd: s.costUsd, durationMs: s.durationMs, turns: s.turns, exit: s.exit, ...(s.timedOut ? { timedOut: true } : {}) });
+/** The parts of a session worth keeping in a run record, with the log it wrote when known. */
+export const sessionSummary = (s: SessionResult, log?: string): SessionSummary => ({
+  sessionId: s.sessionId,
+  costUsd: s.costUsd,
+  durationMs: s.durationMs,
+  turns: s.turns,
+  exit: s.exit,
+  ...(s.timedOut ? { timedOut: true } : {}),
+  ...(s.usage ? { usage: s.usage } : {}),
+  ...(log ? { log } : {}),
+});

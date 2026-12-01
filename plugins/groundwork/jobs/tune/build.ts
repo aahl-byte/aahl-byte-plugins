@@ -43,12 +43,12 @@ export async function build(
   rh: Pick<Rh, "io" | "session">,
   { cls, pending, wt, base, failure, attempt }: { cls: MistakeClass; pending: Observation[]; wt: Wt; base: string; failure: string | null; attempt: number }
 ): Promise<Changed<BuildAnswer>> {
-  const { answer, session } = await rh.session<BuildAnswer>(meta, {
+  const { answer, session, attempts } = await rh.session<BuildAnswer>(meta, {
     cwd: wt.path,
     base,
     schema: buildSchema(cls.id),
     prompt: [classBlock(cls, pending), failure ? failureBlock(failure) : ""].join("\n"),
     log: `${wt.branch}.build-${attempt}`,
   });
-  return { answer, session, changed: await hasChanges(rh.io, wt.path) };
+  return { answer, session, attempts, changed: await hasChanges(rh.io, wt.path) };
 }

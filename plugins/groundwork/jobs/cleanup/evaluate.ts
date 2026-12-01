@@ -69,7 +69,7 @@ export async function evaluate(
   { entry, cleaned, pr, wt, base }: { entry: PlanEntry; cleaned: CleanAnswer; pr: string; wt: Wt; base: string }
 ): Promise<Evaluation> {
   const diff = await savePrDiff(rh, { wt, base });
-  const { answer, session } = await rh.session<VerdictAnswer>(meta, {
+  const { answer, session, attempts } = await rh.session<VerdictAnswer>(meta, {
     cwd: wt.path,
     schema: VERDICT_SCHEMA,
     prompt: [
@@ -89,5 +89,5 @@ export async function evaluate(
     base,
     log: `${wt.branch}.evaluate`,
   });
-  return { answer, verdict: checkVerdict(answer), session };
+  return { answer, verdict: checkVerdict(answer), session, attempts };
 }

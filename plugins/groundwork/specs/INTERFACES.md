@@ -63,8 +63,11 @@ these exports; each changes only with a note in this section.
 | Export | From | Gives |
 |---|---|---|
 | `runHarness(def, opts, io?)`, `harnessCli(def, argv)` | `lib/harness/run.ts`, `lib/harness/cli.ts` | one round of a `Harness`, with the flags above |
+| `realIo()` | `lib/harness/run.ts` | the `Io` a round runs on: programs and sessions killed by process group on timeout; wrap it to observe or change `io.session` |
 | `Harness`, `Rh`, `RunLine`, `Ended`, `JobMeta`, `Verdict` | `lib/types.ts` | the shapes a harness, its jobs and their sessions use |
 | `rh.inWorktree`, `rh.session`, `rh.loadCache`, `rh.saveCache` | the `rh` a round is given | an item in a fresh worktree, a schema-checked session with one retry, and the round's cache |
+| `AskSpec.addDirs`, `AskSpec.accept` | `lib/types.ts` | folders a session may use beside its cwd and the round folder; an `accept` that may be async, so a check that runs a program goes through `io` and its timeouts |
+| `Asked.session`, `Asked.attempts` | `lib/types.ts` | the session that gave the answer and every session the ask ran, each a `SessionSummary` with its cost, time, token `usage` and `log` path |
 | `rh.inNamedWorktree(name, log, fn)` | the `rh` a round is given | an item in the worktree called `name`, made when missing and never removed, so a later round or stage resumes it; `wt gc` collects it once merged or idle |
 | `Harness.briefs` | `lib/types.ts` | a folder of the harness's own briefs; a session's `meta.brief` is looked up there first, then in groundwork's `briefs/` |
 | `runCheck`, `CheckReport`, `CHECK_VERSION` | `lib/gate/check.ts` | the gate in process, with the report above |

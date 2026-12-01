@@ -56,12 +56,12 @@ export async function clean(
   rh: Pick<Rh, "io" | "rec" | "session">,
   { entry, wt, base }: { entry: PlanEntry; wt: Wt; base: string }
 ): Promise<Changed<CleanAnswer>> {
-  const { answer, session } = await rh.session<CleanAnswer>(meta, {
+  const { answer, session, attempts } = await rh.session<CleanAnswer>(meta, {
     cwd: wt.path,
     base,
     schema: CLEANER_SCHEMA,
     prompt: [itemBlock(entry), "", `The round's report is ${rh.rec.file("report.md")}.`].join("\n"),
     log: `${wt.branch}.clean`,
   });
-  return { answer, session, changed: await hasChanges(rh.io, wt.path) };
+  return { answer, session, attempts, changed: await hasChanges(rh.io, wt.path) };
 }

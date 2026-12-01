@@ -89,7 +89,7 @@ test("inNamedWorktree makes the named worktree once, resumes it in a later round
   assert.equal(fs.readFileSync(path.join(w.repo, ".claude/worktrees/todo-42/progress.txt"), "utf8"), "round-2");
 });
 
-test("a session's brief comes from the harness's own brief folder first, then groundwork's", async () => {
+test("a session's brief comes from the harness's own brief folder first, then groundwork's, and it reads the folders the ask adds", async () => {
   const w = world();
   const briefs = tmpDir();
   fs.writeFileSync(path.join(briefs, "consumer-plan.md"), "# Plan the todo\n");
@@ -98,7 +98,8 @@ test("a session's brief comes from the harness's own brief folder first, then gr
   const meta = (brief: string): JobMeta => ({ id: `c.${brief}`, why: "", effects: [], brief, session: { tools: ["Read"], model: "sonnet", effort: "low", timeoutMin: 1 } });
   const h = w.harness(
     async (rh) => {
-      await rh.session(meta("consumer-plan"), { cwd: w.repo, schema: {} });
+      const asked = await rh.session(meta("consumer-plan"), { cwd: w.repo, schema: {}, addDirs: ["/artifacts/todo-42"] });
+      assert.deepEqual(asked.attempts.map((a) => path.basename(a.log ?? "")), ["consumer-plan.jsonl"]);
       await rh.session(meta("tune-classify"), { cwd: w.repo, schema: {} });
       await assert.rejects(rh.session(meta("missing"), { cwd: w.repo, schema: {} }), new RegExp(`no brief missing\\.md in ${briefs}`));
       return [];
@@ -107,6 +108,7 @@ test("a session's brief comes from the harness's own brief folder first, then gr
   );
   await runHarness(h, { repo: w.repo }, io);
   assert.match(specs[0].prompt, /^# Plan the todo/);
+  assert.deepEqual(specs[0].addDirs?.slice(1), ["/artifacts/todo-42"], "the round folder comes first, then the ask's own folders");
   assert.match(specs[1].prompt, /classif/i);
 });
 
