@@ -1,4 +1,4 @@
-// Skeleton: a category file in .groundwork/rules/. The file name is the category; each entry is one
+// A category file in the project store's rules/. The file name is the category; each entry is one
 // rule, found everywhere by its id. examples/rules/ has a category file for each kind.
 // The gate runs every rule on each change; `groundwork rules prove <id>` checks one against its
 // fixtures: `fails` must fail and `passes` must pass.

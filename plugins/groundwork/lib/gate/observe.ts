@@ -1,15 +1,15 @@
-// Records each gate failure in the main checkout's .groundwork/observations/gate.jsonl, once per key.
+// Records each gate failure in the project store's observations/gate.jsonl, once per key.
 import fs from "node:fs";
 import path from "node:path";
-import { git, mainCheckout } from "../checkout.ts";
+import { git } from "../checkout.ts";
+import { ledgerFile } from "../observe/ledger.ts";
 import type { CheckReport } from "./check.ts";
 
-const LEDGER = ".groundwork/observations/gate.jsonl";
 const MAX_WHAT = 300;
 
 /** Appends a line per failure whose key is not in the ledger yet, and returns how many it appended. */
 export function observeFailures(checkout: string, report: CheckReport, at: Date): number {
-  const file = path.join(mainCheckout(checkout), LEDGER);
+  const file = ledgerFile(checkout, "gate");
   const known = new Set(
     fs.existsSync(file)
       ? fs

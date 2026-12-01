@@ -31,10 +31,12 @@ told the failure.
 | `jobs/tune/collect.ts` | code | the misses no shipped class used |
 | `jobs/tune/classify.ts` | a read-only session from `briefs/tune-classify.md` | mistake classes, each with its misses and the highest fix kind that can stop it |
 | `jobs/tune/plan.ts` | code | each class's run line; the loop builds only `--classes` when given |
-| `jobs/tune/build.ts` | a session from `briefs/tune-build.md`, on the `dev` role, in the class's own worktree | the rule, tool, door or type, with the real violation as a fixture; a new rule joins the category file it belongs to |
-| `jobs/tune/prove.ts` | `groundwork rules prove` per rule | whether each violation fails and the sanctioned code passes |
+| `jobs/tune/rules.ts` | code, before the build | the store's rules copied into the worktree's `.groundwork/rules/`, which git ignores |
+| `jobs/tune/build.ts` | a session from `briefs/tune-build.md`, on the `dev` role, in the class's own worktree | the rule, tool, door or type, with the real violation as a fixture; a new rule joins the staged category file it belongs to |
+| `jobs/tune/prove.ts` | `groundwork rules prove --dir <staged>` per rule | whether each violation fails and the sanctioned code passes |
 | `jobs/shared/gate.ts` | the repo's gate | pass or fail, with the output's tail |
-| `jobs/tune/describe.ts`, `jobs/shared/ship.ts` | code | the PR into the base branch, naming the misses it came from |
+| `jobs/tune/rules.ts` | code, once the gate passes | each changed category file copied into the store, so the rule is live |
+| `jobs/tune/describe.ts`, `jobs/shared/ship.ts` | code | the PR into the base branch for the class's changes to the repo, naming the misses it came from; a class that changed only rules ends `rules-installed`, with no PR |
 
 `examples/tune/` walks two classes through: one that lands on a gate rule, one on a door.
 

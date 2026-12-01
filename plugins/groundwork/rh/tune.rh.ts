@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The tune runner harness: turns each mistake class seen twice into a fix proven on the real violation.
 import { harnessCli } from "../lib/harness/cli.ts";
-import { pickIds } from "../lib/rh.ts";
+import { hasChanges, pickIds } from "../lib/rh.ts";
 import { readConfig } from "../lib/config.ts";
 import { tuneSummary } from "../lib/tune/summary.ts";
 import { runGate } from "../jobs/shared/gate.ts";
@@ -12,6 +12,7 @@ import { line } from "../jobs/tune/plan.ts";
 import { build } from "../jobs/tune/build.ts";
 import { prove } from "../jobs/tune/prove.ts";
 import { describe } from "../jobs/tune/describe.ts";
+import { changedRules, installRules, stageRules } from "../jobs/tune/rules.ts";
 import type { Changed, Harness, HarnessOptions, Io, Rh, RoundParams, RunLine } from "../lib/types.ts";
 import type { BuildAnswer, Proof, TuneCache } from "../lib/tune/types.ts";
 
@@ -52,17 +53,19 @@ export async function tune(rh: Rh, { prBase, only }: RoundParams): Promise<RunLi
 
     await rh.inWorktree(`tune-${cls.id}`, log, async (wt) => {
       let failure: string | null = null;
+      const staged = stageRules(repo, wt.path);
 
       for (let attempt = 1; attempt <= BUILD_ATTEMPTS; attempt++) {
         const built: Changed<BuildAnswer> = await build(rh, { cls, pending, wt, base, failure, attempt });
         log.build = built;
+        const changed = built.changed || changedRules(repo, wt.path).length > 0;
         if (!built.answer) return { outcome: "build-failed", keep: true };
-        if (built.answer.outcome === "question") return { outcome: "question", keep: built.changed };
-        if (built.answer.outcome === "no-change" || !built.changed) {
-          return { outcome: "no-change", keep: built.changed };
+        if (built.answer.outcome === "question") return { outcome: "question", keep: changed };
+        if (built.answer.outcome === "no-change" || !changed) {
+          return { outcome: "no-change", keep: changed };
         }
 
-        const proof: Proof = await prove(rh, { worktree: wt.path, rules: built.answer.rules ?? [] });
+        const proof: Proof = await prove(rh, { worktree: wt.path, rules: built.answer.rules ?? [], dir: staged });
         log.prove = proof;
         if (!proof.pass) {
           failure = proof.detail;
@@ -71,6 +74,10 @@ export async function tune(rh: Rh, { prBase, only }: RoundParams): Promise<RunLi
 
         log.gate = await runGate(rh, { worktree: wt.path, base });
         if (!log.gate.pass) return { outcome: "gate-failed", keep: true };
+
+        // Proven rules go live before the PR, which carries only the repo's own changes.
+        log.installed = installRules(repo, wt.path);
+        if (!(await hasChanges(rh.io, wt.path))) return { outcome: "rules-installed" };
 
         log.change = describe(cls, built.answer);
         log.pr = await ship(rh, { wt, prBase, change: log.change });

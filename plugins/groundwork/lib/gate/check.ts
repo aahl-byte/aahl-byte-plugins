@@ -77,7 +77,7 @@ export function defaultSteps(cfg: Config): GateStep[] {
  */
 export async function runCheck(checkout: string, cfg: Config, opts: CheckOptions): Promise<CheckReport> {
   const change = readChange(checkout, opts.base, { files: opts.files, staged: opts.staged });
-  const registry = opts.steps.some((s) => s === "rules" || s === "ratchet") ? await loadRules(checkout, cfg) : null;
+  const registry = opts.steps.some((s) => s === "rules" || s === "ratchet") ? await loadRules(checkout) : null;
   const results = new Map<GateStep, StepResult>();
   for (const step of opts.steps.filter((s) => RULE_STEPS.includes(s))) {
     results.set(step, await timed(step, () => ruleStep(step, checkout, cfg, change, registry!)));

@@ -3,11 +3,11 @@ import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { git, mainCheckout } from "../checkout.ts";
+import { git } from "../checkout.ts";
+import { storePath } from "../store.ts";
 import { timed } from "./timeline.ts";
 import type { TestsConfig } from "../types.ts";
 
-export const BUILD_CACHE = ".groundwork/cache/builds";
 const KEEP_BUILDS = 6;
 
 export type BuildConfig = NonNullable<TestsConfig["build"]>;
@@ -43,7 +43,7 @@ export function ensureBuild(checkout: string, build: BuildConfig, log: (line: st
 
 function buildOrLink(checkout: string, build: BuildConfig, log: (line: string) => void): BuildResult {
   const fp = fingerprint(checkout, build.inputs, build.command);
-  const cache = path.join(mainCheckout(checkout), BUILD_CACHE);
+  const cache = storePath(checkout, "cache", "builds");
   const dir = path.join(cache, fp);
   const out = path.join(checkout, build.out);
 

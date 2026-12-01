@@ -7,7 +7,8 @@ catch.
 
 ## What to build
 
-- `gate-rule`: add a rule to the category file it belongs in under `.groundwork/rules/`, or start a new
+- `gate-rule`: add a rule to the category file it belongs in under `.groundwork/rules/` in your worktree, a
+  copy of the repo's live rules that groundwork installs once your rule is proven, or start a new
   category file. Give the rule an id, why, layer, kind, fix and fixtures. The fixture's real violation
   goes in `fails`, and the code that fixed it goes in `passes`. A rule's kind is `added-lines`,
   `unchanged`, `paths` or `command`; the groundwork plugin's `examples/rules/` has one of each.

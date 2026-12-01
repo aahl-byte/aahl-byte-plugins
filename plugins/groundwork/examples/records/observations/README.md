@@ -1,7 +1,7 @@
 # Observations
 
 Each file holds one source's misses, one JSON line per miss. In a repo they sit in
-`.groundwork/observations/<source>.jsonl`, git-ignored. Code writes them and nobody edits them: the
+the project store's `observations/<source>.jsonl`. Code writes them and nobody edits them: the
 gate, a pipeline and the cleanup round append their own, and `groundwork observe` collects todo and
 requests. The tune RH reads them into each round's `pending.json`, and an agent reads them through the
 `Groundwork_Observations` tool.

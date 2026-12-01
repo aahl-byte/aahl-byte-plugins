@@ -1,6 +1,7 @@
-// The observation ledger: one JSON-lines file per source under the main checkout's .groundwork/observations/.
+// The observation ledger: one JSON-lines file per source in the project store's observations/.
 import fs from "node:fs";
 import path from "node:path";
+import { storePath } from "../store.ts";
 import type { Observation } from "../tune/types.ts";
 
 export type Source = Observation["source"];
@@ -9,8 +10,9 @@ export const SOURCES: Source[] = ["gate", "todo", "requests", "reviews", "transc
 
 export const isSource = (s: string): s is Source => (SOURCES as string[]).includes(s);
 
-export function ledgerFile(main: string, source: Source): string {
-  return path.join(main, ".groundwork", "observations", `${source}.jsonl`);
+/** A source's ledger file, for any checkout of the repo. */
+export function ledgerFile(checkout: string, source: Source): string {
+  return storePath(checkout, "observations", `${source}.jsonl`);
 }
 
 /** Appends each miss whose key the file doesn't hold yet; returns how many were appended. */

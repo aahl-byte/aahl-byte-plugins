@@ -8,7 +8,7 @@ import { gcInBackground, worktreeCreateHook, worktreeRemoveHook } from "../lib/i
 import { gitDirOf, listTrees, placeOf, readLease, Refusal } from "../lib/isolation/place.ts";
 import { createTree, gc, removeTarget, treeState } from "../lib/isolation/worktrees.ts";
 import type { Config } from "../lib/types.ts";
-import { PLUGIN, tmpDir } from "./helpers.ts";
+import { PLUGIN, linkProject, tmpDir } from "./helpers.ts";
 
 const DAY_MS = 86_400_000;
 const OLD = new Date(Date.now() - 10 * DAY_MS).toISOString();
@@ -22,13 +22,13 @@ function repoWith(cfg: Config, files: Record<string, string> = {}): string {
   const repo = path.join(root, "repo");
   git(root, "init", "-q", "--bare", "-b", "main", "origin.git");
   git(root, "init", "-q", "-b", "main", "repo");
-  for (const [rel, text] of Object.entries({ ".gitignore": ".env.local\nconfig/\nnode_modules\n.claude/\n", ...files })) write(repo, rel, text);
+  for (const [rel, text] of Object.entries({ ".gitignore": ".env.local\nconfig/\nnode_modules\n.claude/\n.TODO\n", ...files })) write(repo, rel, text);
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "init");
   git(repo, "remote", "add", "origin", path.join(root, "origin.git"));
   git(repo, "push", "-q", "-u", "origin", "main");
   git(repo, "remote", "set-head", "origin", "main");
-  write(repo, ".groundwork/config.jsonc", JSON.stringify(cfg));
+  linkProject(repo, cfg, `p-${path.basename(root)}`);
   return fs.realpathSync(repo);
 }
 

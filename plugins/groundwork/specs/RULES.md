@@ -15,19 +15,34 @@ tags: [rules, ratchet]
 ---
 # Rules
 
-- **Rules live in category files** in `.groundwork/rules/`, such as `comments.mjs` or
+- **Rules live in category files** in the project store's `rules/`, such as `comments.mjs` or
   `files.mjs`. Each file exports a `rules` list, so the file names alone show what the repo
-  checks, and related rules share helpers.
+  checks, and related rules share helpers. An entry missing a field its kind needs, or reusing an
+  id, does not load; `rules list` and the gate's rules step name it.
 - **A rule** is one entry: its id, why, layer, kind, what it reads, its fix, and fixtures: the
-  real violation that must fail and sanctioned code that must pass. Kinds: `added-lines`,
-  `unchanged`, `paths` and `command`; `examples/rules/` covers all four.
-- **The id is the rule's identity.** Proving, ratcheting, listing and the guard all find a rule
-  by id, never by file, so a rule can move between categories without changing anything else.
+  real violation that must fail and sanctioned code that must pass. `examples/rules/` has each kind.
+
+  | Kind | Reads | Breaks when |
+  |---|---|---|
+  | `added-lines` | `files` globs, less `exclude` | an added line matches `match` |
+  | `unchanged` | `paths` | the change touches one of them |
+  | `paths` | `forbid`, less `allow` | the change adds or modifies a matching file |
+  | `command` | `run`, given the files `files` lets through | an output line matches `finding`, whose groups name the file, line and message; a nonzero exit with no finding is itself a violation |
+
+- **The id is the rule's identity.** Proving, ratcheting and listing all find a rule by id, never
+  by file, so a rule can move between categories without changing anything else.
 - **`groundwork rules list`** shows each rule beside its enforcer, grouped by category: the table
   agents and people read.
-- **`groundwork rules prove <id>`** runs a rule against its fixtures.
-- **The ratchet** counts violations by fingerprint (rule id plus a hash of the offending code),
-  so a fix may move code across files. New fingerprints fail; `groundwork ratchet --update` only
-  lowers counts.
-- **The guard** refuses agent edits to the enforcement files named in `guard.protect`. In people's
-  sessions it also refuses Bash commands the repo has a better tool for, naming the tool.
+- **`groundwork rules prove <id>|--all`** runs rules against their fixtures, each written to a
+  scratch folder so a command rule reads it as a file. `--dir` proves a staged copy of the rules,
+  such as a tune worktree's.
+- **The ratchet** counts a baselined rule's violations across the repo by fingerprint (rule id plus a
+  hash of the offending code with whitespace collapsed), so a fix may move code across files. A
+  fingerprint over its count fails. A baselined rule leaves the gate's rules step for the ratchet
+  step. `groundwork ratchet --start <id>` records a rule's existing violations as its first
+  baseline; `--update` only lowers counts. Baselines sit in the store's `baselines/<category>.json`.
+- **The guard** refuses agent edits anywhere in the project store, and to the repo paths in
+  `guard.protect`; a protect entry's `editableBy` names the agent-tools roles that may still edit it,
+  read from `AGENT_TOOLS_ROLE`. It also refuses Bash commands a part that is on replaces, naming the
+  tool: `git worktree add` and `remove`, a bare `git stash`, and `pkill` or `killall` while
+  `worktrees` is on, and a package install inside a worktree while `sharedDeps` is on.

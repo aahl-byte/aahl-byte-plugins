@@ -1,8 +1,7 @@
 // The guard: refuses edits to enforcement files, and Bash commands the repo has a better tool for, naming the tool.
 import path from "node:path";
 import { mainCheckout } from "../checkout.ts";
-import { CONFIG_FILE } from "../config.ts";
-import { BASELINES_DIR, RULES_DIR } from "./registry.ts";
+import { projectDir } from "../store.ts";
 import type { Config } from "../types.ts";
 
 /** What a PreToolUse hook is given; only these fields are read. */
@@ -22,18 +21,22 @@ export function refusal(call: ToolCall, checkout: string, cfg: Config, role: str
 }
 
 /**
- * With a guard section, the config, the rules and the baselines are always protected, beside each path in
- * guard.protect; a protect entry's editableBy names the roles that may still edit it.
+ * With a guard section, the project's store (config, rules, baselines, records) is always protected, beside each
+ * repo path in guard.protect; a protect entry's editableBy names the roles that may still edit it.
  */
 function editRefusal(call: ToolCall, checkout: string, cfg: Config, role: string | undefined): string | null {
   if (!cfg.guard) return null;
   const target = call.tool_input?.file_path ?? call.tool_input?.notebook_path;
   if (!target) return null;
-  const rel = path.relative(checkout, path.resolve(call.cwd ?? checkout, target));
+  const abs = path.resolve(call.cwd ?? checkout, target);
+  const store = projectDir(checkout);
+  if (abs === store || abs.startsWith(store + path.sep)) {
+    return `${abs} is in groundwork's project store; agents do not edit it. If a rule, baseline or setting is wrong, say what should change and why in your report, and a person will change it.`;
+  }
+  const rel = path.relative(checkout, abs);
   if (rel.startsWith("..")) return null;
-  const always = [CONFIG_FILE, `${cfg.rules?.dir ?? RULES_DIR}/`, `${cfg.rules?.baselines ?? BASELINES_DIR}/`].map((p) => ({ path: p, editableBy: [] as string[] }));
   const listed = (cfg.guard.protect ?? []).map((p) => (typeof p === "string" ? { path: p, editableBy: [] } : p));
-  const hit = [...always, ...listed].find((p) => covers(p.path, rel));
+  const hit = listed.find((p) => covers(p.path, rel));
   if (!hit || (role && hit.editableBy.includes(role))) return null;
   return `${rel} is an enforcement file (guard.protect: ${hit.path}); agents do not edit it${hit.editableBy.length ? ` unless they run as ${hit.editableBy.join(" or ")}` : ""}. If it is wrong, say what should change and why in your report, and a person will change it.`;
 }

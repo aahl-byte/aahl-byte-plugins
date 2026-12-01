@@ -1,6 +1,6 @@
 # groundwork
 
-> Working name. Adopt and the tune and cleanup harnesses run; the files still marked Skeleton state the job they will do.
+> Working name. Adopt, the run mechanics, observe and the tune and cleanup harnesses run; `skills/tune/SKILL.md` is the one file still marked Skeleton.
 
 Install the CLI with `npm link` in this folder; it needs Node 22.18 or later.
 
@@ -23,7 +23,7 @@ Start at [`specs/ARCHITECTURE.md`](specs/ARCHITECTURE.md).
 | `specs/` | the contract, in the manage-specs format |
 | `bin/groundwork.mjs` | the CLI: people, hooks and git hooks call it |
 | `lib/` | the engine, one folder per mechanic, and `harness/`, which runs a runner harness and gives it `rh` and a command line |
-| `hooks/` | session hooks; each does nothing in a repo without `.groundwork/config.jsonc` |
+| `hooks/` | session hooks; each does nothing in a repo whose project store has no `config.jsonc` |
 | `rh/` | runner harnesses (`*.rh.ts`): tune and cleanup, each an async function that calls its jobs in order |
 | `jobs/` | one function per file, with a `meta` naming why it exists and what it changes; `shared/` holds the gate and ship |
 | `briefs/` | the brief each runner harness session starts from |

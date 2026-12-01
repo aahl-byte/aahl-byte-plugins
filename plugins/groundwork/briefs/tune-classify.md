@@ -25,7 +25,7 @@ For each class, choose the strongest kind of fix that would stop it. In order of
    component findable with a door and a flag.
 2. `type`: a type that makes the wrong value impossible to write.
 3. `lint`: a lint rule.
-4. `gate-rule`: a rule in `.groundwork/rules/`, checked on every change.
+4. `gate-rule`: a rule in the repo's rule categories, checked on every change.
 5. `test`: a test that fails when the mistake comes back.
 6. `prose`: a written instruction, only when nothing above can catch the mistake.
 

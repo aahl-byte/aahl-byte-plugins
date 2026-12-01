@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { checkoutRoot } from "../checkout.ts";
-import { CONFIG_FILE, readConfig } from "../config.ts";
+import { readConfig } from "../config.ts";
+import { configPath } from "../store.ts";
 import { assess, type Assessment } from "./assess.ts";
 import { doctor } from "./doctor.ts";
 import { TODO_MARK, configText } from "./init.ts";
@@ -13,7 +14,7 @@ const HELP = {
   assess: `groundwork assess: the repo's stack, commands, runners, hooks and existing scripts; changes nothing
 
   groundwork assess [--repo <dir>] [--json]`,
-  init: `groundwork init: write ${CONFIG_FILE} from the assessment, each gap marked TODO
+  init: `groundwork init: write the project's config.jsonc in ~/.groundwork/<project>/ from the assessment, each gap marked TODO
 
   groundwork init [--repo <dir>]
 
@@ -60,16 +61,22 @@ export async function assessCommand(argv: string[]): Promise<number> {
 export async function initCommand(argv: string[]): Promise<number> {
   const parsed = flags("init", argv);
   if ("exit" in parsed) return parsed.exit;
-  const file = path.join(parsed.repo, CONFIG_FILE);
+  let file: string;
+  try {
+    file = configPath(parsed.repo);
+  } catch (e) {
+    console.error(`groundwork init: ${(e as Error).message}`);
+    return 1;
+  }
   if (fs.existsSync(file)) {
-    console.error(`groundwork init: ${CONFIG_FILE} exists; edit it, or delete it and rerun groundwork init`);
+    console.error(`groundwork init: ${file} exists; edit it, or delete it and rerun groundwork init`);
     return 1;
   }
   const text = configText(assess(parsed.repo));
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);
   const todos = text.split("\n").filter((l) => l.trim().startsWith(TODO_MARK));
-  console.log(`wrote ${CONFIG_FILE}${todos.length ? `; settle each TODO, then delete its line:` : ""}`);
+  console.log(`wrote ${file}${todos.length ? `; settle each TODO, then delete its line:` : ""}`);
   for (const t of todos) console.log(`  - ${t.trim().slice(TODO_MARK.length).trim()}`);
   console.log("next: groundwork install, then groundwork doctor");
   return 0;
@@ -96,7 +103,7 @@ export async function installCommand(argv: string[]): Promise<number> {
     if (part === "records") printSteps(installRecords(repo));
     if (part === "timing") printSteps(installTiming(repo));
     if (part === "hooks") printSteps(installHooks(repo, cfg));
-    if (part === "rules") printSteps(installRules(repo, cfg));
+    if (part === "rules") printSteps(installRules(repo));
     if (part === "doors") exit = Math.max(exit, installDoors(repo, cfg));
   }
   console.log("next: groundwork doctor");

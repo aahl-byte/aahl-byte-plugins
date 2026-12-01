@@ -17,6 +17,24 @@ export function tmpDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "groundwork-test-"));
 }
 
+// Every test's project stores go under a scratch root, never the real ~/.groundwork; child processes inherit it.
+process.env.GROUNDWORK_DATA = tmpDir();
+
+/**
+ * Links `repo` to a todo store named `key`, as `todo link` does, so groundwork can name its project; writes `config`
+ * as the project's config when given. Returns the project's store folder.
+ */
+export function linkProject(repo: string, config?: string | object, key = `p-${path.basename(repo)}`): string {
+  const todo = path.join(tmpDir(), "projects", key, ".TODO");
+  fs.mkdirSync(todo, { recursive: true });
+  fs.rmSync(path.join(repo, ".TODO"), { force: true });
+  fs.symlinkSync(todo, path.join(repo, ".TODO"));
+  const store = path.join(process.env.GROUNDWORK_DATA!, key);
+  fs.mkdirSync(store, { recursive: true });
+  if (config !== undefined) fs.writeFileSync(path.join(store, "config.jsonc"), typeof config === "string" ? config : JSON.stringify(config));
+  return store;
+}
+
 export const ok = (stdout = ""): RunResult => ({ exit: 0, stdout, stderr: "", ms: 1 });
 export const fail = (stdout = "", stderr = ""): RunResult => ({ exit: 1, stdout, stderr, ms: 1 });
 
@@ -62,7 +80,8 @@ export function fakeIo({ run = () => ok(), session = () => ({}), now = "2026-11-
 /** An `rh` for calling one job directly: a fake io, a config and a round folder of `harness` in a temp repo. */
 export function fakeRh({ run, session, cfg = {}, harness = "test" }: { run?: FakeRun; session?: FakeSession; cfg?: Config; harness?: string } = {}) {
   const repo = tmpDir();
+  const store = linkProject(repo);
   const { io, calls, sessions } = fakeIo({ run, session });
-  const rh = makeRh({ io, cfg, rec: roundRecords(path.join(repo, ".groundwork/rounds", harness), "round-1"), repo, round: "round-1", base: "origin/main", keep: false });
-  return { rh, repo, calls, sessions };
+  const rh = makeRh({ io, cfg, rec: roundRecords(path.join(store, "rounds", harness), "round-1"), repo, round: "round-1", base: "origin/main", keep: false });
+  return { rh, repo, store, calls, sessions };
 }

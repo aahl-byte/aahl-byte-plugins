@@ -4,6 +4,7 @@ import path from "node:path";
 import { askSession } from "./session.ts";
 import { inWorktree } from "./worktree.ts";
 import { worktrees } from "../rh.ts";
+import { storePath } from "../store.ts";
 import { runProgram, runSession } from "../sessions.ts";
 import type { Config, Harness, HarnessOptions, Io, Records, Rh, RunLine } from "../types.ts";
 
@@ -68,7 +69,7 @@ export function makeRh({ io, cfg, rec, repo, round, base, keep }: { io: Io; cfg:
 /** Runs `def.run(rh, params)` and returns the round folder and the latest line of every item. */
 export async function runHarness(def: Harness, opts: HarnessOptions, io: Io = realIo()): Promise<{ roundDir: string; lines: RunLine[] }> {
   const { cfg, base, ...params } = await def.prepare(opts, io);
-  const root = opts.out ?? path.join(opts.repo, ".groundwork", "rounds", def.name);
+  const root = opts.out ?? storePath(opts.repo, "rounds", def.name);
   const round = opts.round ?? nextRound(root);
   const rec = roundRecords(root, round);
   const rh = makeRh({ io, cfg, rec, repo: opts.repo, round, base, keep: Boolean(opts.keep) });

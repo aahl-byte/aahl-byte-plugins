@@ -17,8 +17,8 @@ type ClassifySchema = { properties: { classes: { items: { properties: { observat
 
 async function withObservations(sources: string[]) {
   const w = await fakeRh({ harness: "tune" });
-  fs.mkdirSync(path.join(w.repo, ".groundwork/observations"), { recursive: true });
-  for (const s of sources) fs.copyFileSync(path.join(EXAMPLES, `observations/${s}.jsonl`), path.join(w.repo, `.groundwork/observations/${s}.jsonl`));
+  fs.mkdirSync(path.join(w.store, "observations"), { recursive: true });
+  for (const s of sources) fs.copyFileSync(path.join(EXAMPLES, `observations/${s}.jsonl`), path.join(w.store, `observations/${s}.jsonl`));
   return w;
 }
 
@@ -36,7 +36,7 @@ test("collect returns every miss in the window once, minus the misses a shipped 
 
 test("pendingObservations reports a line that is not JSON or lacks a key, time or description, and keeps the rest", async () => {
   const w = await withObservations(["todo"]);
-  const file = path.join(w.repo, ".groundwork/observations/todo.jsonl");
+  const file = path.join(w.store, "observations/todo.jsonl");
   const kept = fs.readFileSync(file, "utf8").trim().split("\n").length;
   fs.appendFileSync(file, '{"key":"todo:x","at":"2026-11-25T00:00:00Z","source":"todo"}\n{not json\n');
   const r = pendingObservations(w.repo, { now: new Date("2026-11-30T00:00:00Z"), sinceDays: 30, shipped: new Set() });

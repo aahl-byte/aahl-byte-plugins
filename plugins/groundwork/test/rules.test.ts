@@ -5,18 +5,27 @@ import fs from "node:fs";
 import path from "node:path";
 import { prove } from "../lib/rules/prove.ts";
 import { lowerBaselines, ratchetStatus, startBaseline } from "../lib/rules/ratchet.ts";
-import { loadRules, ruleById } from "../lib/rules/registry.ts";
+import { loadRules, ruleById, rulesDir } from "../lib/rules/registry.ts";
+import { projectDir } from "../lib/store.ts";
 import { refusal } from "../lib/rules/guard.ts";
 import type { Config } from "../lib/types.ts";
-import { PLUGIN, tmpDir } from "./helpers.ts";
+import { PLUGIN, linkProject, tmpDir } from "./helpers.ts";
 
 const LINT_TESTIDS = path.join(PLUGIN, "test/fixtures/lint-testids.mjs");
 
 function gitRepo(): string {
   const repo = tmpDir();
   execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
+  fs.writeFileSync(path.join(repo, ".gitignore"), ".TODO\n");
   commit(repo, "init");
+  linkProject(repo, {});
   return repo;
+}
+
+/** Writes a category file into the project store's rules. */
+function writeRules(repo: string, file: string, text: string): void {
+  fs.mkdirSync(rulesDir(repo), { recursive: true });
+  fs.writeFileSync(path.join(rulesDir(repo), file), text);
 }
 
 function commit(repo: string, message: string): void {
@@ -60,8 +69,8 @@ const TESTIDS = `{
 
 test("every example rule of the three file kinds is proven against its fixtures", async () => {
   const repo = gitRepo();
-  for (const f of ["comments.mjs", "files.mjs"]) fs.cpSync(path.join(PLUGIN, "examples/rules", f), path.join(repo, ".groundwork/rules", f));
-  const registry = await loadRules(repo, {});
+  for (const f of ["comments.mjs", "files.mjs"]) fs.cpSync(path.join(PLUGIN, "examples/rules", f), path.join(rulesDir(repo), f));
+  const registry = await loadRules(repo);
   assert.deepEqual(registry.problems, []);
   assert.deepEqual(registry.rules.map((r) => [r.category, r.id]), [["comments", "no-ticket-ids-in-comments"], ["files", "tsconfig-untouched"], ["files", "no-env-files"]]);
   for (const rule of registry.rules) assert.equal((await prove(rule, repo)).ok, true, rule.id);
@@ -69,8 +78,8 @@ test("every example rule of the three file kinds is proven against its fixtures"
 
 test("a command rule is proven by running its command on each fixture written as a file", async () => {
   const repo = gitRepo();
-  write(repo, ".groundwork/rules/testing.mjs", category(`[${TESTIDS}]`));
-  const proof = await prove(ruleById(await loadRules(repo, {}), "interactive-testids"), repo);
+  writeRules(repo, "testing.mjs", category(`[${TESTIDS}]`));
+  const proof = await prove(ruleById(await loadRules(repo), "interactive-testids"), repo);
   assert.equal(proof.ok, true);
   assert.equal(proof.fails[0].message, "button without a data-testid");
 });
@@ -78,18 +87,18 @@ test("a command rule is proven by running its command on each fixture written as
 test("a proof names the sample that came out wrong", async () => {
   const repo = gitRepo();
   const wrong = NO_ONLY.replace(`passes: [{ file: "a.test.ts", text: "test('x', () => {})" }]`, `passes: [{ file: "a.test.ts", text: "it.only('y', f)" }]`);
-  write(repo, ".groundwork/rules/testing.mjs", category(`[${wrong}]`));
-  const proof = await prove((await loadRules(repo, {})).rules[0], repo);
+  writeRules(repo, "testing.mjs", category(`[${wrong}]`));
+  const proof = await prove((await loadRules(repo)).rules[0], repo);
   assert.equal(proof.ok, false);
   assert.deepEqual(proof.passes.map((p) => p.result), ["failed"]);
 });
 
 test("an entry missing a field, of an unknown kind, or reusing an id is a problem and does not load", async () => {
   const repo = gitRepo();
-  write(repo, ".groundwork/rules/a.mjs", category(`[${NO_ONLY}, { id: "half", kind: "added-lines" }, { ...${NO_ONLY}, kind: "regex" }]`));
-  write(repo, ".groundwork/rules/b.mjs", category(`[${NO_ONLY}]`));
-  write(repo, ".groundwork/rules/c.mjs", "export const nothing = 1;\n");
-  const registry = await loadRules(repo, {});
+  writeRules(repo, "a.mjs", category(`[${NO_ONLY}, { id: "half", kind: "added-lines" }, { ...${NO_ONLY}, kind: "regex" }]`));
+  writeRules(repo, "b.mjs", category(`[${NO_ONLY}]`));
+  writeRules(repo, "c.mjs", "export const nothing = 1;\n");
+  const registry = await loadRules(repo);
   assert.deepEqual(registry.rules.map((r) => r.id), ["no-focused-tests"]);
   assert.equal(registry.problems.length, 4);
   assert.match(registry.problems.join("\n"), /a\.mjs entry 2 \(half\): needs why; needs layer; needs fix; needs fixtures/);
@@ -101,9 +110,9 @@ test("an entry missing a field, of an unknown kind, or reusing an id is a proble
 test("the ratchet counts by fingerprint, so moved code keeps its count, a new violation is over, and --update only lowers", async () => {
   const repo = gitRepo();
   const cfg: Config = {};
-  write(repo, ".groundwork/rules/testing.mjs", category(`[${NO_ONLY}]`));
+  writeRules(repo, "testing.mjs", category(`[${NO_ONLY}]`));
   write(repo, "a.test.ts", "test.only('one', f)\ntest.only('two', f)\n");
-  const registry = await loadRules(repo, cfg);
+  const registry = await loadRules(repo);
   assert.equal((await startBaseline(repo, cfg, registry, "no-focused-tests")).baseline, 2);
   await assert.rejects(startBaseline(repo, cfg, registry, "no-focused-tests"), /already has a baseline/);
 
@@ -123,16 +132,18 @@ test("the ratchet counts by fingerprint, so moved code keeps its count, a new vi
   assert.deepEqual([after.ok, after.rules[0].baseline], [false, 1]);
 });
 
-test("the guard refuses edits to the config, rules, baselines and protected paths, except for a role the entry names", () => {
+test("the guard refuses edits anywhere in the project store and to protected paths, except for a role the entry names", () => {
+  const repo = gitRepo();
+  const store = projectDir(repo);
   const cfg: Config = { guard: { protect: ["scripts/check.mjs", { path: "e2e/fixtures/", editableBy: ["tune-build"] }] } };
-  const edit = (file: string, role?: string) => refusal({ tool_name: "Edit", tool_input: { file_path: file }, cwd: "/repo" }, "/repo", cfg, role);
-  assert.match(edit(".groundwork/config.jsonc") ?? "", /enforcement file/);
-  assert.match(edit("/repo/.groundwork/baselines/testing.json") ?? "", /enforcement file/);
+  const edit = (file: string, role?: string) => refusal({ tool_name: "Edit", tool_input: { file_path: file }, cwd: repo }, repo, cfg, role);
+  assert.match(edit(path.join(store, "config.jsonc")) ?? "", /project store/);
+  assert.match(edit(path.join(store, "baselines/testing.json"), "tune-build") ?? "", /project store/);
   assert.match(edit("scripts/check.mjs", "tune-build") ?? "", /enforcement file/);
   assert.equal(edit("e2e/fixtures/user.ts", "tune-build"), null);
   assert.match(edit("e2e/fixtures/user.ts") ?? "", /unless they run as tune-build/);
   assert.equal(edit("src/app.ts"), null);
-  assert.equal(refusal({ tool_name: "Edit", tool_input: { file_path: ".groundwork/config.jsonc" }, cwd: "/repo" }, "/repo", {}, undefined), null);
+  assert.equal(refusal({ tool_name: "Edit", tool_input: { file_path: path.join(store, "config.jsonc") }, cwd: repo }, repo, {}, undefined), null);
 });
 
 test("the Bash guard refuses what the parts that are on replace, and lets the rest run", () => {

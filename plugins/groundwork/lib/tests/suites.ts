@@ -2,13 +2,13 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { git, mainCheckout } from "../checkout.ts";
+import { git } from "../checkout.ts";
+import { storePath } from "../store.ts";
 import { sampleCpu } from "./cpu.ts";
 import { TIMELINE_ENV, readTimeline, recordSpan } from "./timeline.ts";
 import type { Config, SuiteName } from "../types.ts";
 
 export const DEFAULT_BUDGET_SEC = 180;
-export const TIMINGS_DIR = ".groundwork/timings";
 const SLOWEST = 10;
 
 export interface TestTime {
@@ -17,7 +17,7 @@ export interface TestTime {
   ms: number;
 }
 
-/** One run of one suite, as a line in .groundwork/timings/<suite>.jsonl. */
+/** One run of one suite, as a line in the project store's timings/<suite>.jsonl. */
 export interface SuiteRecord {
   ts: string;
   suite: SuiteName;
@@ -71,7 +71,7 @@ export async function runSuite(
 
   const report = path.join(checkout, junit);
   fs.rmSync(report, { force: true });
-  const runDir = path.join(mainCheckout(checkout), TIMINGS_DIR, "runs", `${suite}-${now().toISOString().replace(/[:.]/g, "-")}`);
+  const runDir = path.join(storePath(checkout, "timings"), "runs", `${suite}-${now().toISOString().replace(/[:.]/g, "-")}`);
   fs.mkdirSync(runDir, { recursive: true });
   const timeline = path.join(runDir, "timeline.jsonl");
   const env = { ...process.env, [TIMELINE_ENV]: timeline };
@@ -131,7 +131,7 @@ function appendRecord(checkout: string, record: SuiteRecord): void {
   fs.appendFileSync(file, `${JSON.stringify(record)}\n`);
 }
 
-const recordsFile = (checkout: string, suite: SuiteName) => path.join(mainCheckout(checkout), TIMINGS_DIR, `${suite}.jsonl`);
+const recordsFile = (checkout: string, suite: SuiteName) => storePath(checkout, "timings", `${suite}.jsonl`);
 
 interface TestCase extends TestTime {
   failed: boolean;

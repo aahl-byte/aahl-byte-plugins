@@ -7,7 +7,7 @@ import { collect } from "../lib/observe/collect.ts";
 import { ledgerFile } from "../lib/observe/ledger.ts";
 import { requestMisses } from "../lib/observe/requests.ts";
 import { todoMisses } from "../lib/observe/todo.ts";
-import { PLUGIN, readLines, tmpDir } from "./helpers.ts";
+import { PLUGIN, linkProject, readLines, tmpDir } from "./helpers.ts";
 
 function write(root: string, rel: string, text: string): void {
   fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
@@ -19,7 +19,7 @@ const note = (body: string, meta: string) => `${body}\n\n<!--todo\nuid: 01ABC\n$
 /** A repo whose .TODO holds one item that went to review, was commented on, then rejected by QA. */
 function repoWithStore(): string {
   const repo = tmpDir();
-  write(repo, ".groundwork/config.jsonc", "{ // observe on\n  \"observe\": {},\n}\n");
+  linkProject(repo, "{ // observe on\n  \"observe\": {},\n}\n");
   const item = ".TODO/OPEN/history-waiting";
   write(repo, `${item}/TODO.yaml`, "id: history-waiting\nstatus: qa-rejected\n");
   write(repo, `${item}/history/2026-11-18T10-00-00.000Z-1.yaml`, "uid: 01H1\nfrom: todo\nto: in-progress\nby: mrleaf\nvia: agent\n");
@@ -126,7 +126,8 @@ const groundwork = (repo: string, ...args: string[]) =>
 
 test("observe collects with counts on stderr, and --read --json prints every source's misses newest first", () => {
   const repo = repoWithStore();
-  write(repo, ".groundwork/observations/gate.jsonl", `${JSON.stringify({ at: "2026-11-21T00:00:00Z", source: "gate", key: "gate:1", rule: "r", what: "w" })}\n`);
+  fs.mkdirSync(path.dirname(ledgerFile(repo, "gate")), { recursive: true });
+  fs.writeFileSync(ledgerFile(repo, "gate"), `${JSON.stringify({ at: "2026-11-21T00:00:00Z", source: "gate", key: "gate:1", rule: "r", what: "w" })}\n`);
   const collected = groundwork(repo);
   assert.equal(collected.status, 0, collected.stderr);
   assert.match(collected.stderr, /todo: 3 new of 3 found\nrequests: 2 new of 2 found\n/);

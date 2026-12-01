@@ -21,8 +21,9 @@ tags: [cli, mcp, hooks]
 - `--help` at every level is the manual.
 - A refusal names the fix. Exit 0 ok, 1 refused or failed, 2 bad arguments.
 - Results go to stdout, counts and progress to stderr; read commands take `--json`.
-- In a repo without `.groundwork/config.jsonc`, every hook exits 0 and every other command says to
-  run `/groundwork:adopt`.
+- Every command reads the config from the project store (ARCHITECTURE.md). Where the store has no
+  `config.jsonc`, every plugin hook exits 0 and every other command says to run `/groundwork:adopt`.
+  A repo whose `.TODO` is not a todo link has no project, and is refused with `todo link`.
 
 ## Runner harnesses
 
@@ -31,10 +32,39 @@ Both take the same flags:
 
 | Flag | Does |
 |---|---|
-| `--repo`, `--out`, `--base` | which repo, where its records go, the ref it builds on |
+| `--repo`, `--out`, `--base` | which repo, where its records go (the store's `rounds/<harness>/` by default), the ref it builds on |
 | `--round <round>` | the round's name; an existing round resumes, skipping every job and item its `cache.json` holds |
 | `--classes`, `--items` | narrows tune or cleanup to these ids |
 | `--keep` | keeps every worktree |
+
+## The gate's report
+
+`groundwork check --json` prints one object, and the Stop hook, the pre-push hook and runner harnesses
+branch on it. `examples/output/check.json` is a sample.
+
+| Field | Holds |
+|---|---|
+| `version` | 1; it rises only when a field changes meaning or goes away, never for an added field |
+| `ok` | true only when every step is |
+| `base`, `files` | the ref the change is measured from, and the files it adds or modifies |
+| `steps[]` | each step in the configured order: `step`, `ok`, `ms`, `skipped` (why a step with nothing to read passed), `failures` |
+| `failures[]` | `rule` (a rule id, or the step's name for a repo command), `file` and `line` when known, `message`, and `fix` |
+
+The command exits 0 when `ok`, 1 when not, and 2 for bad arguments. A step that cannot run, such as a
+missing command or a timeout, is a failed step with its fix, never a crash.
+
+## For products built on groundwork
+
+A product that runs its own rounds, such as devpipe, imports the runner-harness engine and keeps to
+these exports; each changes only with a note in this section.
+
+| Export | From | Gives |
+|---|---|---|
+| `runHarness(def, opts, io?)`, `harnessCli(def, argv)` | `lib/harness/run.ts`, `lib/harness/cli.ts` | one round of a `Harness`, with the flags above |
+| `Harness`, `Rh`, `RunLine`, `Ended`, `JobMeta`, `Verdict` | `lib/types.ts` | the shapes a harness, its jobs and their sessions use |
+| `rh.inWorktree`, `rh.session`, `rh.loadCache`, `rh.saveCache` | the `rh` a round is given | an item in a fresh worktree, a schema-checked session with one retry, and the round's cache |
+| `runCheck`, `CheckReport`, `CHECK_VERSION` | `lib/gate/check.ts` | the gate in process, with the report above |
+| `projectKey`, `projectDir`, `storePath` | `lib/store.ts` | the project store |
 
 ## MCP tools for agents
 
@@ -59,6 +89,7 @@ The gate reaches agents through agent-tools' existing `Check` tool, configured t
 | Event | Runs |
 |---|---|
 | SessionStart | `wt gc` in the background |
-| PreToolUse (Bash) | the Bash guard, for people's sessions |
-| PreToolUse (Edit, Write) | the guard on enforcement files |
+| PreToolUse (Bash) | the Bash guard |
+| PreToolUse (Edit, Write) | the guard on the project store and enforcement files |
 | Stop, SubagentStop | `check --hook` |
+| WorktreeCreate, WorktreeRemove | `wt new` and `wt rm`; installed into the repo's `.claude/settings.json` by `groundwork install`, so a repo groundwork doesn't make worktrees for keeps Claude Code's own |

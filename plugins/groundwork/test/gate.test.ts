@@ -1,0 +1,128 @@
+import { execFileSync, spawnSync } from "node:child_process";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { stopHook } from "../lib/gate/cli.ts";
+import { runCheck, type CheckReport } from "../lib/gate/check.ts";
+import { ledgerFile } from "../lib/observe/ledger.ts";
+import { startBaseline } from "../lib/rules/ratchet.ts";
+import { loadRules, rulesDir } from "../lib/rules/registry.ts";
+import { groundwork } from "../lib/rh.ts";
+import type { Config, GateStep } from "../lib/types.ts";
+import { linkProject, readLines, tmpDir } from "./helpers.ts";
+
+const NO_ONLY = `export const rules = [{
+  id: "no-focused-tests",
+  why: "A focused test skips the rest of the suite.",
+  layer: "check",
+  kind: "added-lines",
+  files: ["**/*.test.ts"],
+  match: /\\b(it|test|describe)\\.only\\s*\\(/,
+  fix: "remove .only",
+  fixtures: { fails: [{ file: "a.test.ts", text: "test.only('x', f)" }], passes: [{ file: "a.test.ts", text: "test('x', f)" }] },
+}];
+`;
+
+/** Prints the files it is given and fails when one is named bad. */
+const LINT = ["node", "-e", "const a = process.argv.slice(1); console.log('linted ' + a.join(' ')); process.exit(a.some((f) => f.includes('bad')) ? 1 : 0)"];
+
+const git = (repo: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: repo, encoding: "utf8" }).trim();
+
+/** A repo whose main branch holds an existing focused test, linked to a store with `cfg` and the no-focused-tests rule. */
+function gatedRepo(cfg: Config): string {
+  const repo = tmpDir();
+  git(repo, "init", "-q", "-b", "main");
+  fs.writeFileSync(path.join(repo, ".gitignore"), ".TODO\n");
+  fs.writeFileSync(path.join(repo, "old.test.ts"), "test.only('old', f)\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "init");
+  linkProject(repo, cfg);
+  fs.mkdirSync(rulesDir(repo), { recursive: true });
+  fs.writeFileSync(path.join(rulesDir(repo), "testing.mjs"), NO_ONLY);
+  return repo;
+}
+
+const check = (repo: string, cfg: Config, steps: GateStep[], files?: string[]) => runCheck(repo, cfg, { base: "main", baseRef: "main", steps, files, output: "stderr" });
+const failuresOf = (r: CheckReport, step: GateStep) => r.steps.find((s) => s.step === step)?.failures ?? [];
+
+test("the rules step fails an added line that breaks a rule, names its fix, and leaves lines already on the base alone", async () => {
+  const repo = gatedRepo({});
+  assert.equal((await check(repo, {}, ["rules"])).ok, true);
+  fs.writeFileSync(path.join(repo, "new.test.ts"), "test('fine', f)\ntest.only('new', f)\n");
+  const r = await check(repo, {}, ["rules"]);
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.files, ["new.test.ts"]);
+  assert.deepEqual(failuresOf(r, "rules"), [{ rule: "no-focused-tests", file: "new.test.ts", line: 2, message: "adds: test.only('new', f)", fix: "remove .only" }]);
+});
+
+test("a baselined rule moves to the ratchet: its old violations pass anywhere and a new one fails", async () => {
+  const repo = gatedRepo({});
+  await startBaseline(repo, {}, await loadRules(repo), "no-focused-tests");
+  fs.renameSync(path.join(repo, "old.test.ts"), path.join(repo, "moved.test.ts"));
+  assert.equal((await check(repo, {}, ["rules", "ratchet"])).ok, true);
+  fs.writeFileSync(path.join(repo, "new.test.ts"), "test.only('new', f)\n");
+  const r = await check(repo, {}, ["rules", "ratchet"]);
+  assert.deepEqual(failuresOf(r, "rules"), []);
+  assert.deepEqual(failuresOf(r, "ratchet").map((f) => [f.rule, f.file, f.line]), [["no-focused-tests", "new.test.ts", 1]]);
+});
+
+test("lint gets only the changed files gate.files lets through, skips with none, and a failure carries its output and fix", async () => {
+  const cfg: Config = { commands: { lint: LINT }, gate: { files: { lint: ["**/*.ts"] } } };
+  const repo = gatedRepo(cfg);
+  fs.writeFileSync(path.join(repo, "notes.md"), "x\n");
+  const skipped = await check(repo, cfg, ["lint"]);
+  assert.deepEqual([skipped.ok, skipped.steps[0].skipped], [true, "no changed file it reads"]);
+
+  fs.writeFileSync(path.join(repo, "bad.ts"), "x\n");
+  const r = await check(repo, cfg, ["lint"]);
+  const [f] = failuresOf(r, "lint");
+  assert.match(f.message, /exited 1:\nlinted bad\.ts$/);
+  assert.equal(f.fix, "fix what lint reports above");
+});
+
+test("a step the config cannot run fails with the fix, and the report keeps the configured order", async () => {
+  const repo = gatedRepo({});
+  fs.writeFileSync(path.join(repo, "a.ts"), "x\n");
+  const r = await check(repo, {}, ["typecheck", "rules", "doors"]);
+  assert.deepEqual(r.steps.map((s) => [s.step, s.ok]), [["typecheck", false], ["rules", true], ["doors", false]]);
+  assert.match(failuresOf(r, "typecheck")[0].fix, /add commands\.typecheck/);
+  assert.match(failuresOf(r, "doors")[0].fix, /groundwork install --part doors/);
+});
+
+test("the CLI prints the versioned report, records each failure once, and exits 0, 1 or 2", () => {
+  const cfg: Config = { gate: { steps: ["rules"] } };
+  const repo = gatedRepo(cfg);
+  const [node, cli] = groundwork();
+  const run = (...args: string[]) => spawnSync(node, [cli, "check", ...args], { cwd: repo, encoding: "utf8" });
+  assert.equal(run("--json").status, 0);
+  fs.writeFileSync(path.join(repo, "new.test.ts"), "test.only('new', f)\n");
+  const failed = run("--json", "--base", "main");
+  assert.equal(failed.status, 1);
+  const report = JSON.parse(failed.stdout) as CheckReport;
+  assert.deepEqual([report.version, report.ok, report.base, report.steps.map((s) => s.step)], [1, false, "main", ["rules"]]);
+  run("--json", "--base", "main");
+  assert.deepEqual(readLines(ledgerFile(repo, "gate")).map((o) => [o.rule, o.file, o.line]), [["no-focused-tests", "new.test.ts", 1]]);
+  assert.equal(run("--steps", "rules,nope").status, 2);
+});
+
+test("the Stop hook blocks while the gate fails, up to gate.hookBlocks, then lets the session stop and report", async () => {
+  const cfg: Config = { gate: { base: "main", steps: ["rules"], hookBlocks: 2 } };
+  const repo = gatedRepo(cfg);
+  const input = { cwd: repo, session_id: "s1" };
+  assert.deepEqual(await stopHook(input), {}, "no change, nothing to gate");
+
+  fs.writeFileSync(path.join(repo, "new.test.ts"), "test.only('new', f)\n");
+  for (const n of [1, 2]) {
+    const reply = JSON.parse((await stopHook(input)).stdout ?? "{}");
+    assert.equal(reply.decision, "block");
+    assert.match(reply.reason, new RegExp(`block ${n} of 2[\\s\\S]*no-focused-tests[\\s\\S]*remove \\.only`));
+  }
+  const last = await stopHook(input);
+  assert.equal(last.stdout, undefined);
+  assert.match(last.stderr ?? "", /still fails after 2 blocks; letting the session stop/);
+
+  fs.writeFileSync(path.join(repo, "new.test.ts"), "test('new', f)\n");
+  assert.deepEqual(await stopHook(input), {});
+  assert.deepEqual(await stopHook({ cwd: gatedRepo({}), session_id: "s2" }), {}, "a config without a gate section is never gated");
+});

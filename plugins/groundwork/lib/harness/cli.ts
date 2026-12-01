@@ -13,7 +13,7 @@ export function harnessHelp(def: Pick<Harness, "name" | "usage" | "list">): stri
   const flags = [
     ["--repo", "the repo's main checkout (default: the one holding the current directory)"],
     ["--round", "the round's name (default: round-N, one past the highest); an existing round resumes from its cache.json"],
-    ["--out", `where rounds are written (default: <repo>/.groundwork/rounds/${def.name})`],
+    ["--out", `where rounds are written (default: ~/.groundwork/<project>/rounds/${def.name})`],
     ["--base", "the ref the round builds on (default: from the config)"],
     [def.list.flag, def.list.does],
     ["--keep", "keep every worktree"],

@@ -11,13 +11,16 @@ import { describeProfile, profile } from "../lib/tests/profile.ts";
 import { latestRecords, parseJunit, runSuite, verdict } from "../lib/tests/suites.ts";
 import type { Span } from "../lib/tests/timeline.ts";
 import type { Config } from "../lib/types.ts";
-import { PLUGIN, tmpDir } from "./helpers.ts";
+import { PLUGIN, linkProject, tmpDir } from "./helpers.ts";
 
 function gitRepo(): string {
   const repo = tmpDir();
   const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "ignore" });
   git("init", "-q", "-b", "main");
-  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init");
+  fs.writeFileSync(path.join(repo, ".gitignore"), ".TODO\n");
+  git("add", ".gitignore");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init");
+  linkProject(repo);
   return repo;
 }
 
@@ -74,7 +77,7 @@ test("the CLI runs the pre-push suites and exits 1 when one goes over its budget
     tests: { budgetSec: 0, suites: { test: { junit: "out/junit.xml" } } },
     gate: { prePush: ["test"] },
   };
-  write(repo, ".groundwork/config.jsonc", JSON.stringify(cfg));
+  linkProject(repo, cfg);
   const r = spawnSync(process.execPath, [path.join(PLUGIN, "bin/groundwork.mjs"), "tests", "run", "--pre-push"], { cwd: repo, encoding: "utf8" });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /test: over-budget/);

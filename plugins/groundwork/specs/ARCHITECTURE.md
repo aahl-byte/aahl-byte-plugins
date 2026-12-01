@@ -33,7 +33,8 @@ flowchart LR
   agent["agent, no shell"] --> mcp["MCP tools<br/>via agent-tools"]
   cli --> engine["engine<br/>lib/"]
   mcp --> engine
-  engine -->|reads and writes| repo["the repo's .groundwork/"]
+  engine -->|reads and writes| store["the project store<br/>~/.groundwork/&lt;project&gt;/"]
+  engine -->|checks and changes| repo["the repo"]
 ```
 
 Agents never call the CLI. See INTERFACES.md.
@@ -100,19 +101,37 @@ calls from `lib/harness/`.
 A job's file also declares an `export const meta` literal, which env-map reads without running it:
 its `id` and `why`, its side effects as `kind:target`, and for a session its brief and settings.
 The effect kinds are `git`, `gh`, `worktree`, `runs`, `writes` and `appends`, e.g. `gh:pr-create`
-or `appends:.groundwork/observations/cleanup.jsonl`. A session that edits files or runs its role's
+or `appends:<store>/observations/cleanup.jsonl`. A session that edits files or runs its role's
 tools declares `writes:<worktree>` and `runs:role tools in <worktree>`. `jobs/shared/` holds the
 gate and ship, which both harnesses call.
 
-## What a tuned repo holds
+## Where a tuned repo's settings and records live
+
+groundwork keeps a repo's config, rules and records outside the repo, in one project store that
+every checkout and worktree of the repo shares. The store is `~/.groundwork/<project>/`
+(`GROUNDWORK_DATA` moves the root), and `<project>` is the key of the repo's linked todo store, the
+folder `todo link` made at `~/.todo/projects/<project>/`. devpipe names a project the same way. A
+repo whose `.TODO` is not a link is refused with the fix, `todo link`. `lib/store.ts` resolves it.
+
+```
+~/.groundwork/<project>/
+  config.jsonc     the repo's commands and the parts it turns on (schemas/config.schema.json)
+  rules/           the repo's rules in category files, each with the real violation it was built from
+  baselines/       ratchet counts by fingerprint; only `groundwork ratchet` writes them
+  observations/    misses collected for tuning, one file per source
+  rounds/          each tune and cleanup round's records
+  timings/         each suite run's record and timeline
+  cache/builds/    the shared build, one per source fingerprint
+```
+
+The guard refuses every agent edit inside the store, so only people and groundwork's code change
+it. The repo itself keeps only what its code or tools load:
 
 ```
 <repo>/
-  .groundwork/config.jsonc    the repo's commands and the parts it turns on (schemas/config.schema.json)
-  .groundwork/rules/          the repo's own rules in category files, each with the real violation it was built from
-  .groundwork/baselines/      ratchet counts by fingerprint; only `groundwork ratchet` writes them
-  .groundwork/observations/   misses collected for tuning, one file per source (git-ignored)
-  .groundwork/rounds/         each tune and cleanup round's records (git-ignored)
+  .claude/worktrees/          each agent's worktree, made by groundwork wt
+  .claude/settings.json       the WorktreeCreate and WorktreeRemove hooks, when groundwork wt makes worktrees
+  .groundwork/timing/         the span helper and timeline reporters the repo's test configs import
   doors/flags.json            flags and their probing questions, when doors are on
   .githooks/pre-push          the gate, run where an agent cannot reach it
 ```
@@ -121,12 +140,14 @@ gate and ship, which both harnesses call.
 
 - **agent-tools** for typed access: roles, the no-shell launcher, and the missing-tool ledger.
 - **env-map** for visibility of every part acting on a session.
-- **todo** for parking a real decision on one item.
+- **todo** for parking a real decision on one item, and for the project key that names the store.
 - **Node 22.18 or later**, which runs the TypeScript in `lib/`, `jobs/` and `rh/` directly. `npm test`
   type-checks it with `tsc` before the tests run.
 
 ## Open
 
-- **One config or several.** `.claude/agent-tools.json`, `doors/config.json`,
-  `cleanup/config.json` and `devpipe.config.json` overlap with `.groundwork/config.jsonc`.
-- **Generalize or re-derive.** `wt`, `check` and `guard` exist as scripts in inspection-app.
+- **One config or several.** `doors/config.json` and `cleanup/config.json` still sit in the repo
+  beside the store's config. `.claude/agent-tools.json` belongs to agent-tools, and devpipe keeps
+  its own config in `~/.devpipe/<project>/config/`.
+- **Tools and roles from a consumer.** agent-tools loads tools and roles only from its own folders, so
+  a product built on groundwork, such as devpipe, has no place to register its own.

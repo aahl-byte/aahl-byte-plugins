@@ -8,7 +8,7 @@ import { runGate } from "../jobs/shared/gate.ts";
 import { ship } from "../jobs/shared/ship.ts";
 import { groundwork } from "../lib/rh.ts";
 import type { Config, JobMeta } from "../lib/types.ts";
-import { fakeIo, fail, ok } from "./helpers.ts";
+import { fakeIo, fail, linkProject, ok } from "./helpers.ts";
 
 const cfg: Config = { gate: { run: ["npm", "run", "check"], env: { CHECK_BASE: "{base}" } } };
 
@@ -37,6 +37,7 @@ test("the groundwork CLI prints its help, runs each harness, exits 0 for hooks, 
   assert.equal(spawnSync(node, [cli, "tune", "--no-such-flag"]).status, 2);
   assert.equal(spawnSync(node, [cli, "hook", "stop"]).status, 0);
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), "groundwork-noconfig-"));
+  linkProject(outside);
   const prove = spawnSync(node, [cli, "rules", "prove", "x"], { cwd: outside, encoding: "utf8" });
   assert.equal(prove.status, 1);
   assert.match(prove.stderr, /config\.jsonc is missing; run \/groundwork:adopt/);

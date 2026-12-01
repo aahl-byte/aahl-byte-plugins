@@ -1,5 +1,5 @@
 // groundwork config for rosm: a Next.js app tested with Jest and a full Playwright suite.
-// Copy it to .groundwork/config.jsonc and change the commands to your own.
+// Copy it to ~/.groundwork/<project>/config.jsonc and change the commands to your own.
 // Every commit runs the full unit suite; every push builds and runs the full e2e suite.
 // Doors and cleanup are off until the app has doors.
 {
@@ -44,8 +44,8 @@
     "prePush": ["build", "e2e"],
     "hookBlocks": 3
   },
-  // Where the repo's rule category files and the ratchet's baselines live.
-  "rules": { "dir": ".groundwork/rules", "baselines": ".groundwork/baselines" },
+  // Turns on rules and the ratchet; the category files and baselines live in the project store.
+  "rules": {},
   // Files agents may not edit, because they are the enforcement itself. editableBy names the
   // agent-tools roles that may edit a file anyway; cleaner sessions tune flags.
   "guard": {

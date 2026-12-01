@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "../checkout.ts";
-import { CONFIG_FILE } from "../config.ts";
+import { configPath, hasConfig } from "../store.ts";
 import { type GuardFailure, type GuardId, TEST_CALL, checkGuards } from "../tests/guards.ts";
 import type { CommandName } from "../types.ts";
 
@@ -141,7 +141,7 @@ export function assess(repo: string): Assessment {
     git: { defaultBase, otherBases },
     hooks: { claude: claudeHooks(repo), git: gitHooks(repo) },
     existing: {
-      config: existingFile(repo, [CONFIG_FILE]),
+      config: hasConfig(repo) ? configPath(repo) : null,
       worktrees: existingFile(repo, scriptFiles("wt")),
       gate: existingFile(repo, scriptFiles("check")),
       guard: existingFile(repo, scriptFiles("guard")),

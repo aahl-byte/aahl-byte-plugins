@@ -1,9 +1,7 @@
-// Reads a repo's groundwork config, .groundwork/config.jsonc: JSON with comments and trailing commas.
+// Reads a repo's groundwork config, config.jsonc in its project store: JSON with comments and trailing commas.
 import fs from "node:fs";
-import path from "node:path";
-import type { Config, Io } from "./types.ts";
-
-export const CONFIG_FILE = ".groundwork/config.jsonc";
+import { configPath } from "./store.ts";
+import type { Config } from "./types.ts";
 
 /** What to write in place of the text at a position, and the index to read next. */
 type Rewrite = [emit: string, next: number];
@@ -49,16 +47,9 @@ export function parseJsonc(text: string): unknown {
   return JSON.parse(noTrailing);
 }
 
-/** The config in a checkout's working tree. */
-export function readConfig(repo: string): Config {
-  const file = path.join(repo, CONFIG_FILE);
+/** The project's config from the store, for any checkout or worktree of the repo. */
+export function readConfig(checkout: string): Config {
+  const file = configPath(checkout);
   if (!fs.existsSync(file)) throw new Error(`${file} is missing; run /groundwork:adopt`);
   return parseJsonc(fs.readFileSync(file, "utf8")) as Config;
-}
-
-/** The config as committed at `ref`, so a round runs on the settings its base was merged with. */
-export async function readConfigAt(io: Io, repo: string, ref: string): Promise<Config> {
-  const r = await io.run("git", ["show", `${ref}:${CONFIG_FILE}`], { cwd: repo });
-  if (r.exit !== 0) throw new Error(`${CONFIG_FILE} is not committed at ${ref}; commit it there first`);
-  return parseJsonc(r.stdout) as Config;
 }

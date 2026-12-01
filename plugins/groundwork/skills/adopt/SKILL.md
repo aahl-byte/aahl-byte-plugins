@@ -9,7 +9,7 @@ disable-model-invocation: true
 The contract is `specs/ADOPT.md`.
 
 1. `groundwork assess`, and read its todo list.
-2. `groundwork init`. It refuses when `.groundwork/config.jsonc` exists; then edit that config instead.
+2. `groundwork init`. It writes the project store's `~/.groundwork/<project>/config.jsonc`, and refuses when that config exists (edit it instead) or when the repo's `.TODO` is not a todo link (run `todo link` first).
 3. Settle each `// TODO:` line in the config with the person, then delete the line. Read the repo's
    own scripts before confirming a `run` command's arguments.
 4. `groundwork install`, then `groundwork doctor`; report each part on, off or broken, with the fix

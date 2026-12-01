@@ -3,7 +3,7 @@
 // has an independent evaluator judge each PR, and turns evidenced findings into observations.
 import { harnessCli } from "../lib/harness/cli.ts";
 import { pickIds } from "../lib/rh.ts";
-import { readConfig, readConfigAt } from "../lib/config.ts";
+import { readConfig } from "../lib/config.ts";
 import { cleanupSummary } from "../lib/cleanup/summary.ts";
 import { runGate } from "../jobs/shared/gate.ts";
 import { ship } from "../jobs/shared/ship.ts";
@@ -85,11 +85,11 @@ export async function cleanup(rh: Rh, { prBase, only }: RoundParams): Promise<Ru
   return Object.values(cache.items);
 }
 
-/** The base from --base or the working tree's cleanup.base; the config as committed at that base. */
+/** The project's config, and the base from --base or cleanup.base. */
 async function prepare(opts: HarnessOptions, io: Io) {
   await io.run("git", ["fetch", "--quiet", "origin"], { cwd: opts.repo });
-  const base = opts.base ?? readConfig(opts.repo).cleanup?.base ?? "origin/cleanup";
-  const cfg = await readConfigAt(io, opts.repo, base);
+  const cfg = readConfig(opts.repo);
+  const base = opts.base ?? cfg.cleanup?.base ?? "origin/cleanup";
   return {
     cfg,
     base,

@@ -18,9 +18,8 @@ tags: [cleanup, doors]
 ---
 # Cleanup
 
-`rh/cleanup.rh.ts` runs a round. It reads `.groundwork/config.jsonc` as committed at the cleanup
-base (`cleanup.base`, `origin/cleanup` by default), so a round runs on the settings that branch was
-merged with.
+`rh/cleanup.rh.ts` runs a round on the project store's config, from the cleanup base (`cleanup.base`,
+`origin/cleanup` by default).
 
 `cleanup()` in that file makes a detached checkout of the base, runs the report and triage jobs
 in it, removes it, and plans the real items. A rerun whose cache holds the report and triage makes
@@ -37,12 +36,12 @@ records the evaluator's findings.
 | `jobs/cleanup/describe.ts`, `jobs/shared/ship.ts` | code | a PR into `cleanup.prBase` |
 | `jobs/cleanup/evaluate.ts` | a session from `briefs/cleanup-evaluate.md`, on the `verify` role | PASS, FAIL with evidence, or INVALID; anything but PASS leaves the PR open |
 | `jobs/cleanup/merge.ts` | `gh pr merge` | the PR merged into the cleanup branch, or gh's refusal |
-| `jobs/cleanup/observe-findings.ts` | code, once every item has run | each evidenced finding, on any verdict, appended to `.groundwork/observations/cleanup.jsonl` |
+| `jobs/cleanup/observe-findings.ts` | code, once every item has run | each evidenced finding, on any verdict, appended to the store's `observations/cleanup.jsonl` |
 
 A rejected triage gets one fresh session told why. A FAIL with no evidence is recorded as INVALID.
 A failed clean or gate keeps its worktree to look at, and a rerun of an item always gets a fresh
 worktree and branch.
 
-Rounds are written to `.groundwork/rounds/cleanup/<round>/`, with every item's run line in
-`.groundwork/rounds/cleanup/runs.jsonl`. `examples/records/rounds/cleanup/` has a real round's report,
+Rounds are written to the store's `rounds/cleanup/<round>/`, with every item's run line in
+`rounds/cleanup/runs.jsonl`. `examples/records/rounds/cleanup/` has a real round's report,
 triage and run records, trimmed, and `examples/records/cleanup/seeds.jsonc` real seeds.

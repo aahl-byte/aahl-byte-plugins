@@ -15,8 +15,22 @@ tags: [gate]
 ---
 # Gate
 
-- `groundwork check` runs the configured steps on the changed files: repo rules, the ratchet,
-  typecheck, lint, related tests and doors. Every failure names its fix.
-- `--hook` blocks a session from stopping while the gate fails, up to `gate.hookBlocks` times.
-- The pre-push hook runs the whole-repo gate.
-- Each failure is appended to `.groundwork/observations/` for tuning.
+- `groundwork check` runs `gate.steps` on the change against the merge base with `gate.base`. With no
+  `gate.steps` it runs rules and the ratchet, the test-cost guards when `tests` is on, each of
+  typecheck, lint and testRelated the config has a command for, and doors when doors are on. Every
+  failure names its fix.
+- **Steps.** `rules` runs each rule without a baseline on the change's added lines and files;
+  `ratchet` counts each baselined rule across the repo (RULES.md); `testCost` runs the test-cost guards
+  (TESTS.md). `typecheck` and `build` run the repo's command whole. `lint` and `testRelated` are given
+  the changed files that `gate.files.<step>` globs let through, and pass as skipped when none are.
+  `test` and `e2e` run through the suite runner when `tests.suites` names them, so each run is timed
+  against its budget. `doors` runs the doors checker on the changed files. The rule steps run first,
+  then the repo's commands side by side.
+- `--staged` runs `gate.preCommit` (rules by default) on what is staged, and `--pre-push` runs
+  `gate.prePush`; the installed pre-push hook runs the latter.
+- `--hook`, and the Stop and SubagentStop hooks, block a session from stopping while the gate fails
+  on a change, up to `gate.hookBlocks` times (3 by default), then let it stop and report what still
+  fails. A config without a `gate` section is never gated, and `gate.run` replaces groundwork's steps
+  with the repo's own command.
+- Each failure is appended once, by key, to the store's `observations/gate.jsonl` for tuning.
+- INTERFACES.md defines the `--json` report and the exit codes.

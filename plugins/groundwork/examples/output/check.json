@@ -1,9 +1,8 @@
 {
+  "version": 1,
   "ok": false,
   "base": "origin/staging",
   "files": ["src/lib/status.ts", "e2e/status-rules.spec.ts"],
-  "hookBlock": 1,
-  "hookBlocks": 3,
   "steps": [
     {
       "step": "rules",
@@ -23,6 +22,11 @@
       "step": "ratchet",
       "ok": true,
       "ms": 210
+    },
+    {
+      "step": "testCost",
+      "ok": true,
+      "ms": 35
     },
     {
       "step": "typecheck",

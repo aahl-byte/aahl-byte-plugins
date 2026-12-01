@@ -1,11 +1,8 @@
-// Loads the repo's rules from the category files in .groundwork/rules/, each checked for the fields its kind needs.
+// Loads the repo's rules from the category files in the project store's rules/, each checked for the fields its kind needs.
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Config } from "../types.ts";
-
-export const RULES_DIR = ".groundwork/rules";
-export const BASELINES_DIR = ".groundwork/baselines";
+import { storePath } from "../store.ts";
 
 /** A fixture: one file's text, the files a change touches, or the files a change adds. */
 export type Sample = { file: string; text: string } | { changed: string[] } | { added: string[] };
@@ -38,12 +35,16 @@ export interface Registry {
   problems: string[];
 }
 
-export const rulesDir = (checkout: string, cfg: Config): string => path.join(checkout, cfg.rules?.dir ?? RULES_DIR);
-export const baselinesDir = (checkout: string, cfg: Config): string => path.join(checkout, cfg.rules?.baselines ?? BASELINES_DIR);
+/** The category files' folder in the project's store. */
+export const rulesDir = (checkout: string): string => storePath(checkout, "rules");
+/** The baselines' folder in the project's store. */
+export const baselinesDir = (checkout: string): string => storePath(checkout, "baselines");
 
-/** Every rule in every category file, in file order; an id used twice keeps its first entry and is a problem. */
-export async function loadRules(checkout: string, cfg: Config): Promise<Registry> {
-  const dir = rulesDir(checkout, cfg);
+/**
+ * Every rule in every category file of `dir` (the store's rules by default), in file order; an id used twice keeps
+ * its first entry and is a problem.
+ */
+export async function loadRules(checkout: string, dir: string = rulesDir(checkout)): Promise<Registry> {
   const registry: Registry = { rules: [], problems: [] };
   if (!fs.existsSync(dir)) return registry;
   const files = fs.readdirSync(dir).filter((f) => /\.m?js$/.test(f)).sort();

@@ -1,6 +1,7 @@
 // Turns the evaluator's evidenced findings into observations, whatever the verdict.
 import fs from "node:fs";
 import path from "node:path";
+import { ledgerFile } from "../../lib/observe/ledger.ts";
 import type { JobMeta } from "../../lib/types.ts";
 import { isEvidenced } from "./evaluate.ts";
 import type { CleanupLine, Finding } from "../../lib/cleanup/types.ts";
@@ -8,7 +9,7 @@ import type { CleanupLine, Finding } from "../../lib/cleanup/types.ts";
 export const meta = {
   id: "cleanup.observe-findings",
   why: "Sends each evidenced evaluator finding to the tune harness, so a mistake cleaners repeat becomes a fix.",
-  effects: ["appends:.groundwork/observations/cleanup.jsonl"],
+  effects: ["appends:<store>/observations/cleanup.jsonl"],
 } satisfies JobMeta;
 
 /** Appends each evidenced evaluator finding to cleanup.jsonl and returns the observations written. */
@@ -29,9 +30,9 @@ export function observeFindings({ logs, repo }: { logs: CleanupLine[]; repo: str
         }));
     });
   if (lines.length) {
-    const dir = path.join(repo, ".groundwork", "observations");
-    fs.mkdirSync(dir, { recursive: true });
-    fs.appendFileSync(path.join(dir, "cleanup.jsonl"), lines.map((l) => JSON.stringify(l) + "\n").join(""));
+    const file = ledgerFile(repo, "cleanup");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.appendFileSync(file, lines.map((l) => JSON.stringify(l) + "\n").join(""));
   }
   return lines;
 }

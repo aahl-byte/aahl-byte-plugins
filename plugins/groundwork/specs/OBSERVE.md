@@ -17,7 +17,7 @@ tags: [observe]
 # Observe
 
 `groundwork observe [--since <days>] [--source <s>]` appends one line per miss to
-`.groundwork/observations/<source>.jsonl` in the main checkout, which every worktree shares: when it
+`observations/<source>.jsonl` in the project store, which every checkout and worktree shares: when it
 happened, a key that keeps a miss from being counted twice, the file and rule or tool involved, what
 went wrong, what fixed it, and where the original record is. A key already in the file is never
 appended again, so collecting twice changes nothing. `schemas/observation.schema.json` defines a line,

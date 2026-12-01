@@ -1,5 +1,5 @@
 // groundwork config for any repo with a test command.
-// Copy it to .groundwork/config.jsonc and change the commands to your own.
+// Copy it to ~/.groundwork/<project>/config.jsonc and change the commands to your own.
 // It turns on worktrees and a gate that runs the tests. Every other part is off because its section
 // is absent; add a section to turn that part on.
 {

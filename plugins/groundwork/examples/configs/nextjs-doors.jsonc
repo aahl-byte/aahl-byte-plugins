@@ -1,5 +1,5 @@
 // groundwork config for inspection-app: a Next.js app tested with Vitest and Playwright.
-// Copy it to .groundwork/config.jsonc and change the commands to your own.
+// Copy it to ~/.groundwork/<project>/config.jsonc and change the commands to your own.
 // Every part is on: worktrees with ports, a gate on changed files, rules and a ratchet, the edit
 // guard, doors and flags, the cleanup RH, and observe.
 {
@@ -41,8 +41,8 @@
     "prePush": ["rules", "ratchet", "typecheck", "lint", "doors"],
     "hookBlocks": 3
   },
-  // Where the repo's rule category files and the ratchet's baselines live.
-  "rules": { "dir": ".groundwork/rules", "baselines": ".groundwork/baselines" },
+  // Turns on rules and the ratchet; the category files and baselines live in the project store.
+  "rules": {},
   // Files agents may not edit, because they are the enforcement itself. editableBy names the
   // agent-tools roles that may edit a file anyway; cleaner sessions tune flags.
   "guard": {

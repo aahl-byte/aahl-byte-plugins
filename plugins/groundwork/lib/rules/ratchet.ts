@@ -123,7 +123,7 @@ const total = (counts: Record<string, Count>): number => Object.values(counts).r
 
 /** Each rule's counts from every baseline file, so a rule that moved category is still found by id. */
 function readBaselines(checkout: string, cfg: Config): Map<string, Record<string, Count>> {
-  const dir = baselinesDir(checkout, cfg);
+  const dir = baselinesDir(checkout);
   const out = new Map<string, Record<string, Count>>();
   if (!fs.existsSync(dir)) return out;
   for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort()) {
@@ -135,7 +135,7 @@ function readBaselines(checkout: string, cfg: Config): Map<string, Record<string
 
 /** Writes a rule's counts into its category's baseline file and drops it from any other. */
 function writeBaseline(checkout: string, cfg: Config, rule: Rule, counts: Record<string, Count>): void {
-  const dir = baselinesDir(checkout, cfg);
+  const dir = baselinesDir(checkout);
   fs.mkdirSync(dir, { recursive: true });
   const base = git(checkout, ["rev-parse", "--short", "HEAD"]) ?? "worktree";
   for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".json") && f !== `${rule.category}.json`)) {

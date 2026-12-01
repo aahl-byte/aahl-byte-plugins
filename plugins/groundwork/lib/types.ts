@@ -142,7 +142,7 @@ export interface Config {
     timeoutMin?: number;
   };
   tests?: TestsConfig;
-  rules?: { dir?: string; baselines?: string };
+  rules?: Record<string, never>;
   guard?: { protect?: (string | { path: string; editableBy: string[] })[] };
   doors?: { helper?: string };
   observe?: { sources?: string[]; sinceDays?: number; repeatsBeforeConvert?: number };

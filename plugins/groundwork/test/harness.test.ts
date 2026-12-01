@@ -5,11 +5,12 @@ import path from "node:path";
 import { harnessHelp } from "../lib/harness/cli.ts";
 import { runHarness } from "../lib/harness/run.ts";
 import type { Config, Harness, JobMeta, SessionSpec, RunLine } from "../lib/types.ts";
-import { answered, fakeIo, ok, readLines, tmpDir } from "./helpers.ts";
+import { answered, fakeIo, linkProject, ok, readLines, tmpDir } from "./helpers.ts";
 
 /** A world whose worktree commands make folders, and a record of every program run. */
 function world() {
   const repo = tmpDir();
+  const store = linkProject(repo);
   const { io, calls: recorded } = fakeIo({
     run: (program, args) => {
       if (args[0] === "wt" && args[1] === "new") fs.mkdirSync(path.join(repo, ".claude/worktrees", args[2]), { recursive: true });
@@ -26,7 +27,7 @@ function world() {
     run,
     ...extra,
   });
-  return { repo, get calls() { return recorded.map((c) => [c.program, ...c.args].join(" ")); }, io, harness };
+  return { repo, store, get calls() { return recorded.map((c) => [c.program, ...c.args].join(" ")); }, io, harness };
 }
 
 test("loadCache returns the round's saved cache.json over the empty cache, and saveCache writes it", async () => {
@@ -62,7 +63,7 @@ test("inWorktree runs an item in a fresh worktree, writes the log the harness fi
     return lines;
   });
   const r = await runHarness(h, { repo: w.repo }, w.io);
-  const lines = readLines(path.join(w.repo, ".groundwork/rounds/t/runs.jsonl"));
+  const lines = readLines(path.join(w.store, "rounds/t/runs.jsonl"));
   assert.deepEqual(lines.map((l) => [l.item, l.branch, l.seen, l.outcome, l.error]), [
     ["a", "t-a", "t-a", "shipped", undefined],
     ["b", "t-b", "t-b", "red", undefined],

@@ -48,19 +48,19 @@ The profile ends with findings: each names what it measured and the section of t
 is the playbook agents load before changing tests or test infrastructure.
 
 A suite is one of the repo's `commands` (`test`, `e2e`) with a `tests.suites` entry naming its
-JUnit report. Records go to the main checkout's `.groundwork/timings/<suite>.jsonl`, so every
+JUnit report. Records go to the project store's `timings/<suite>.jsonl`, so every checkout's and
 worktree's runs land in one place: when, the branch and commit, wall time, test and failure counts,
 and the ten slowest tests.
 
 `tests build` hashes the tracked and changed files under `inputs`. A hit links `out` to the cached
-build in the main checkout's `.groundwork/cache/builds/`; a miss runs the command once and moves
+build in the store's `cache/builds/`; a miss runs the command once and moves
 its output there. The database pool's `acquire` prints JSON; `env` maps its fields into the names
 the repo reads, and `prepareInputs` hashes into `{prepareKey}` so a prepared base is rebuilt only
 when what it reads changes.
 
 ## Timelines
 
-`tests run` gives each run a folder under the main checkout's `.groundwork/timings/runs/` and names
+`tests run` gives each run a folder under the store's `timings/runs/` and names
 its `timeline.jsonl` in `GROUNDWORK_TIMELINE` for every process the run starts. Each line is a span
 (`lib/tests/timeline.ts`): a name, a category (`suite`, `setup`, `module`, `test`, `step`), start
 and end in epoch milliseconds, and the worker, project, file and kind it belongs to.
@@ -99,7 +99,7 @@ Timeouts sit close to what a test really costs, so a broken test fails in about 
 retried, rather than waiting out a long default. `assess` flags an e2e config left on the runner's
 defaults, and the profile lists tests that timed out or passed using half their timeout or more.
 
-Each refused line and each over-budget run is appended to `.groundwork/observations/gate.jsonl` as
+Each refused line and each over-budget run is appended to the store's `observations/gate.jsonl` as
 rule `tests-<guard>` or `tests-budget-<suite>`, so `/groundwork:tune` can turn a recurring cost into
 a repo-specific rule.
 
@@ -122,8 +122,13 @@ a repo-specific rule.
 }
 ```
 
-`gate.prePush` names suites; `groundwork install` writes a pre-push hook that runs them with
-`groundwork tests run`.
+`gate.prePush` names the gate steps to run before a push, suites among them; `groundwork install`
+writes a pre-push hook that runs them with `groundwork check --pre-push`, where each suite runs
+through `tests run` and is timed against its budget.
+
+A lease belongs to the process named by `--owner-pid` (the caller's parent by default) and lasts
+until `tests release db` or until that process exits. A walk or a long session that makes many
+requests to a running app holds one lease by passing the pid of the process that lives as long as it.
 
 ## Doctor
 

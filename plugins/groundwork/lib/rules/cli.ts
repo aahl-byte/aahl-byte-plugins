@@ -1,4 +1,5 @@
 // groundwork rules and groundwork ratchet: the rules beside their enforcers, their proofs, and the baselines.
+import path from "node:path";
 import { parseArgs } from "node:util";
 import { checkoutRoot } from "../checkout.ts";
 import { readConfig } from "../config.ts";
@@ -12,9 +13,11 @@ const RULES_HELP = `groundwork rules: the repo's rules, each beside its enforcer
   groundwork rules list [--json]              every rule by category: why, kind, enforcer, fix, and whether it has a baseline
   groundwork rules prove <id>|--all [--json]  run rules against their fixtures; exit 1 unless each violation fails and each sanctioned sample passes
 
-Rules live in category files in .groundwork/rules/ (rules.dir); specs/RULES.md is the contract.`;
+  --dir <folder>  read category files from this folder instead of the store, such as a tune worktree's staged rules
 
-const RATCHET_HELP = `groundwork ratchet: violations counted by fingerprint against .groundwork/baselines/
+Rules live in category files in the project store's rules/ (~/.groundwork/<project>/rules/); specs/RULES.md is the contract.`;
+
+const RATCHET_HELP = `groundwork ratchet: violations counted by fingerprint against the store's baselines/
 
   groundwork ratchet [--json]          each baselined rule against its baseline; exit 1 when a fingerprint is over
   groundwork ratchet --update          lower every baseline to what the repo holds now; a count never rises
@@ -105,7 +108,7 @@ type Parsed = { ctx: Ctx; values: Record<string, string | boolean | undefined>; 
 async function parse(name: string, args: string[], extra: Record<string, { type: "boolean" | "string" }>): Promise<Parsed | number> {
   let parsed;
   try {
-    parsed = parseArgs({ args, strict: true, allowPositionals: true, options: { json: { type: "boolean" }, repo: { type: "string" }, ...extra } });
+    parsed = parseArgs({ args, strict: true, allowPositionals: true, options: { json: { type: "boolean" }, repo: { type: "string" }, dir: { type: "string" }, ...extra } });
   } catch (e) {
     console.error(`groundwork ${name}: ${(e as Error).message}`);
     return 2;
@@ -114,7 +117,7 @@ async function parse(name: string, args: string[], extra: Record<string, { type:
   try {
     const checkout = checkoutRoot(typeof values.repo === "string" ? values.repo : process.cwd());
     const cfg = readConfig(checkout);
-    return { ctx: { checkout, cfg, registry: await loadRules(checkout, cfg), json: values.json === true }, values, rest: positionals };
+    return { ctx: { checkout, cfg, registry: await loadRules(checkout, typeof values.dir === "string" ? path.resolve(values.dir) : undefined), json: values.json === true }, values, rest: positionals };
   } catch (e) {
     console.error(`groundwork ${name}: ${(e as Error).message}`);
     return 1;

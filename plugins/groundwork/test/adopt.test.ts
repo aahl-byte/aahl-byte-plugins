@@ -10,7 +10,8 @@ import { installHooks, installRecords, installRules, installTiming, partsOn } fr
 import { runSuite } from "../lib/tests/suites.ts";
 import { parseJsonc } from "../lib/config.ts";
 import type { Config } from "../lib/types.ts";
-import { PLUGIN, tmpDir } from "./helpers.ts";
+import { storePath } from "../lib/store.ts";
+import { PLUGIN, linkProject, tmpDir } from "./helpers.ts";
 
 /** A Next.js repo with vitest, Playwright, its own wt and check scripts, and origin/main beside origin/staging. */
 function nextRepo(): string {
@@ -32,7 +33,7 @@ function nextRepo(): string {
   write("e2e/playwright.config.ts", "");
   write("scripts/wt.mjs", "");
   write("scripts/check.mjs", "");
-  write(".gitignore", ".env*\n");
+  write(".gitignore", ".env*\n.TODO\n");
   write(".env.local", "SECRET=1\n");
   const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "ignore" });
   git("init", "-q", "-b", "main");
@@ -40,12 +41,12 @@ function nextRepo(): string {
   git("update-ref", "refs/remotes/origin/main", "HEAD");
   git("update-ref", "refs/remotes/origin/staging", "HEAD");
   git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+  linkProject(repo);
   return repo;
 }
 
 function writeConfig(repo: string, text: string): void {
-  fs.mkdirSync(path.join(repo, ".groundwork"), { recursive: true });
-  fs.writeFileSync(path.join(repo, ".groundwork/config.jsonc"), text);
+  fs.writeFileSync(storePath(repo, "config.jsonc"), text);
 }
 
 /** A suite command that passes one test and writes its JUnit report to `junit`. */
@@ -91,23 +92,24 @@ test("init's config parses, points run at the repo's own scripts, and marks each
   assert.ok(text.split("\n").every((l) => l.length <= 100), "every line fits in 100 columns");
 });
 
-test("install appends the record folders to .gitignore once, and a rerun keeps it", () => {
+test("install makes the store's record folders, and a rerun keeps them", () => {
   const repo = nextRepo();
-  assert.deepEqual(installRecords(repo), [{ path: ".gitignore", did: "appended" }]);
-  const once = fs.readFileSync(path.join(repo, ".gitignore"), "utf8");
-  assert.deepEqual(installRecords(repo), [{ path: ".gitignore", did: "kept" }]);
-  assert.equal(fs.readFileSync(path.join(repo, ".gitignore"), "utf8"), once);
-  assert.equal(once, ".env*\n\n# groundwork's local records\n.groundwork/observations/\n.groundwork/rounds/\n.groundwork/timings/\n.groundwork/cache/\n");
+  const folders = ["observations", "rounds", "timings", "cache"].map((f) => storePath(repo, f));
+  assert.deepEqual(installRecords(repo), folders.map((p) => ({ path: p, did: "wrote" })));
+  assert.ok(folders.every((f) => fs.existsSync(f)));
+  assert.deepEqual(installRecords(repo), folders.map((p) => ({ path: p, did: "kept" })));
+  assert.equal(fs.readFileSync(path.join(repo, ".gitignore"), "utf8"), ".env*\n.TODO\n");
 });
 
-test("install makes the rules folders only when the config has a rules section", () => {
+test("install makes the store's rules folders only when the config has a rules section", () => {
   const repo = nextRepo();
   assert.deepEqual(partsOn({}), ["records"]);
   assert.deepEqual(partsOn({ rules: {} }), ["records", "rules"]);
   assert.deepEqual(partsOn({ gate: { prePush: ["test"] } }), ["records", "hooks"]);
-  assert.deepEqual(installRules(repo, { rules: {} }).map((s) => s.did), ["wrote", "wrote"]);
-  assert.ok(fs.existsSync(path.join(repo, ".groundwork/baselines/.gitkeep")));
-  assert.deepEqual(installRules(repo, { rules: {} }).map((s) => s.did), ["kept", "kept"]);
+  assert.deepEqual(installRules(repo).map((s) => s.did), ["wrote", "wrote"]);
+  assert.ok(fs.existsSync(storePath(repo, "rules")) && fs.existsSync(storePath(repo, "baselines")));
+  assert.ok(!fs.existsSync(storePath(repo, "baselines/.gitkeep")));
+  assert.deepEqual(installRules(repo).map((s) => s.did), ["kept", "kept"]);
 });
 
 test("doctor: no config, unsettled TODOs, and a settled install that runs the repo's own scripts", async () => {
@@ -149,15 +151,21 @@ test("doctor: no config, unsettled TODOs, and a settled install that runs the re
   });
 });
 
-test("doctor: a part whose engine is not built is broken while its section is present", () => {
+test("doctor: gate without run is on, rules and guard report on or off, and a prePush of non-suite steps is on", () => {
   const repo = nextRepo();
   installRecords(repo);
-  writeConfig(repo, JSON.stringify({ commands: { test: ["npm", "test"] }, gate: { prePush: ["lint"] }, rules: {}, observe: {} }));
+  installRules(repo);
+  const cfg: Config = { commands: { test: ["npm", "test"] }, gate: { prePush: ["lint"] }, rules: {}, guard: {}, observe: {} };
+  writeConfig(repo, JSON.stringify(cfg));
+  installHooks(repo, cfg);
   const byPart = Object.fromEntries(doctor(repo).parts.map((p) => [p.part, p]));
-  assert.match(byPart.gate.fix ?? "", /groundwork check is not built yet; set gate.run/);
-  assert.match(byPart["pre-push hook"].fix ?? "", /gate.prePush names lint; only tests.suites can run/);
-  assert.match(byPart.rules.fix ?? "", /groundwork rules is not built yet/);
+  assert.equal(byPart.gate.state, "on");
+  assert.match(byPart.gate.detail ?? "", /groundwork check/);
+  assert.equal(byPart["pre-push hook"].state, "on");
+  assert.equal(byPart.rules.state, "on");
+  assert.equal(byPart.guard.state, "on");
   assert.equal(byPart.observe.state, "on");
+  assert.equal(byPart.records.state, "on");
 });
 
 test("doctor: a command naming a missing package script, or a run naming a missing file, is broken", () => {
@@ -181,7 +189,9 @@ test("the CLI's init writes the config once and refuses a second time", () => {
   const cli = (...args: string[]) => spawnSync(process.execPath, [path.join(PLUGIN, "bin/groundwork.mjs"), ...args], { cwd: repo, encoding: "utf8" });
   const first = cli("init");
   assert.equal(first.status, 0, first.stderr);
-  assert.match(first.stdout, /wrote \.groundwork\/config\.jsonc; settle each TODO/);
+  assert.match(first.stdout, new RegExp(`wrote ${storePath(repo, "config.jsonc").replace(/\./g, "\\.")}; settle each TODO`));
+  assert.ok(fs.existsSync(storePath(repo, "config.jsonc")));
+  assert.ok(!fs.existsSync(path.join(repo, ".groundwork/config.jsonc")));
   const second = cli("init");
   assert.equal(second.status, 1);
   assert.match(second.stderr, /exists; edit it, or delete it/);

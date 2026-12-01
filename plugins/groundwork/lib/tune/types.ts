@@ -1,7 +1,7 @@
 // The tune harness's data: an observation, the classify session's classes, and what a build returns.
 import type { Change, Changed, GateResult, RunLine } from "../types.ts";
 
-/** One recorded miss, a line of .groundwork/observations/<source>.jsonl (schemas/observation.schema.json). */
+/** One recorded miss, a line of the store's observations/<source>.jsonl (schemas/observation.schema.json). */
 export interface Observation {
   key: string;
   at: string;
@@ -64,7 +64,7 @@ export type Proof =
   | { pass: true; rules: { id: string; pass: boolean }[]; note?: string }
   | { pass: false; rules: { id: string; pass: boolean }[]; detail: string };
 
-/** A class's line in .groundwork/rounds/tune/runs.jsonl: which class and misses, then each job's result. */
+/** A class's line in the store's rounds/tune/runs.jsonl: which class and misses, then each job's result. */
 export interface TuneLine extends RunLine {
   class: string;
   fix: FixKind;
@@ -72,6 +72,8 @@ export interface TuneLine extends RunLine {
   build?: Changed<BuildAnswer>;
   prove?: Proof;
   gate?: GateResult;
+  /** the category files copied into the store once the class's rules were proven */
+  installed?: string[];
   change?: Change;
 }
 

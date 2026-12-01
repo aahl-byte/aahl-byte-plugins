@@ -21,7 +21,7 @@ tags: [adopt]
 | Step | Command | Produces |
 |---|---|---|
 | Assess | `groundwork assess` | the stack, package manager, commands, test and e2e runners, base branches, existing hooks and scripts, and the gaps a person settles; changes nothing |
-| Init | `groundwork init` | `.groundwork/config.jsonc`, each section explained in place and each guess under a `// TODO:` line; refuses when the config exists |
+| Init | `groundwork init` | the store's `config.jsonc`, each section explained in place and each guess under a `// TODO:` line; refuses when the config exists or the repo's todo store isn't linked |
 | Install | `groundwork install` | the parts the config turns on; running it twice changes nothing |
 | Doctor | `groundwork doctor` | per part: on, off, or broken with the fix; exit 1 while any part is broken |
 

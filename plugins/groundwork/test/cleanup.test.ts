@@ -10,7 +10,9 @@ import { triageSchema, validateTriage } from "../lib/cleanup/triage.ts";
 import { cleanupSummary } from "../lib/cleanup/summary.ts";
 import type { CleanupCache, CleanupLine, Report, Triage } from "../lib/cleanup/types.ts";
 import type { HarnessOptions, Io } from "../lib/types.ts";
-import { REPORT_FILE, answered, fakeIo, fail, ok, readLines, tmpDir, type FakeRun, type FakeSession } from "./helpers.ts";
+import { ledgerFile } from "../lib/observe/ledger.ts";
+import { storePath } from "../lib/store.ts";
+import { REPORT_FILE, answered, fakeIo, fail, ok, linkProject, readLines, tmpDir, type FakeRun, type FakeSession } from "./helpers.ts";
 
 const CONFIG = `// committed at origin/cleanup
 {
@@ -35,8 +37,7 @@ function world({
   triage,
 }: { status?: string; gateExit?: number; verdict?: unknown; cleanOutcome?: string; triage?: (report: Report) => unknown } = {}) {
   const repo = tmpDir();
-  fs.mkdirSync(path.join(repo, ".groundwork"));
-  fs.writeFileSync(path.join(repo, ".groundwork/config.jsonc"), CONFIG);
+  linkProject(repo, CONFIG);
   const run: FakeRun = (program, args) => {
     if (args[0] === "scripts/wt.mjs" && args[1] === "new") {
       fs.mkdirSync(path.join(repo, ".claude/worktrees", args[2]), { recursive: true });
@@ -49,7 +50,6 @@ function world({
       fs.writeFileSync(path.join(out, "report.md"), "# Cleanup report\n");
       return ok("4 items");
     }
-    if (program === "git" && args[0] === "show") return args[1] === "origin/cleanup:.groundwork/config.jsonc" ? ok(CONFIG) : fail();
     if (program === "git" && args[0] === "status") return ok(status);
     if (program === "git" && args[0] === "diff") return ok("diff --git a/src/routes/findings.ts b/src/routes/findings.ts\n");
     if (program === "git" && args[0] === "rev-parse") return fail();
@@ -82,7 +82,7 @@ function world({
 }
 
 const runCleanup = (opts: HarnessOptions, io: Io) => runHarness(cleanup, opts, io);
-const rounds = (repo: string) => path.join(repo, ".groundwork/rounds/cleanup");
+const rounds = (repo: string) => storePath(repo, "rounds", "cleanup");
 const read = (dir: string, f: string) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
 const cached = (dir: string): CleanupCache => read(dir, "cache.json");
 const wtCalls = (w: ReturnType<typeof world>) => w.calls.filter((c) => c.args[0] === "scripts/wt.mjs").map((c) => c.args.slice(1).join(" "));
@@ -191,7 +191,7 @@ test("a FAIL with evidence leaves the PR open and becomes an observation; a FAIL
   assert.ok(!w.calls.some((c) => c.program === "gh" && c.args[1] === "merge"));
   const [line] = readLines(path.join(rounds(w.repo), "runs.jsonl"));
   assert.equal(line.outcome, "left-open");
-  const [obs] = readLines(path.join(w.repo, ".groundwork/observations/cleanup.jsonl"));
+  const [obs] = readLines(ledgerFile(w.repo, "cleanup"));
   assert.deepEqual(
     [obs.source, obs.key, obs.file, obs.what, obs.evidence.kind, obs.ref.pr],
     ["cleanup", "cleanup:round-1:raw-components-screen:1", "src/components/Screen.tsx", "focus ring gone", "command", "https://github.com/o/r/pull/7"]
@@ -201,7 +201,7 @@ test("a FAIL with evidence leaves the PR open and becomes an observation; a FAIL
   await runCleanup({ repo: bare.repo, round: "round-1", only: ["raw-components-screen"] }, bare.io);
   const [line2] = readLines(path.join(rounds(bare.repo), "runs.jsonl"));
   assert.deepEqual([line2.evaluate.verdict, line2.outcome], ["INVALID", "evaluate-failed"]);
-  assert.ok(!fs.existsSync(path.join(bare.repo, ".groundwork/observations/cleanup.jsonl")), "a finding with no evidence is not an observation");
+  assert.ok(!fs.existsSync(ledgerFile(bare.repo, "cleanup")), "a finding with no evidence is not an observation");
 });
 
 test("no diff means no PR; a failing gate keeps the worktree and opens nothing", async () => {
@@ -243,9 +243,11 @@ test("a rerun of an item gets a fresh worktree and branch name, never the old on
   assert.ok(wtCalls(w).includes("new cleanup-raw-components-screen-2 --base origin/cleanup"));
 });
 
-test("the config is read from the cleanup base, and a base without one stops the round", async () => {
+test("the config is read from the store whatever the base, so a base needs no committed config", async () => {
   const w = world();
-  await assert.rejects(runCleanup({ repo: w.repo, round: "round-0", base: "origin/main" }, w.io), /not committed at origin\/main/);
+  await runCleanup({ repo: w.repo, round: "round-0", base: "origin/main" }, w.io);
+  assert.ok(!w.calls.some((c) => c.program === "git" && c.args[0] === "show"));
+  assert.equal(wtCalls(w)[0], "new cleanup-round-0 --base origin/main --detach");
 });
 
 test("the summary counts only real items as waiting on a question, and lists every question", () => {

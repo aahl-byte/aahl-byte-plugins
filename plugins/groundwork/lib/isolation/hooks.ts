@@ -2,7 +2,8 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { CONFIG_FILE, readConfig } from "../config.ts";
+import { readConfig } from "../config.ts";
+import { hasConfig } from "../store.ts";
 import { mainCheckout } from "../checkout.ts";
 import { groundwork } from "../rh.ts";
 import { placeOf } from "./place.ts";
@@ -22,7 +23,7 @@ export function worktreeRemoveHook(input: { worktree_path: string; cwd: string }
 /** Starts a detached `wt gc --quiet` and returns at once; false when the repo has no worktrees section to collect by. */
 export function gcInBackground(checkout: string): boolean {
   const main = mainCheckout(checkout);
-  if (!fs.existsSync(path.join(main, CONFIG_FILE)) || !readConfig(main).worktrees) return false;
+  if (!hasConfig(main) || !readConfig(main).worktrees) return false;
   const [program, ...args] = groundwork("wt", "gc", "--quiet");
   spawn(program, args, { cwd: main, detached: true, stdio: "ignore" }).unref();
   return true;

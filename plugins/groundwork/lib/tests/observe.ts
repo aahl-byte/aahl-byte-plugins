@@ -1,7 +1,8 @@
 // Records each test-cost miss as a gate observation, so tune can turn a recurring one into a rule.
 import fs from "node:fs";
 import path from "node:path";
-import { git, mainCheckout } from "../checkout.ts";
+import { git } from "../checkout.ts";
+import { ledgerFile } from "../observe/ledger.ts";
 import type { GuardFailure } from "./guards.ts";
 import type { SuiteRecord } from "./suites.ts";
 
@@ -56,7 +57,7 @@ function where(checkout: string): { branch?: string; sha?: string } {
 }
 
 function append(checkout: string, o: Observation): void {
-  const file = path.join(mainCheckout(checkout), ".groundwork/observations/gate.jsonl");
+  const file = ledgerFile(checkout, "gate");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, `${JSON.stringify(o)}\n`);
 }

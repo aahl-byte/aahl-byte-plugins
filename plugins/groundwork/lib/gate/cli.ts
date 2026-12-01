@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { checkoutRoot, git } from "../checkout.ts";
-import { CONFIG_FILE, readConfig } from "../config.ts";
+import { readConfig } from "../config.ts";
+import { hasConfig } from "../store.ts";
 import { changeBase, readChange } from "../diff.ts";
 import { fill, gateEnv, tail } from "../rh.ts";
 import { runProgram } from "../sessions.ts";
@@ -102,7 +103,7 @@ export interface HookReply {
  */
 export async function stopHook(input: { cwd?: string; session_id?: string }): Promise<HookReply> {
   const checkout = checkoutRoot(input.cwd ?? process.cwd());
-  if (!fs.existsSync(path.join(checkout, CONFIG_FILE))) return {};
+  if (!hasConfig(checkout)) return {};
   const cfg = readConfig(checkout);
   if (!cfg.gate) return {};
   const baseRef = baseRefOf(checkout, cfg);

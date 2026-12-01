@@ -1,6 +1,6 @@
 # Rounds
 
-Each runner harness keeps its round records under `.groundwork/rounds/<rh>/`, git-ignored. Code writes
+Each runner harness keeps its round records in the project store's `rounds/<rh>/`. Code writes
 every file here; AI sessions only return JSON, which a job checks against a schema and saves.
 
 | File | Written after | Holds |

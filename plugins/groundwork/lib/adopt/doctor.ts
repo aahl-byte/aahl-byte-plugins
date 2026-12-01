@@ -1,9 +1,12 @@
 // Reports each part of a repo's groundwork setup: on, off, or broken with the fix.
 import fs from "node:fs";
 import path from "node:path";
-import { CONFIG_FILE, parseJsonc } from "../config.ts";
+import { parseJsonc } from "../config.ts";
+import { configPath, projectDir, storePath } from "../store.ts";
+import { defaultSteps } from "../gate/check.ts";
+import { rulesDir } from "../rules/registry.ts";
 import { TODO_MARK } from "./init.ts";
-import { IGNORED_RECORDS, PRE_PUSH_RUNS, TIMING_DIR, TIMING_FILES, hooksDir, prePushSuites } from "./install.ts";
+import { RECORD_FOLDERS, PRE_PUSH_RUNS, TIMING_DIR, TIMING_FILES, hooksDir } from "./install.ts";
 import { verifyLease } from "../tests/db.ts";
 import { describe, latestRecords, suiteNames, verdict } from "../tests/suites.ts";
 import type { Config } from "../types.ts";
@@ -23,23 +26,25 @@ export interface DoctorReport {
 }
 
 const on = (part: string, detail?: string): PartReport => ({ part, state: "on", ...(detail ? { detail } : {}) });
-const off = (part: string): PartReport => ({ part, state: "off", fix: `add a ${part} section to ${CONFIG_FILE} to turn it on` });
+const off = (part: string): PartReport => ({ part, state: "off", fix: `add a ${part} section to the project's config.jsonc to turn it on` });
 const broken = (part: string, fix: string): PartReport => ({ part, state: "broken", fix });
 
 /** A part whose engine is not built yet: off while its section is absent, broken while present. */
-const unbuilt = (part: string, present: boolean, command: string): PartReport =>
-  present ? broken(part, `${command} is not built yet; remove the ${part} section until it is`) : off(part);
-
 /** Checks every part against the repo's working tree. */
 export function doctor(repo: string): DoctorReport {
-  const file = path.join(repo, CONFIG_FILE);
+  let file: string;
+  try {
+    file = configPath(repo);
+  } catch (e) {
+    return report([broken("config", (e as Error).message)]);
+  }
   if (!fs.existsSync(file)) return report([broken("config", "run groundwork init, or /groundwork:adopt")]);
   const text = fs.readFileSync(file, "utf8");
   let cfg: Config;
   try {
     cfg = parseJsonc(text) as Config;
   } catch (e) {
-    return report([broken("config", `${CONFIG_FILE} does not parse: ${(e as Error).message}`)]);
+    return report([broken("config", `${file} does not parse: ${(e as Error).message}`)]);
   }
   const scripts = packageScripts(repo);
   return report([
@@ -51,9 +56,8 @@ export function doctor(repo: string): DoctorReport {
     ...(cfg.tests ? [timingPart(repo)] : []),
     testsPart(repo, cfg),
     ...(cfg.tests?.db ? [testDbPart(repo, cfg.tests.db)] : []),
-    unbuilt("rules", cfg.rules !== undefined, "groundwork rules"),
-    ...(cfg.gate?.steps?.includes("ratchet") ? [broken("ratchet", "groundwork ratchet is not built yet; remove ratchet from gate.steps")] : []),
-    unbuilt("guard", cfg.guard !== undefined, "the guard"),
+    rulesPart(repo, cfg),
+    cfg.guard ? on("guard", `the store and ${(cfg.guard.protect ?? []).length} protected path(s)`) : off("guard"),
     doorsPart(repo, cfg),
     cleanupPart(repo, cfg),
     cfg.observe ? on("observe", `sources: ${(cfg.observe.sources ?? ["all"]).join(", ")}`) : off("observe"),
@@ -68,7 +72,7 @@ function report(parts: PartReport[]): DoctorReport {
 /** Broken while a TODO from init is left unsettled. */
 function configPart(text: string): PartReport {
   const todos = text.split("\n").filter((l) => l.trim().startsWith(TODO_MARK));
-  if (todos.length) return broken("config", `settle the ${todos.length} TODO${todos.length > 1 ? "s" : ""} in ${CONFIG_FILE}, then delete each TODO line`);
+  if (todos.length) return broken("config", `settle the ${todos.length} TODO${todos.length > 1 ? "s" : ""} in the project's config.jsonc, then delete each TODO line`);
   return on("config");
 }
 
@@ -98,16 +102,14 @@ function worktreesPart(repo: string, cfg: Config): PartReport {
 function gatePart(repo: string, cfg: Config): PartReport {
   const gate = cfg.gate;
   if (!gate) return off("gate");
-  if (!gate.run) return broken("gate", "groundwork check is not built yet; set gate.run to the repo's own gate command");
+  if (!gate.run) return on("gate", `groundwork check: ${defaultSteps(cfg).join(", ")}, against ${gate.base ?? "origin's default branch"}`);
   const missing = missingFiles(repo, gate.run);
   if (missing.length) return broken("gate", `gate.run names ${missing[0]}, which does not exist`);
   return on("gate", `the repo's own ${scriptOf(gate.run)}, against ${gate.base ?? "origin/main"}`);
 }
 
-/** On once the installed hook runs gate.prePush, which only suites can be until groundwork check is built. */
+/** On once the installed hook runs groundwork check --pre-push. */
 function prePushPart(repo: string, cfg: Config): PartReport {
-  const others = (cfg.gate?.prePush ?? []).filter((s) => !prePushSuites(cfg).includes(s));
-  if (others.length) return broken("pre-push hook", `gate.prePush names ${others.join(", ")}; only tests.suites can run before a push until groundwork check is built`);
   const file = path.join(hooksDir(repo), "pre-push");
   if (!fs.existsSync(file) || !fs.readFileSync(file, "utf8").includes(PRE_PUSH_RUNS)) return broken("pre-push hook", "run groundwork install --part hooks");
   return on("pre-push hook", `runs ${(cfg.gate?.prePush ?? []).join(", ")}`);
@@ -154,13 +156,20 @@ function cleanupPart(repo: string, cfg: Config): PartReport {
   return on("cleanup");
 }
 
-/** Broken until .gitignore lists every local record folder. */
+/** Broken until the store has every record folder. */
 function recordsPart(repo: string): PartReport {
-  const file = path.join(repo, ".gitignore");
-  const lines = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n") : [];
-  const missing = IGNORED_RECORDS.filter((entry) => !lines.includes(entry));
-  if (missing.length) return broken("records", `.gitignore lacks ${missing.join(", ")}; run groundwork install`);
-  return on("records", "observations, rounds, timings and the build cache are git-ignored");
+  const missing = RECORD_FOLDERS.filter((name) => !fs.existsSync(storePath(repo, name)));
+  if (missing.length) return broken("records", `${projectDir(repo)} lacks ${missing.join(", ")}; run groundwork install`);
+  return on("records", `observations, rounds, timings and the build cache in ${projectDir(repo)}`);
+}
+
+/** On with its category files; broken until the store has the rules folder. */
+function rulesPart(repo: string, cfg: Config): PartReport {
+  if (!cfg.rules) return off("rules");
+  const dir = rulesDir(repo);
+  if (!fs.existsSync(dir)) return broken("rules", `${dir} is missing; run groundwork install --part rules`);
+  const files = fs.readdirSync(dir).filter((f) => /\.m?js$/.test(f));
+  return on("rules", `${files.length} category file(s) in ${dir}; groundwork rules list names any problem`);
 }
 
 /** The package script an argv runs, such as "lint" for npm run lint or "test" for npm test. */

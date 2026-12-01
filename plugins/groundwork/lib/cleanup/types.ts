@@ -76,7 +76,7 @@ export interface Evaluation extends Asked<VerdictAnswer> {
 /** A PR's merge: done, or refused with gh's message. */
 export type Merged = { ok: true } | { ok: false; error: string };
 
-/** An item's line in .groundwork/rounds/cleanup/runs.jsonl: which item, then each job's result. */
+/** An item's line in the store's rounds/cleanup/runs.jsonl: which item, then each job's result. */
 export interface CleanupLine extends RunLine {
   item: string;
   kind: string;

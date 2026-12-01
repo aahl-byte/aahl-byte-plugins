@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { MINUTE } from "../../lib/rh.ts";
+import { storePath } from "../../lib/store.ts";
 import type { JobMeta, Rh } from "../../lib/types.ts";
 import type { Observation, TuneLine } from "../../lib/tune/types.ts";
 
@@ -30,7 +31,7 @@ export function pendingObservations(
   repo: string,
   { now, sinceDays, shipped }: { now: Date; sinceDays: number; shipped: Set<string> }
 ): { observations: Observation[]; unreadable: string[] } {
-  const dir = path.join(repo, ".groundwork", "observations");
+  const dir = storePath(repo, "observations");
   const since = now.getTime() - sinceDays * DAY;
   const byKey = new Map<string, Observation>();
   const unreadable: string[] = [];
@@ -52,6 +53,9 @@ export function pendingObservations(
   return { observations: [...byKey.values()].sort((a, b) => a.at.localeCompare(b.at)), unreadable };
 }
 
+/** Outcomes that put a class's fix in place: a PR opened, or its rules installed in the store. */
+const SHIPPED = ["pr-open", "rules-installed"];
+
 /** The misses within sinceDays waiting to be classified, oldest first. */
 export async function collect(
   rh: Pick<Rh, "io" | "rec" | "log">,
@@ -60,7 +64,7 @@ export async function collect(
   const shipped = new Set(
     rh.rec
       .runs<TuneLine>()
-      .filter((r) => r.outcome === "pr-open")
+      .filter((r) => r.outcome && SHIPPED.includes(r.outcome))
       .flatMap((r) => r.observations)
   );
   const { observations, unreadable } = pendingObservations(repo, { now: rh.io.now(), sinceDays, shipped });

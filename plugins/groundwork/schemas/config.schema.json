@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "groundwork config",
-  "description": "A repo's .groundwork/config.jsonc, JSON with comments: its own commands and the parts it turns on. Adopt writes it from the assessment and marks each gap TODO. A part whose section is absent is off.",
+  "description": "A repo's config.jsonc in its project store (~/.groundwork/<project>/), JSON with comments: its own commands and the parts it turns on. Adopt writes it from the assessment and marks each gap TODO. A part whose section is absent is off.",
   "type": "object",
   "properties": {
     "commands": {
@@ -379,15 +379,9 @@
     },
     "rules": {
       "type": "object",
-      "properties": {
-        "dir": {
-          "type": "string"
-        },
-        "baselines": {
-          "type": "string"
-        }
-      },
-      "additionalProperties": false
+      "properties": {},
+      "additionalProperties": false,
+      "description": "Turns on rules and the ratchet. The category files and baselines live in the project store's rules/ and baselines/."
     },
     "guard": {
       "type": "object",

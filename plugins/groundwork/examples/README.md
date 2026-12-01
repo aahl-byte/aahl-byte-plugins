@@ -5,7 +5,8 @@ inspection-app, rosm or db-request.
 
 ## Pick a config
 
-Copy the config closest to your repo into `.groundwork/config.jsonc`, then change the commands to
+Copy the config closest to your repo into its project store, `~/.groundwork/<project>/config.jsonc`,
+then change the commands to
 your own. Each config's comments say what each section turns on and how groundwork uses it. A part is on only when its section is in the file, so delete any section you don't want.
 
 - [`configs/minimal.jsonc`](configs/minimal.jsonc) suits any repo with a test command. It gives each
@@ -24,7 +25,7 @@ A rule tells the gate what counts as a mistake and what to do instead. Each rule
 samples: the mistake it was written for, which must fail, and correct code, which must pass.
 
 Rules live in category files, one file per subject, each holding a list of rules. Reading the file
-names in `.groundwork/rules/` tells you what a repo checks. Each rule also has a kind, set by what
+names in the store's `rules/` tells you what a repo checks. Each rule also has a kind, set by what
 it looks at, and one category can mix kinds:
 
 - [`rules/comments.mjs`](rules/comments.mjs) holds `no-ticket-ids-in-comments`, which reads the
@@ -59,10 +60,10 @@ follow the formats in `schemas/`, built around inspection-app's real rules and t
 
 | Sample | Where it lives in a repo | Written by | Data |
 |---|---|---|---|
-| [`records/observations/`](records/observations/) | `.groundwork/observations/<source>.jsonl` | the gate, as it fails, and `groundwork observe` for the other sources | illustrative |
-| [`records/baselines/testing.json`](records/baselines/testing.json) | `.groundwork/baselines/<category>.json` | `groundwork ratchet --update`, and nothing else | illustrative |
-| [`records/rounds/tune/`](records/rounds/tune/) | `.groundwork/rounds/tune/` | the tune RH: classify's classes, each builder's result, one run record per class | illustrative |
-| [`records/rounds/cleanup/`](records/rounds/cleanup/) | `.groundwork/rounds/cleanup/` | the cleanup RH: report, triage and one run record per item | real, from inspection-app's round 0 |
+| [`records/observations/`](records/observations/) | `<store>/observations/<source>.jsonl` | the gate, as it fails, and `groundwork observe` for the other sources | illustrative |
+| [`records/baselines/testing.json`](records/baselines/testing.json) | `<store>/baselines/<category>.json` | `groundwork ratchet --update`, and nothing else | illustrative |
+| [`records/rounds/tune/`](records/rounds/tune/) | `<store>/rounds/tune/` | the tune RH: classify's classes, each builder's result, one run record per class | illustrative |
+| [`records/rounds/cleanup/`](records/rounds/cleanup/) | `<store>/rounds/cleanup/` | the cleanup RH: report, triage and one run record per item | real, from inspection-app's round 0 |
 | [`records/cleanup/seeds.jsonc`](records/cleanup/seeds.jsonc) | the path in `cleanup.seeds` | a person, listing known leaks for the first round | real, from inspection-app |
 | [`records/doors/config.jsonc`](records/doors/config.jsonc) | `doors/config.json` | `groundwork doors install`, then a person | real, from inspection-app |
 | [`records/doors/flags.jsonc`](records/doors/flags.jsonc) | `doors/flags.json` | cleanup and tune rounds | real, from the doors test fixture; one flag of each kind |

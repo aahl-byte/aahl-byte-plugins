@@ -6,9 +6,10 @@ import { harness as tune } from "../rh/tune.rh.ts";
 import { checkClasses, classifySchema } from "../jobs/tune/classify.ts";
 import { runHarness } from "../lib/harness/run.ts";
 import { groundwork } from "../lib/rh.ts";
+import { storePath } from "../lib/store.ts";
 import type { HarnessOptions, Io, SessionSpec } from "../lib/types.ts";
 import type { BuildAnswer, Classes, MistakeClass, TuneCache, TuneLine } from "../lib/tune/types.ts";
-import { CLASSES, EXAMPLES, answered, fakeIo, fail, ok, readLines, tmpDir, type Call, type FakeRun, type FakeSession } from "./helpers.ts";
+import { CLASSES, EXAMPLES, answered, fakeIo, fail, linkProject, ok, readLines, tmpDir, type Call, type FakeRun, type FakeSession } from "./helpers.ts";
 
 type SchemaOf = (s: SessionSpec) => { properties: { class: { const: string }; classes: { items: { properties: { observations: { items: { enum: string[] } } } } } } };
 
@@ -30,7 +31,7 @@ function world({
   build,
   proveExit = () => 0,
   gateExit = 0,
-  status = " M .groundwork/rules/files.mjs\n",
+  status = " M src/app.ts\n",
 }: {
   observations?: string[];
   classify?: (s: SessionSpec) => unknown;
@@ -40,9 +41,9 @@ function world({
   status?: string;
 } = {}) {
   const repo = tmpDir();
-  fs.mkdirSync(path.join(repo, ".groundwork/observations"), { recursive: true });
-  fs.writeFileSync(path.join(repo, ".groundwork/config.jsonc"), CONFIG);
-  for (const source of observations) fs.copyFileSync(path.join(EXAMPLES, `observations/${source}.jsonl`), path.join(repo, `.groundwork/observations/${source}.jsonl`));
+  const store = linkProject(repo, CONFIG);
+  fs.mkdirSync(path.join(store, "observations"), { recursive: true });
+  for (const source of observations) fs.copyFileSync(path.join(EXAMPLES, `observations/${source}.jsonl`), path.join(store, `observations/${source}.jsonl`));
   const run: FakeRun = (program, args) => {
     if (args[0] === "scripts/wt.mjs" && args[1] === "new") {
       fs.mkdirSync(path.join(repo, ".claude/worktrees", args[2]), { recursive: true });
@@ -71,14 +72,18 @@ function world({
       rules: cls.fix.kind === "gate-rule" ? ["tsconfig-untouched"] : [],
       proof: "rules prove passed",
     };
+    if (cls.fix.kind === "gate-rule") {
+      fs.mkdirSync(path.join(s.cwd ?? "", ".groundwork/rules"), { recursive: true });
+      fs.writeFileSync(path.join(s.cwd ?? "", ".groundwork/rules/files.mjs"), `export default [{ id: "tsconfig-untouched" }];\n`);
+    }
     return { ...meta, structured: build ? build(s, fallback) : fallback };
   };
   const { io, calls, sessions } = fakeIo({ run, session });
-  return { repo, calls, sessions, io };
+  return { repo, store, calls, sessions, io };
 }
 
 const runTune = (opts: HarnessOptions, io: Io) => runHarness(tune, opts, io);
-const tuneDir = (repo: string) => path.join(repo, ".groundwork/rounds/tune");
+const tuneDir = (repo: string) => storePath(repo, "rounds", "tune");
 const cached = (roundDir: string): TuneCache => JSON.parse(fs.readFileSync(path.join(roundDir, "cache.json"), "utf8"));
 const touching = (calls: Call[]) => calls.filter((c) => c.program === "gh" || (c.program === "git" && ["add", "commit", "push"].includes(c.args[0])));
 
@@ -141,7 +146,7 @@ test("a classify answer that misuses keys gets one fresh session, told why, then
   assert.match(w.sessions[1].prompt, /rejected for:\n- gate:3f2a9c1:tsconfig-untouched:tsconfig\.json is in no class/);
 });
 
-test("a gate-rule class: fresh worktree, a build session, each rule proved, the gate, a PR into the base, one run line", async () => {
+test("a gate-rule class that also changes repo code: fresh worktree, a build session, each rule proved, the gate, a PR into the base, one run line", async () => {
   const w = world();
   const r = await runTune({ repo: w.repo, only: ["tsconfig-rewrite"] }, w.io);
   const [o] = r.lines as TuneLine[];
@@ -151,13 +156,23 @@ test("a gate-rule class: fresh worktree, a build session, each rule proved, the 
   assert.deepEqual([build.role, build.model, build.effort, build.cwd, build.env], ["dev", "opus", "xhigh", wt, { CHECK_BASE: "origin/staging" }]);
   assert.match(build.prompt, /- \(the fixture\) \{"at":"2026-11-12T17:04:11Z"/);
   const prove = w.calls.find((c) => c.args[1] === "rules") as Call;
-  assert.deepEqual([prove.program, ...prove.args], groundwork("rules", "prove", "tsconfig-untouched", "--json"));
+  assert.deepEqual([prove.program, ...prove.args], groundwork("rules", "prove", "tsconfig-untouched", "--json", "--dir", path.join(wt, ".groundwork/rules")));
   assert.equal(w.calls.find((c) => c.program === "npm")?.cwd, wt);
   const create = w.calls.find((c) => c.program === "gh") as Call;
   assert.deepEqual(create.args.slice(0, 6), ["pr", "create", "--base", "staging", "--head", "tune-tsconfig-rewrite"]);
   assert.match(create.args[create.args.indexOf("--body") + 1], /^- converting `tsconfig-rewrite`/);
   const [line] = readLines(path.join(tuneDir(w.repo), "runs.jsonl"));
   assert.deepEqual([line.class, line.fix, line.outcome, line.pr, line.observations.length, line.prove.pass, line.gate.pass], ["tsconfig-rewrite", "gate-rule", "pr-open", "https://github.com/o/r/pull/12", 2, true, true]);
+  assert.ok(w.calls.some((c) => c.args[0] === "scripts/wt.mjs" && c.args[1] === "rm" && c.args[2] === "tune-tsconfig-rewrite"));
+});
+
+test("a gate-rule class with no other change installs its rule into the store, opens no PR, and removes the worktree", async () => {
+  const w = world({ status: "" });
+  const r = await runTune({ repo: w.repo, only: ["tsconfig-rewrite"] }, w.io);
+  const [o] = r.lines as TuneLine[];
+  assert.deepEqual([o.outcome, o.pr, o.installed], ["rules-installed", undefined, ["files.mjs"]]);
+  assert.ok(fs.existsSync(path.join(w.store, "rules/files.mjs")));
+  assert.deepEqual(touching(w.calls), []);
   assert.ok(w.calls.some((c) => c.args[0] === "scripts/wt.mjs" && c.args[1] === "rm" && c.args[2] === "tune-tsconfig-rewrite"));
 });
 
@@ -198,7 +213,7 @@ test("misses a shipped class used are not offered again in the next round", asyn
   const w = world();
   await runTune({ repo: w.repo, only: ["tsconfig-rewrite"] }, w.io);
   const next = world();
-  fs.cpSync(path.join(w.repo, ".groundwork/rounds"), path.join(next.repo, ".groundwork/rounds"), { recursive: true });
+  fs.cpSync(path.join(w.store, "rounds"), path.join(next.store, "rounds"), { recursive: true });
   const remaining = CLASSES.classes.filter((c) => c.id !== "tsconfig-rewrite");
   const r = await runTune(
     { repo: next.repo },

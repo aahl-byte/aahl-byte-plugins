@@ -1,10 +1,13 @@
-// groundwork hook <event>: each session hook reads its JSON on stdin and does nothing in a repo without a config.
+// groundwork hook <event>: each session hook reads its JSON on stdin; the plugin's hooks do nothing in a repo without
+// a config, and the worktree hooks are installed only into adopted repos.
 import fs from "node:fs";
 import path from "node:path";
 import { checkoutRoot } from "./checkout.ts";
-import { CONFIG_FILE, readConfig } from "./config.ts";
+import { readConfig } from "./config.ts";
+import { hasConfig } from "./store.ts";
 import { stopHook } from "./gate/cli.ts";
 import { refusal, type ToolCall } from "./rules/guard.ts";
+import { gcInBackground, worktreeCreateHook, worktreeRemoveHook } from "./isolation/hooks.ts";
 
 type Hook = (input: Record<string, unknown>) => Promise<{ stdout?: string; stderr?: string; exit?: number }>;
 
@@ -12,13 +15,28 @@ const HOOKS: Record<string, Hook> = {
   "pre-tool-use": async (input) => {
     const call = input as ToolCall;
     const checkout = checkoutRoot(call.cwd ?? process.cwd());
-    if (!fs.existsSync(path.join(checkout, CONFIG_FILE))) return {};
+    if (!hasConfig(checkout)) return {};
     const why = refusal(call, checkout, readConfig(checkout), process.env.AGENT_TOOLS_ROLE);
     if (!why) return {};
     return { stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: why } }) };
   },
   stop: (input) => stopHook(input as { cwd?: string; session_id?: string }),
-  "session-start": async () => ({}),
+  "session-start": async (input) => {
+    gcInBackground(checkoutRoot((input.cwd as string | undefined) ?? process.cwd()));
+    return {};
+  },
+  // Claude Code makes no worktree when this hook fails, so a refusal exits 1 rather than passing silently.
+  "worktree-create": async (input) => {
+    try {
+      return { stdout: `${await worktreeCreateHook(input as { name: string; cwd: string })}\n` };
+    } catch (e) {
+      return { stderr: `groundwork wt: ${(e as Error).message}\n`, exit: 1 };
+    }
+  },
+  "worktree-remove": async (input) => {
+    worktreeRemoveHook(input as { worktree_path: string; cwd: string });
+    return {};
+  },
 };
 
 /** Runs one hook. A hook that throws prints why on stderr and exits 0, so a broken hook never stops a session. */
