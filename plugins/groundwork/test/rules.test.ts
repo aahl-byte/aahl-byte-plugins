@@ -84,6 +84,26 @@ test("a command rule is proven by running its command on each fixture written as
   assert.equal(proof.fails[0].message, "button without a data-testid");
 });
 
+test("a sample of several files proves a command rule that relates the files of one change", async () => {
+  const repo = gitRepo();
+  writeRules(repo, "testing.mjs", category(`[{
+    id: "no-mock-of-changed-module",
+    why: "A test that mocks the module its change edits never runs the edit.",
+    layer: "test",
+    kind: "command",
+    run: ["node", ${JSON.stringify(path.join(PLUGIN, "test/fixtures/mock-of-changed.mjs"))}],
+    finding: /^(?<file>[^:]+):(?<line>\\d+)\\s+(?<message>.+)$/,
+    fix: "test the edited module for real; mock only what the change leaves alone",
+    fixtures: {
+      fails: [{ files: [{ file: "lib/price.ts", text: "export const price = 2;" }, { file: "lib/price.test.ts", text: "jest.mock('./price');" }] }],
+      passes: [{ files: [{ file: "lib/price.ts", text: "export const price = 2;" }, { file: "lib/price.test.ts", text: "jest.mock('./tax');" }] }],
+    },
+  }]`));
+  const proof = await prove((await loadRules(repo)).rules[0], repo);
+  assert.equal(proof.ok, true, JSON.stringify(proof));
+  assert.equal(proof.fails[0].message, "mocks ./price, which this change edits");
+});
+
 test("a proof names the sample that came out wrong", async () => {
   const repo = gitRepo();
   const wrong = NO_ONLY.replace(`passes: [{ file: "a.test.ts", text: "test('x', () => {})" }]`, `passes: [{ file: "a.test.ts", text: "it.only('y', f)" }]`);

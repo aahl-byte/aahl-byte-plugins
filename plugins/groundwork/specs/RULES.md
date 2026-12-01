@@ -21,6 +21,9 @@ tags: [rules, ratchet]
   id, does not load; `rules list` and the gate's rules step name it.
 - **A rule** is one entry: its id, why, layer, kind, what it reads, its fix, and fixtures: the
   real violation that must fail and sanctioned code that must pass. `examples/rules/` has each kind.
+  A sample is one file's `{file, text}`, several files of one change as `{files: [{file, text}]}`
+  (for a rule that relates files, such as a test mocking a module the same change edits), or the
+  paths a change touches (`{changed}`) or adds (`{added}`).
 
   | Kind | Reads | Breaks when |
   |---|---|---|

@@ -4,8 +4,14 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { storePath } from "../store.ts";
 
-/** A fixture: one file's text, the files a change touches, or the files a change adds. */
-export type Sample = { file: string; text: string } | { changed: string[] } | { added: string[] };
+/** One file a fixture writes. */
+export type SampleFile = { file: string; text: string };
+
+/**
+ * A fixture: one file's text, several files a change writes together (for a rule that relates files, such as a test
+ * mocking a module the same change edits), the files a change touches, or the files a change adds.
+ */
+export type Sample = SampleFile | { files: SampleFile[] } | { changed: string[] } | { added: string[] };
 
 interface RuleCommon {
   id: string;

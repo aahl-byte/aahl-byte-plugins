@@ -40,16 +40,19 @@ async function runSample(rule: Rule, checkout: string, sample: Sample): Promise<
   }
 }
 
+/** The scope a sample stands for; the files it writes are all part of the one change, as the rule would see them. */
 function sampleScope(checkout: string, root: string, sample: Sample): Scope {
-  if ("text" in sample) {
-    const file = path.join(root, sample.file);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, sample.text);
-    const lines = sample.text.split("\n").map((text, i) => ({ file: sample.file, line: i + 1, text }));
-    return { checkout, root, files: [sample.file], lines, wholeFiles: true };
+  if ("changed" in sample || "added" in sample) {
+    const files = "changed" in sample ? sample.changed : sample.added;
+    return { checkout, root, files, lines: [], wholeFiles: true };
   }
-  const files = "changed" in sample ? sample.changed : sample.added;
-  return { checkout, root, files, lines: [], wholeFiles: true };
+  const written = "files" in sample ? sample.files : [sample];
+  for (const s of written) {
+    fs.mkdirSync(path.dirname(path.join(root, s.file)), { recursive: true });
+    fs.writeFileSync(path.join(root, s.file), s.text);
+  }
+  const lines = written.flatMap((s) => s.text.split("\n").map((text, i) => ({ file: s.file, line: i + 1, text })));
+  return { checkout, root, files: written.map((s) => s.file), lines, wholeFiles: true };
 }
 
 /** The proof as people read it: one line per sample, the wrong ones marked. */
