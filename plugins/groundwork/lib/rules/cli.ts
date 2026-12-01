@@ -1,7 +1,9 @@
 // groundwork rules and groundwork ratchet: the rules beside their enforcers, their proofs, and the baselines.
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { checkoutRoot } from "../checkout.ts";
+import { checkoutRoot, git } from "../checkout.ts";
+import { changeBase } from "../diff.ts";
+import { baseRefOf } from "../gate/cli.ts";
 import { readConfig } from "../config.ts";
 import { describeProof, prove, type Proof } from "./prove.ts";
 import { baselinedIds, describeRatchet, lowerBaselines, ratchetStatus, startBaseline } from "./ratchet.ts";
@@ -19,7 +21,9 @@ Rules live in category files in the project store's rules/ (~/.groundwork/<proje
 
 const RATCHET_HELP = `groundwork ratchet: violations counted by fingerprint against the store's baselines/
 
-  groundwork ratchet [--json]          each baselined rule against its baseline; exit 1 when a fingerprint is over
+  groundwork ratchet [--base <ref>] [--json]
+                                       each baselined rule against its baseline, or its count at the merge base with
+                                       <ref> (gate.base by default) when that is higher; exit 1 when a fingerprint is over
   groundwork ratchet --update          lower every baseline to what the repo holds now; a count never rises
   groundwork ratchet --start <id>      record a rule's existing violations as its first baseline; refused when it has one`;
 
@@ -50,7 +54,7 @@ export async function ratchetCommand(argv: string[]): Promise<number> {
     console.log(RATCHET_HELP);
     return 0;
   }
-  const parsed = await parse("ratchet", argv, { update: { type: "boolean" }, start: { type: "string" } });
+  const parsed = await parse("ratchet", argv, { update: { type: "boolean" }, start: { type: "string" }, base: { type: "string" } });
   if (typeof parsed === "number") return parsed;
   const { ctx, values } = parsed;
   const { checkout, cfg, registry, json } = ctx;
@@ -60,7 +64,10 @@ export async function ratchetCommand(argv: string[]): Promise<number> {
       console.log(json ? JSON.stringify(started, null, 2) : `${started.rule}: baseline of ${started.baseline} recorded in its category's baseline file`);
       return 0;
     }
-    const status = values.update ? await lowerBaselines(checkout, cfg, registry) : await ratchetStatus(checkout, cfg, registry);
+    // With no base that resolves (a repo with no remote yet), only the baselines count.
+    const mergeBase = changeBase(checkout, typeof values.base === "string" ? values.base : baseRefOf(checkout, cfg));
+    const base = git(checkout, ["rev-parse", "--verify", "--quiet", `${mergeBase}^{commit}`]) ?? undefined;
+    const status = values.update ? await lowerBaselines(checkout, cfg, registry) : await ratchetStatus(checkout, cfg, registry, base);
     console.log(json ? JSON.stringify(status, null, 2) : describeRatchet(status));
     return status.ok ? 0 : 1;
   } catch (e) {

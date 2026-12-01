@@ -1,11 +1,14 @@
 // The ratchet: a baselined rule's violations are counted by fingerprint across the repo, and a count may only fall.
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { git } from "../checkout.ts";
 import { linesOf, repoFiles } from "../diff.ts";
 import { matchesAny, violations, type Scope, type Violation } from "./evaluate.ts";
 import { baselinesDir, ruleById, type Registry, type Rule } from "./registry.ts";
+import { storePath } from "../store.ts";
 import type { Config } from "../types.ts";
 
 /** Where a fingerprint was last seen, as file:line, and how many times it occurs. */
@@ -21,11 +24,15 @@ interface BaselineFile {
   rules: Record<string, Record<string, Count>>;
 }
 
-/** A fingerprint found more times than its baseline allows; a new fingerprint has baseline 0. */
+/**
+ * A fingerprint found more times than allowed: the larger of its baseline and its count at the branch's merge base.
+ * A new fingerprint has both at 0.
+ */
 export interface Over {
   fingerprint: string;
   count: number;
   baseline: number;
+  atBase: number;
   seen: string[];
 }
 
@@ -49,21 +56,70 @@ export function fingerprint(v: Pick<Violation, "rule" | "code">): string {
   return `fp:${createHash("sha256").update(`${v.rule}\0${code}`).digest("hex").slice(0, 8)}`;
 }
 
-/** Each baselined rule's current counts against its baseline. */
-export async function ratchetStatus(checkout: string, cfg: Config, registry: Registry): Promise<RatchetStatus> {
+/**
+ * Each baselined rule's current counts against what it may hold. With `base`, the branch's merge base, a fingerprint
+ * may also hold as many as it had there, so a baseline lowered on another branch since this one started never fails it.
+ */
+export async function ratchetStatus(checkout: string, cfg: Config, registry: Registry, base?: string): Promise<RatchetStatus> {
   const baselines = readBaselines(checkout, cfg);
   const rules = registry.rules.filter((r) => baselines.has(r.id));
   const scope = repoScope(checkout, rules);
+  const atBase = base ? await countsAt(checkout, base, rules) : new Map<string, Record<string, number>>();
   const out: RuleStatus[] = [];
   for (const rule of rules) {
-    const base = baselines.get(rule.id)!;
+    const baseline = baselines.get(rule.id)!;
+    const then = atBase.get(rule.id) ?? {};
     const current = countByFingerprint(await violations(rule, scope));
     const over = [...current]
-      .filter(([fp, c]) => c.count > (base[fp]?.count ?? 0))
-      .map(([fp, c]) => ({ fingerprint: fp, count: c.count, baseline: base[fp]?.count ?? 0, seen: c.seen }));
-    out.push({ rule: rule.id, category: rule.category, baseline: total(base), current: total(Object.fromEntries(current)), over });
+      .map(([fp, c]) => ({ fingerprint: fp, count: c.count, baseline: baseline[fp]?.count ?? 0, atBase: then[fp] ?? 0, seen: c.seen }))
+      .filter((o) => o.count > Math.max(o.baseline, o.atBase));
+    out.push({ rule: rule.id, category: rule.category, baseline: total(baseline), current: total(Object.fromEntries(current)), over });
   }
   return { ok: out.every((r) => r.over.length === 0), rules: out };
+}
+
+/**
+ * Each rule's counts by fingerprint in the tree of commit `sha`, read from the store's cache when this version of the
+ * rule was counted there before; the tree is unpacked to a scratch folder only for rules not cached yet.
+ */
+async function countsAt(checkout: string, sha: string, rules: Rule[]): Promise<Map<string, Record<string, number>>> {
+  const commit = git(checkout, ["rev-parse", "--verify", "--quiet", `${sha}^{commit}`]);
+  if (!commit) throw new Error(`${sha} is not a commit in ${checkout}`);
+  const file = storePath(checkout, "cache", "ratchet", `${commit}.json`);
+  const cached: Record<string, Record<string, number>> = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+  const missing = rules.filter((r) => !(ruleKey(r) in cached));
+  if (missing.length) {
+    const tree = unpackTree(checkout, commit);
+    try {
+      const files = (git(checkout, ["ls-tree", "-r", "--name-only", commit]) ?? "").split("\n").filter(Boolean);
+      const globs = missing.flatMap((r) => (r.kind === "added-lines" ? r.files : []));
+      const lines = files.filter((f) => matchesAny(f, globs)).flatMap((f) => linesOf(tree, f));
+      const scope: Scope = { checkout, root: tree, files, lines, wholeFiles: true };
+      for (const rule of missing) {
+        const counts = countByFingerprint(await violations(rule, scope));
+        cached[ruleKey(rule)] = Object.fromEntries([...counts].map(([fp, c]) => [fp, c.count]));
+      }
+    } finally {
+      fs.rmSync(tree, { recursive: true, force: true });
+    }
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(cached));
+  }
+  return new Map(rules.map((r) => [r.id, cached[ruleKey(r)]]));
+}
+
+/** A rule's id plus a hash of everything it checks, so editing a rule counts it afresh. */
+function ruleKey(rule: Rule): string {
+  const body = JSON.stringify(rule, (_k, v) => (v instanceof RegExp ? v.toString() : v));
+  return `${rule.id}@${createHash("sha256").update(body).digest("hex").slice(0, 12)}`;
+}
+
+/** The commit's files in a scratch folder. */
+function unpackTree(checkout: string, commit: string): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "groundwork-ratchet-"));
+  const archive = execFileSync("git", ["archive", "--format=tar", commit], { cwd: checkout, maxBuffer: 1024 * 1024 * 1024 });
+  execFileSync("tar", ["-x", "-C", dir], { input: archive });
+  return dir;
 }
 
 /** Lowers each baselined rule's counts to what the repo holds now; a count never rises and a gone fingerprint drops out. */
@@ -157,7 +213,7 @@ export function describeRatchet(s: RatchetStatus): string {
   return s.rules
     .flatMap((r) => [
       `${r.rule}: ${r.current} now, baseline ${r.baseline}${r.over.length ? `, ${r.over.length} fingerprint(s) over` : ""}`,
-      ...r.over.map((o) => `  ${o.fingerprint} ${o.count} > ${o.baseline} at ${o.seen.join(", ")}`),
+      ...r.over.map((o) => `  ${o.fingerprint} ${o.count} > ${Math.max(o.baseline, o.atBase)} at ${o.seen.join(", ")}`),
     ])
     .join("\n");
 }

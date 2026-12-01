@@ -8,6 +8,7 @@ import { runCheck, type CheckReport } from "../lib/gate/check.ts";
 import { ledgerFile } from "../lib/observe/ledger.ts";
 import { startBaseline } from "../lib/rules/ratchet.ts";
 import { loadRules, rulesDir } from "../lib/rules/registry.ts";
+import { projectDir } from "../lib/store.ts";
 import { groundwork } from "../lib/rh.ts";
 import type { Config, GateStep } from "../lib/types.ts";
 import { linkProject, readLines, tmpDir } from "./helpers.ts";
@@ -65,6 +66,26 @@ test("a baselined rule moves to the ratchet: its old violations pass anywhere an
   const r = await check(repo, {}, ["rules", "ratchet"]);
   assert.deepEqual(failuresOf(r, "rules"), []);
   assert.deepEqual(failuresOf(r, "ratchet").map((f) => [f.rule, f.file, f.line]), [["no-focused-tests", "new.test.ts", 1]]);
+});
+
+test("a fingerprint may hold its count at the merge base, so a baseline lowered elsewhere never fails this branch", async () => {
+  const repo = gatedRepo({});
+  fs.writeFileSync(path.join(repo, "two.test.ts"), "test.only('two', f)\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "two focused tests");
+  await startBaseline(repo, {}, await loadRules(repo), "no-focused-tests");
+  git(repo, "checkout", "-q", "-b", "feature");
+  fs.writeFileSync(path.join(repo, "feature.ts"), "export const x = 1;\n");
+
+  const baselines = path.join(projectDir(repo), "baselines/testing.json");
+  const lowered = JSON.parse(fs.readFileSync(baselines, "utf8"));
+  for (const counts of Object.values(lowered.rules["no-focused-tests"]) as { count: number }[]) counts.count = 0;
+  fs.writeFileSync(baselines, JSON.stringify(lowered));
+
+  assert.equal((await check(repo, {}, ["ratchet"])).ok, true, "main's two focused tests are allowed by the merge base");
+  fs.writeFileSync(path.join(repo, "three.test.ts"), "test.only('three', f)\n");
+  const r = await check(repo, {}, ["ratchet"]);
+  assert.deepEqual(failuresOf(r, "ratchet").map((f) => f.file), ["three.test.ts"]);
 });
 
 test("lint gets only the changed files gate.files lets through, skips with none, and a failure carries its output and fix", async () => {

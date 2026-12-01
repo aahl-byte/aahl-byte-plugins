@@ -122,7 +122,7 @@ async function ruleStep(step: GateStep, checkout: string, cfg: Config, change: C
   if (step === "testCost") {
     return checkGuards(checkout, cfg, change.added).map((f) => ({ rule: `tests-${f.guard}`, file: f.file, line: f.line, message: `adds: ${f.text}`, fix: f.fix }));
   }
-  if (step === "ratchet") return ratchetFailures(checkout, cfg, registry);
+  if (step === "ratchet") return ratchetFailures(checkout, cfg, registry, change.base);
   const problems: Failure[] = registry.problems.map((p) => ({ rule: "rules", message: p, fix: "fix the entry in .groundwork/rules/; groundwork rules list names each problem" }));
   // A baselined rule is the ratchet's: its existing violations may move, so it is counted across the repo instead.
   const baselined = baselinedIds(checkout, cfg);
@@ -134,8 +134,8 @@ async function ruleStep(step: GateStep, checkout: string, cfg: Config, change: C
   return [...problems, ...found];
 }
 
-async function ratchetFailures(checkout: string, cfg: Config, registry: Registry): Promise<StepOutcome> {
-  const status = await ratchetStatus(checkout, cfg, registry);
+async function ratchetFailures(checkout: string, cfg: Config, registry: Registry, base: string): Promise<StepOutcome> {
+  const status = await ratchetStatus(checkout, cfg, registry, base);
   if (!status.rules.length) return { skipped: "no rule has a baseline" };
   return status.rules.flatMap((r) =>
     r.over.map((o) => {
@@ -144,7 +144,7 @@ async function ratchetFailures(checkout: string, cfg: Config, registry: Registry
         rule: r.rule,
         ...(file ? { file } : {}),
         ...(line ? { line: Number(line) } : {}),
-        message: `${o.count} of ${o.fingerprint} against a baseline of ${o.baseline}, at ${o.seen.join(", ")}`,
+        message: `${o.count} of ${o.fingerprint} where ${Math.max(o.baseline, o.atBase)} are allowed (baseline ${o.baseline}, ${o.atBase} at the merge base), at ${o.seen.join(", ")}`,
         fix: registry.rules.find((x) => x.id === r.rule)?.fix ?? "fix the new violation",
       };
     }),
