@@ -1,6 +1,7 @@
 // The gate: runs the configured steps on a change and names the fix for every failure.
 import path from "node:path";
 import fs from "node:fs";
+import { git } from "../checkout.ts";
 import { readChange, type Change } from "../diff.ts";
 import { gateEnv, PLUGIN, tail } from "../rh.ts";
 import { violations } from "../rules/evaluate.ts";
@@ -32,11 +33,17 @@ export interface StepResult {
   failures?: Failure[];
 }
 
-/** What `groundwork check --json` prints. `ok` is true only when every step is. */
+/**
+ * What `groundwork check --json` prints. `ok` is true only when every step is. `head` is the commit judged; a pass
+ * holds for that commit only when `dirty` is false, since uncommitted changes were judged with it.
+ */
 export interface CheckReport {
   version: typeof CHECK_VERSION;
   ok: boolean;
   base: string;
+  baseSha: string | null;
+  head: string | null;
+  dirty: boolean;
   files: string[];
   steps: StepResult[];
 }
@@ -86,7 +93,16 @@ export async function runCheck(checkout: string, cfg: Config, opts: CheckOptions
   const ran = await Promise.all(commandSteps.map((step) => timed(step, () => commandStep(step, checkout, cfg, change, opts))));
   for (const r of ran) results.set(r.step, r);
   const steps = opts.steps.map((s) => results.get(s)!);
-  return { version: CHECK_VERSION, ok: steps.every((s) => s.ok), base: opts.baseRef, files: change.files, steps };
+  return {
+    version: CHECK_VERSION,
+    ok: steps.every((s) => s.ok),
+    base: opts.baseRef,
+    baseSha: git(checkout, ["rev-parse", "--verify", "--quiet", `${opts.base}^{commit}`]),
+    head: git(checkout, ["rev-parse", "--verify", "--quiet", "HEAD"]),
+    dirty: git(checkout, ["status", "--porcelain", "--untracked-files=normal"]) !== null,
+    files: change.files,
+    steps,
+  };
 }
 
 async function timed(step: GateStep, run: () => Promise<StepOutcome>): Promise<StepResult> {

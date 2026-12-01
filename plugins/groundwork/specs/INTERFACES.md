@@ -46,7 +46,9 @@ branch on it. `examples/output/check.json` is a sample.
 |---|---|
 | `version` | 1; it rises only when a field changes meaning or goes away, never for an added field |
 | `ok` | true only when every step is |
-| `base`, `files` | the ref the change is measured from, and the files it adds or modifies |
+| `base`, `baseSha` | the ref the change is measured from, and the commit it resolved to (the merge base with HEAD) |
+| `head`, `dirty` | the commit judged, and whether the working tree held uncommitted changes; a pass holds for `head` only when `dirty` is false |
+| `files` | the files the change adds or modifies |
 | `steps[]` | each step in the configured order: `step`, `ok`, `ms`, `skipped` (why a step with nothing to read passed), `failures` |
 | `failures[]` | `rule` (a rule id, or the step's name for a repo command), `file` and `line` when known, `message`, and `fix` |
 

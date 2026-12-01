@@ -2,6 +2,9 @@
   "version": 1,
   "ok": false,
   "base": "origin/staging",
+  "baseSha": "d19133b8c0a4e7f2b6a1c9e3f5d7b2a4c6e8f0a1",
+  "head": "3f2a9c1e5b7d9f1a3c5e7b9d1f3a5c7e9b1d3f5a",
+  "dirty": false,
   "files": ["src/lib/status.ts", "e2e/status-rules.spec.ts"],
   "steps": [
     {

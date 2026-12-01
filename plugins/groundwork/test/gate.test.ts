@@ -90,7 +90,7 @@ test("a step the config cannot run fails with the fix, and the report keeps the 
   assert.match(failuresOf(r, "doors")[0].fix, /groundwork install --part doors/);
 });
 
-test("the CLI prints the versioned report, records each failure once, and exits 0, 1 or 2", () => {
+test("the CLI prints the versioned report with the head it judged, records each failure once, and exits 0, 1 or 2", () => {
   const cfg: Config = { gate: { steps: ["rules"] } };
   const repo = gatedRepo(cfg);
   const [node, cli] = groundwork();
@@ -101,6 +101,7 @@ test("the CLI prints the versioned report, records each failure once, and exits 
   assert.equal(failed.status, 1);
   const report = JSON.parse(failed.stdout) as CheckReport;
   assert.deepEqual([report.version, report.ok, report.base, report.steps.map((s) => s.step)], [1, false, "main", ["rules"]]);
+  assert.deepEqual([report.head, report.baseSha, report.dirty], [git(repo, "rev-parse", "HEAD"), git(repo, "rev-parse", "main"), true]);
   run("--json", "--base", "main");
   assert.deepEqual(readLines(ledgerFile(repo, "gate")).map((o) => [o.rule, o.file, o.line]), [["no-focused-tests", "new.test.ts", 1]]);
   assert.equal(run("--steps", "rules,nope").status, 2);
