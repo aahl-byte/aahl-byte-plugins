@@ -127,6 +127,17 @@ test("an entry missing a field, of an unknown kind, or reusing an id is a proble
   assert.match(registry.problems.join("\n"), /c\.mjs: exports no `rules` list/);
 });
 
+test("a command rule's findings are fingerprinted by the code on their line, not by their shared message", async () => {
+  const repo = gitRepo();
+  writeRules(repo, "testing.mjs", category(`[${TESTIDS}]`));
+  write(repo, "components/A.tsx", "<button onClick={save}>Save</button>\n<button onClick={close}>Close</button>\n");
+  write(repo, "components/B.tsx", "<button onClick={save}>Save</button>\n");
+  const started = await startBaseline(repo, {}, await loadRules(repo), "interactive-testids");
+  assert.equal(started.baseline, 3);
+  const counts = Object.values(JSON.parse(fs.readFileSync(path.join(projectDir(repo), "baselines/testing.json"), "utf8")).rules["interactive-testids"]) as { count: number }[];
+  assert.deepEqual(counts.map((c) => c.count).sort(), [1, 2], "two distinct buttons, the Save one twice");
+});
+
 test("the ratchet counts by fingerprint, so moved code keeps its count, a new violation is over, and --update only lowers", async () => {
   const repo = gitRepo();
   const cfg: Config = {};

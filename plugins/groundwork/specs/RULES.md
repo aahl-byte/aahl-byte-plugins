@@ -40,7 +40,8 @@ tags: [rules, ratchet]
   scratch folder so a command rule reads it as a file. `--dir` proves a staged copy of the rules,
   such as a tune worktree's.
 - **The ratchet** counts a baselined rule's violations across the repo by fingerprint (rule id plus a
-  hash of the offending code with whitespace collapsed), so a fix may move code across files. A
+  hash of the offending code with whitespace collapsed; for a command rule, the code on the line its
+  finding names), so a fix may move code across files. A
   fingerprint fails when it holds more than both its baseline and its count at the branch's merge
   base, so a baseline lowered on one branch never fails another that started before it. Counts at a
   commit are cached in the store's `cache/ratchet/`, per version of each rule. A baselined rule leaves the gate's rules step for the ratchet

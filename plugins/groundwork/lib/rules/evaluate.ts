@@ -1,4 +1,5 @@
 // Runs one rule over a set of files and lines, and says where it is broken.
+import fs from "node:fs";
 import path from "node:path";
 import { runProgram } from "../sessions.ts";
 import { tail } from "../rh.ts";
@@ -59,6 +60,15 @@ async function commandViolations(rule: CommandRule, scope: Scope): Promise<Viola
   const r = await runProgram(program, [...args, ...files.map((f) => path.join(scope.root, f))], { cwd: scope.checkout, timeoutMs: COMMAND_TIMEOUT_MS });
   const inView = new Set(files);
   const found: Violation[] = [];
+  const read = new Map<string, string[]>();
+  /** A finding's line as the file holds it, so its fingerprint is the code, not a message many findings share. */
+  const lineOnDisk = (file: string, line: number): string | undefined => {
+    if (!read.has(file)) {
+      const abs = path.join(scope.root, file);
+      read.set(file, fs.existsSync(abs) ? fs.readFileSync(abs, "utf8").split("\n") : []);
+    }
+    return read.get(file)![line - 1];
+  };
   for (const out of `${r.stdout}\n${r.stderr}`.split("\n")) {
     const g = rule.finding.exec(out)?.groups;
     if (!g?.file) continue;
@@ -68,7 +78,7 @@ async function commandViolations(rule: CommandRule, scope: Scope): Promise<Viola
     const added = scope.lines.find((l) => l.file === file && l.line === line);
     if (!scope.wholeFiles && line && !added) continue;
     const message = g.message ?? out.trim();
-    const code = added?.text ?? message;
+    const code = added?.text ?? (line ? lineOnDisk(file, line) : undefined) ?? message;
     found.push({ rule: rule.id, file, ...(line ? { line } : {}), message, code });
   }
   if (!found.length && r.exit !== 0) {
