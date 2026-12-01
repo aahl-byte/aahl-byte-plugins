@@ -137,7 +137,7 @@ test("assess counts the files Jest selects, less its ignores, and reads reporter
   assert.equal(viaScript.testCosts.unitFiles, 3);
   assert.deepEqual(viaScript.testCosts.junit.unit, true);
   assert.deepEqual(viaScript.testCosts.timeline.unit, false);
-  assert.deepEqual(viaScript.commands.testRelated, ["npx", "jest", "--ci", "--findRelatedTests"]);
+  assert.deepEqual(viaScript.commands.testRelated, ["npx", "jest", "--ci", "--passWithNoTests", "--findRelatedTests"]);
   assert.ok(viaScript.todo.some((t) => t.startsWith("jest.config.ts lacks a JUnit or groundwork timeline reporter")));
 
   const reporters = { reporters: ["default", "jest-junit", "<rootDir>/.groundwork/timing/jest.mjs"] };
@@ -156,18 +156,36 @@ test("init tells a Jest repo how to add jest-junit and groundwork's Jest reporte
   assert.ok(text.split("\n").every((l) => l.length <= 100), "every line fits in 100 columns");
 });
 
+/** The config with the commented-out `key` section uncommented, as a person opting in would. */
+function optIn(text: string, key: string): string {
+  const lines = text.split("\n");
+  const start = lines.indexOf(`  // ${JSON.stringify(key)}: {`);
+  const end = lines.indexOf("  // },", start);
+  assert.ok(start >= 0 && end > start, `${key} is written commented out`);
+  return lines.map((l, i) => (i >= start && i <= end ? l.replace(/^ {2}\/\/ /, "  ") : l)).join("\n");
+}
+
 test("init's config parses, points run at the repo's own scripts, and marks each guess TODO", () => {
   const text = configText(assess(nextRepo()));
   const cfg = parseJsonc(text) as Config;
   assert.deepEqual(cfg.gate?.run, ["node", "scripts/check.mjs"]);
-  assert.deepEqual(cfg.worktrees?.run?.new, ["node", "scripts/wt.mjs", "new", "{name}", "--base", "{base}"]);
+  assert.deepEqual(cfg.gate?.steps, ["rules", "ratchet", "testCost", "typecheck", "lint", "testRelated"]);
   assert.deepEqual(cfg.commands?.typecheck, ["npx", "tsc", "--noEmit"]);
   assert.equal(cfg.rules, undefined);
   const todos = text.split("\n").filter((l) => l.trim().startsWith(TODO_MARK));
   assert.ok(todos.some((t) => t.includes("typecheck")));
   assert.ok(todos.some((t) => t.includes("origin/staging also exists")));
-  assert.ok(todos.some((t) => t.includes("confirm scripts/wt.mjs")));
   assert.ok(text.split("\n").every((l) => l.length <= 100), "every line fits in 100 columns");
+});
+
+test("init writes worktrees commented out under a TODO, and uncommenting it turns them on with their own TODOs", () => {
+  const text = configText(assess(nextRepo()));
+  assert.equal((parseJsonc(text) as Config).worktrees, undefined);
+  assert.ok(text.split("\n").some((l) => l.trim().startsWith(TODO_MARK) && l.includes("worktrees are opt-in")));
+
+  const on = optIn(text, "worktrees");
+  assert.deepEqual((parseJsonc(on) as Config).worktrees?.run?.new, ["node", "scripts/wt.mjs", "new", "{name}", "--base", "{base}"]);
+  assert.ok(on.split("\n").some((l) => l.trim().startsWith(TODO_MARK) && l.includes("confirm scripts/wt.mjs")));
 });
 
 test("install makes the store's record folders and git-ignores the in-repo build cache, and a rerun keeps both", () => {
@@ -198,7 +216,7 @@ test("doctor: no config, unsettled TODOs, and a settled install that runs the re
   writeConfig(repo, text);
   const fresh = doctor(repo);
   assert.equal(fresh.ok, false);
-  assert.match(fresh.parts[0].fix ?? "", /settle the 7 TODOs/);
+  assert.match(fresh.parts[0].fix ?? "", /settle the 5 TODOs/);
   assert.equal(fresh.parts.find((p) => p.part === "records")?.state, "broken");
 
   const cfg = parseJsonc(settled(text)) as Config;
@@ -215,7 +233,7 @@ test("doctor: no config, unsettled TODOs, and a settled install that runs the re
   assert.deepEqual(state, {
     config: "on",
     commands: "on",
-    worktrees: "on",
+    worktrees: "off",
     gate: "on",
     "pre-push hook": "on",
     timing: "on",

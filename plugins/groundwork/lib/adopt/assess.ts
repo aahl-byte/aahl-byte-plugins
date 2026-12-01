@@ -225,7 +225,7 @@ function nodeCommands(pm: PackageManager | null, scripts: Record<string, string>
     typecheck: script(TYPECHECK_SCRIPTS.find((s) => scripts[s])),
     lint: script("lint"),
     test: scripts.test ? (runner === "npm" ? ["npm", "test"] : run("test")) : null,
-    testRelated: unit === "vitest" ? ["npx", "vitest", "related", "--run"] : unit === "jest" ? ["npx", "jest", "--ci", "--findRelatedTests"] : null,
+    testRelated: unit === "vitest" ? ["npx", "vitest", "related", "--run"] : unit === "jest" ? ["npx", "jest", "--ci", "--passWithNoTests", "--findRelatedTests"] : null,
     e2e: script(e2eScript),
   };
 }

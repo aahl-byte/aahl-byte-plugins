@@ -27,11 +27,18 @@ tags: [adopt]
 
 `/groundwork:adopt` runs the four in order and settles each TODO with the person.
 
-- **Init turns on only what runs.** It writes `commands`, `e2e`, `tests`, `worktrees`, `gate` and,
-  with a `.TODO` store, `questions`. A repo's own `scripts/wt.*` and `scripts/check.*` become
+- **Init turns on only what runs.** It writes `commands`, `e2e`, `tests`, `gate` and, with a
+  `.TODO` store, `questions`. A repo's own `scripts/wt.*` and `scripts/check.*` become
   `worktrees.run` and `gate.run`, and the base, port variable and gate base variable those scripts
   name beat a guess from git. Rules, guard, observe, doors and cleanup stay off until a person adds
   their sections.
+- **Worktrees are opt-in.** Init writes the `worktrees` section commented out under a TODO, since
+  turning it on makes the guard refuse `git worktree add`, `git stash` and `pkill` in every session.
+  Uncommenting it brings its own TODOs live.
+- **Init's `gate.steps` start with `rules` and `ratchet`**, then `testCost` when `tests` is on, then
+  typecheck, lint and testRelated as the repo has them.
+- **Jest's `testRelated` passes `--passWithNoTests`**, so a change no test imports passes.
+  `vitest related --run` already exits 0 when it finds no related test.
 - **Assess reads the tests before anything runs:** test files per layer, e2e tests, whether each
   runner writes a JUnit report and a groundwork timeline, and the standing costs the test guards
   would refuse today. A runner's reporters count whether its config or its package script names

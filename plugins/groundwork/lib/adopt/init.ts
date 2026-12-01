@@ -15,24 +15,31 @@ interface Section {
   key: string;
   about: string[];
   fields: Field[];
+  /** set for a section init writes commented out: the TODO telling a person how to turn it on */
+  optIn?: string;
 }
 
 const LINE_WIDTH = 100;
 
-/** The config text for the assessed repo. Parts with no section are off; the header names them. */
+/**
+ * The config text for the assessed repo. Parts with no section are off; the header names them. Opt-in
+ * sections come first, commented out, so uncommenting one leaves the JSON valid.
+ */
 export function configText(a: Assessment): string {
   const sections = [commandsSection(a), e2eSection(a), testsSection(a), worktreesSection(a), gateSection(a), questionsSection(a)].filter(
     (s): s is Section => s !== null,
   );
-  const on = new Set(sections.map((s) => s.key));
-  const off = ["rules", "guard", "observe", "doors", "cleanup", "questions"].filter((k) => !on.has(k));
+  const optIns = sections.filter((s) => s.optIn);
+  const live = sections.filter((s) => !s.optIn);
+  const on = new Set(live.map((s) => s.key));
+  const off = ["worktrees", "rules", "guard", "observe", "doors", "cleanup", "questions"].filter((k) => !on.has(k));
   const header = [
     `// groundwork config for ${a.repo}, written by groundwork init from the assessment.`,
     "// Settle each TODO, then run groundwork install and groundwork doctor.",
     `// Off because their sections are absent: ${off.join(", ")}.`,
     "// Add a section to turn a part on.",
   ];
-  return [...header, "{", sections.map(renderSection).join(",\n"), "}", ""].join("\n");
+  return [...header, "{", ...optIns.map(renderOptIn), live.map(renderSection).join(",\n"), "}", ""].join("\n");
 }
 
 function commandsSection(a: Assessment): Section {
@@ -167,19 +174,26 @@ function worktreesSection(a: Assessment): Section {
       "it. `groundwork wt gc` removes a worktree once its work is in a merge target, or after",
       "idleDays idle.",
       ...(script ? [`\`run\` replaces groundwork wt with the repo's own ${script}.`] : []),
+      "While this section is on, the guard refuses git worktree add and remove, git stash and pkill",
+      "in every session's Bash.",
     ],
     fields,
+    optIn: "worktrees are opt-in; uncomment the section below to turn them on",
   };
 }
 
 function gateSection(a: Assessment): Section {
   const hasTypecheck = a.commands.typecheck !== null || a.stack.language === "typescript";
+  const suites = (["test", "e2e"] as const).filter((s) => a.commands[s]);
+  // The rule steps lead, as in check's default steps; testCost runs while the tests section is on.
   const steps = [
+    "rules",
+    "ratchet",
+    ...(suites.length ? ["testCost"] : []),
     ...(hasTypecheck ? ["typecheck"] : []),
     ...(a.commands.lint ? ["lint"] : []),
     a.commands.testRelated ? "testRelated" : "test",
   ];
-  const suites = (["test", "e2e"] as const).filter((s) => a.commands[s]);
   const fields: Field[] = [
     { ...baseField(a), key: "base" },
     { key: "steps", value: steps },
@@ -223,21 +237,32 @@ function baseField(a: Assessment): Omit<Field, "key"> {
 }
 
 function renderSection(s: Section): string {
-  const about = s.about.map((l) => `  // ${l}`);
-  const oneLine = `  ${JSON.stringify(s.key)}: ${inline(Object.fromEntries(s.fields.map((f) => [f.key, f.value])))}`;
-  if (s.fields.length === 1 && !s.fields[0].todo && oneLine.length <= LINE_WIDTH) return [...about, oneLine].join("\n");
-  const fields = s.fields.map((f) => [...(f.todo ? [`    ${TODO_MARK} ${f.todo}`] : []), `    ${JSON.stringify(f.key)}: ${render(f.value, 4)}`].join("\n"));
-  return [...about, `  ${JSON.stringify(s.key)}: {`, fields.join(",\n"), "  }"].join("\n");
+  return [...s.about.map((l) => `  // ${l}`), sectionBody(s, LINE_WIDTH)].join("\n");
 }
 
-/** A value on one line when it fits, else one entry per line at `indent`. */
-function render(value: unknown, indent: number): string {
+const COMMENTED = "// ";
+
+/** An opt-in section: its about, the TODO that says how to turn it on, then its body commented out. */
+function renderOptIn(s: Section): string {
+  const body = `${sectionBody(s, LINE_WIDTH - COMMENTED.length)},`.split("\n").map((l) => `  ${COMMENTED}${l.slice(2)}`);
+  return [...s.about.map((l) => `  // ${l}`), `  ${TODO_MARK} ${s.optIn}`, ...body].join("\n");
+}
+
+function sectionBody(s: Section, width: number): string {
+  const oneLine = `  ${JSON.stringify(s.key)}: ${inline(Object.fromEntries(s.fields.map((f) => [f.key, f.value])))}`;
+  if (s.fields.length === 1 && !s.fields[0].todo && oneLine.length <= width) return oneLine;
+  const fields = s.fields.map((f) => [...(f.todo ? [`    ${TODO_MARK} ${f.todo}`] : []), `    ${JSON.stringify(f.key)}: ${render(f.value, 4, width)}`].join("\n"));
+  return [`  ${JSON.stringify(s.key)}: {`, fields.join(",\n"), "  }"].join("\n");
+}
+
+/** A value on one line when it fits in `width`, else one entry per line at `indent`. */
+function render(value: unknown, indent: number, width: number): string {
   const flat = inline(value);
-  if (indent + flat.length <= LINE_WIDTH || value === null || typeof value !== "object") return flat;
+  if (indent + flat.length <= width || value === null || typeof value !== "object") return flat;
   const pad = " ".repeat(indent + 2);
   const close = " ".repeat(indent);
-  if (Array.isArray(value)) return `[\n${value.map((v) => pad + render(v, indent + 2)).join(",\n")}\n${close}]`;
-  const entries = Object.entries(value).map(([k, v]) => `${pad}${JSON.stringify(k)}: ${render(v, indent + 2)}`);
+  if (Array.isArray(value)) return `[\n${value.map((v) => pad + render(v, indent + 2, width)).join(",\n")}\n${close}]`;
+  const entries = Object.entries(value).map(([k, v]) => `${pad}${JSON.stringify(k)}: ${render(v, indent + 2, width)}`);
   return `{\n${entries.join(",\n")}\n${close}}`;
 }
 
