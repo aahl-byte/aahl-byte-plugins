@@ -6,7 +6,7 @@ import path from "node:path";
 import { assess } from "../lib/adopt/assess.ts";
 import { doctor } from "../lib/adopt/doctor.ts";
 import { TODO_MARK, configText } from "../lib/adopt/init.ts";
-import { installHooks, installRecords, installRules, installTiming, partsOn } from "../lib/adopt/install.ts";
+import { installDoors, installHooks, installRecords, installRules, installTiming, partsOn } from "../lib/adopt/install.ts";
 import { runSuite } from "../lib/tests/suites.ts";
 import { parseJsonc } from "../lib/config.ts";
 import type { Config } from "../lib/types.ts";
@@ -195,6 +195,17 @@ test("install makes the store's record folders and git-ignores the in-repo build
   assert.ok(folders.every((f) => fs.existsSync(f)));
   assert.deepEqual(installRecords(repo), [...folders.map((p) => ({ path: p, did: "kept" })), { path: ".gitignore", did: "kept" }]);
   assert.equal(fs.readFileSync(path.join(repo, ".gitignore"), "utf8"), ".env*\n.TODO\n.groundwork/cache/\n");
+});
+
+test("install's doors part writes the cleanup configs only while cleanup is on", () => {
+  const off = nextRepo();
+  assert.equal(installDoors(off, { doors: {} }), 0);
+  assert.ok(fs.existsSync(path.join(off, "doors/config.json")));
+  assert.ok(!fs.existsSync(path.join(off, "cleanup")));
+
+  const on = nextRepo();
+  assert.equal(installDoors(on, { doors: {}, cleanup: {} }), 0);
+  assert.ok(fs.existsSync(path.join(on, "cleanup/config.json")));
 });
 
 test("install makes the store's rules folders only when the config has a rules section", () => {

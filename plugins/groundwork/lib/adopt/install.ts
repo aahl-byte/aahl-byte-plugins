@@ -66,11 +66,15 @@ function makeFolder(dir: string): Step {
   return { path: dir, did: "wrote" };
 }
 
-/** Runs `groundwork doors install`, which keeps every door file that exists. Returns its exit code. */
+/**
+ * Runs `groundwork doors install`, which keeps every door file that exists, adding the cleanup configs while cleanup
+ * is on. Returns its exit code.
+ */
 export function installDoors(repo: string, cfg: Config): number {
   const script = path.resolve(import.meta.dirname, "..", "doors", "install.mjs");
   const helper = cfg.doors?.helper ? ["--helper", cfg.doors.helper] : [];
-  return spawnSync(process.execPath, [script, "--repo", repo, ...helper], { stdio: "inherit" }).status ?? 1;
+  const cleanup = cfg.cleanup ? ["--cleanup"] : [];
+  return spawnSync(process.execPath, [script, "--repo", repo, ...helper, ...cleanup], { stdio: "inherit" }).status ?? 1;
 }
 
 /** Writes groundwork's span helper and timeline reporters, replacing older copies so every repo runs the current ones. */

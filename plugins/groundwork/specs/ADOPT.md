@@ -49,7 +49,8 @@ tags: [adopt]
 - **A TODO is settled by deleting its line.** Doctor reports the config broken while any remains.
 - **Install scaffolds four parts.** `records` adds groundwork's local records and build cache to
   `.gitignore`; `hooks` writes the pre-push hook that runs `gate.prePush`'s suites; `rules` makes the
-  rules and baselines folders; `doors` runs `groundwork doors install`. `--part` runs one.
+  rules and baselines folders; `doors` runs `groundwork doors install`, with `--cleanup` while
+  `cleanup` is on. `--part` runs one.
 - **A part whose engine is not built** is off while its section is absent and broken while it is
   present. Until `groundwork check` and `groundwork wt` are built, the gate and worktrees are on only
   through `gate.run` and `worktrees.run`, and `gate.prePush` may name only suites.
