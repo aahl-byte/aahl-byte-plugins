@@ -7,7 +7,7 @@ import { prove } from "../lib/rules/prove.ts";
 import { lowerBaselines, ratchetStatus, startBaseline } from "../lib/rules/ratchet.ts";
 import { loadRules, ruleById, rulesDir } from "../lib/rules/registry.ts";
 import { projectDir } from "../lib/store.ts";
-import { refusal } from "../lib/rules/guard.ts";
+import { enforcedPaths, refusal } from "../lib/rules/guard.ts";
 import type { Config } from "../lib/types.ts";
 import { PLUGIN, linkProject, tmpDir } from "./helpers.ts";
 
@@ -145,6 +145,22 @@ test("the guard always refuses edits in the project store, and with a guard sect
   assert.equal(edit("src/app.ts"), null);
   assert.match(refusal({ tool_name: "Edit", tool_input: { file_path: path.join(store, "config.jsonc") }, cwd: repo }, repo, {}, undefined) ?? "", /project store/, "the store is protected without a guard section");
   assert.equal(refusal({ tool_name: "Edit", tool_input: { file_path: "scripts/check.mjs" }, cwd: repo }, repo, {}, undefined), null);
+});
+
+test("with a guard section, the doors, test configs, hooks and every command rule's script are enforcement files", async () => {
+  const repo = gitRepo();
+  fs.mkdirSync(path.join(repo, "scripts"));
+  fs.writeFileSync(path.join(repo, "scripts/lint-testids.mjs"), "");
+  writeRules(repo, "testing.mjs", category(`[${TESTIDS.replace(JSON.stringify(LINT_TESTIDS), '"scripts/lint-testids.mjs"')}]`));
+  const enforced = enforcedPaths(repo, await loadRules(repo));
+  const cfg: Config = { guard: { protect: [{ path: "jest.config.ts", editableBy: ["tune-build"] }] } };
+  const edit = (file: string, c: Config = cfg, role?: string) => refusal({ tool_name: "Write", tool_input: { file_path: file }, cwd: repo }, repo, c, role, enforced);
+  for (const file of ["scripts/lint-testids.mjs", "doors/flags.json", "e2e/playwright.config.ts", ".claude/settings.json", ".groundwork/timing/vitest.mjs"]) {
+    assert.match(edit(file) ?? "", /is an enforcement file/, file);
+  }
+  assert.equal(edit("jest.config.ts", cfg, "tune-build"), null, "a protect entry's editableBy opens an enforcement file to its role");
+  assert.equal(edit("scripts/other.mjs"), null);
+  assert.equal(edit("doors/flags.json", {}), null, "without a guard section only the store is protected");
 });
 
 test("the Bash guard refuses what the parts that are on replace, and lets the rest run", () => {

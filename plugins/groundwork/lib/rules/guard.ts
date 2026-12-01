@@ -1,7 +1,9 @@
 // The guard: refuses edits to enforcement files, and Bash commands the repo has a better tool for, naming the tool.
+import fs from "node:fs";
 import path from "node:path";
 import { mainCheckout } from "../checkout.ts";
 import { projectDir } from "../store.ts";
+import type { Registry } from "./registry.ts";
 import type { Config } from "../types.ts";
 
 /** What a PreToolUse hook is given; only these fields are read. */
@@ -13,9 +15,35 @@ export interface ToolCall {
 
 const EDIT_TOOLS = new Set(["Edit", "Write", "MultiEdit", "NotebookEdit"]);
 
-/** Why the call is refused, or null when it may run. `role` is the agent-tools role the session runs under, if any. */
-export function refusal(call: ToolCall, checkout: string, cfg: Config, role: string | undefined): string | null {
-  if (call.tool_name && EDIT_TOOLS.has(call.tool_name)) return editRefusal(call, checkout, cfg, role);
+/** A repo path the gate depends on, and why; `path` is a file, a glob, or a folder ending in /. */
+export interface Enforced {
+  path: string;
+  why: string;
+}
+
+/** In-repo files every adopted repo's gate depends on: the doors, the timing reporters, the hooks and the test configs. */
+const ENFORCED: Enforced[] = [
+  { path: "doors/", why: "the doors and flags the gate checks" },
+  { path: ".groundwork/timing/", why: "the reporters that time every test run" },
+  { path: ".claude/settings.json", why: "the session hooks that run the gate" },
+  { path: ".githooks/", why: "the git hooks that run the gate" },
+  { path: "**/{playwright,vitest,jest}*.config.{js,cjs,mjs,ts,cts,mts}", why: "a test runner's config, which decides what runs and how" },
+];
+
+/** The fixed enforcement files plus each repo script a command rule runs. */
+export function enforcedPaths(checkout: string, registry: Registry): Enforced[] {
+  const scripts = registry.rules.flatMap((r) =>
+    r.kind === "command" ? r.run.filter((a) => !a.startsWith("-") && !path.isAbsolute(a) && a.includes("/") && fs.existsSync(path.join(checkout, a))) : [],
+  );
+  return [...ENFORCED, ...[...new Set(scripts)].map((s) => ({ path: s, why: "the script a command rule runs" }))];
+}
+
+/**
+ * Why the call is refused, or null when it may run. `role` is the agent-tools role the session runs under, if any;
+ * `enforced` is what enforcedPaths found, protected while the config has a guard section.
+ */
+export function refusal(call: ToolCall, checkout: string, cfg: Config, role: string | undefined, enforced: Enforced[] = []): string | null {
+  if (call.tool_name && EDIT_TOOLS.has(call.tool_name)) return editRefusal(call, checkout, cfg, role, enforced);
   if (call.tool_name === "Bash") return bashRefusal(call.tool_input?.command ?? "", call.cwd ?? checkout, checkout, cfg);
   return null;
 }
@@ -25,7 +53,7 @@ export function refusal(call: ToolCall, checkout: string, cfg: Config, role: str
  * could turn its own gate off. A guard section adds the repo paths in guard.protect, whose editableBy names the roles
  * that may still edit them.
  */
-function editRefusal(call: ToolCall, checkout: string, cfg: Config, role: string | undefined): string | null {
+function editRefusal(call: ToolCall, checkout: string, cfg: Config, role: string | undefined, enforced: Enforced[]): string | null {
   const target = call.tool_input?.file_path ?? call.tool_input?.notebook_path;
   if (!target) return null;
   const abs = path.resolve(call.cwd ?? checkout, target);
@@ -36,10 +64,16 @@ function editRefusal(call: ToolCall, checkout: string, cfg: Config, role: string
   if (!cfg.guard) return null;
   const rel = path.relative(checkout, abs);
   if (rel.startsWith("..")) return null;
+  // A guard.protect entry comes first, so its editableBy can open an enforcement file to a role.
   const listed = (cfg.guard.protect ?? []).map((p) => (typeof p === "string" ? { path: p, editableBy: [] } : p));
   const hit = listed.find((p) => covers(p.path, rel));
-  if (!hit || (role && hit.editableBy.includes(role))) return null;
-  return `${rel} is an enforcement file (guard.protect: ${hit.path}); agents do not edit it${hit.editableBy.length ? ` unless they run as ${hit.editableBy.join(" or ")}` : ""}. If it is wrong, say what should change and why in your report, and a person will change it.`;
+  const ask = "If it is wrong, say what should change and why in your report, and a person will change it.";
+  if (hit) {
+    if (role && hit.editableBy.includes(role)) return null;
+    return `${rel} is an enforcement file (guard.protect: ${hit.path}); agents do not edit it${hit.editableBy.length ? ` unless they run as ${hit.editableBy.join(" or ")}` : ""}. ${ask}`;
+  }
+  const gate = enforced.find((e) => covers(e.path, rel));
+  return gate ? `${rel} is an enforcement file, ${gate.why}; agents do not edit it. ${ask}` : null;
 }
 
 /** A protect entry is a glob, an exact path, or a folder ending in /. */

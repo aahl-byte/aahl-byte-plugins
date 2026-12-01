@@ -6,7 +6,8 @@ import { checkoutRoot } from "./checkout.ts";
 import { readConfig } from "./config.ts";
 import { hasConfig } from "./store.ts";
 import { stopHook } from "./gate/cli.ts";
-import { refusal, type ToolCall } from "./rules/guard.ts";
+import { enforcedPaths, refusal, type ToolCall } from "./rules/guard.ts";
+import { loadRules } from "./rules/registry.ts";
 import { gcInBackground, worktreeCreateHook, worktreeRemoveHook } from "./isolation/hooks.ts";
 
 type Hook = (input: Record<string, unknown>) => Promise<{ stdout?: string; stderr?: string; exit?: number }>;
@@ -16,7 +17,9 @@ const HOOKS: Record<string, Hook> = {
     const call = input as ToolCall;
     const checkout = checkoutRoot(call.cwd ?? process.cwd());
     if (!hasConfig(checkout)) return {};
-    const why = refusal(call, checkout, readConfig(checkout), process.env.AGENT_TOOLS_ROLE);
+    const cfg = readConfig(checkout);
+    const enforced = cfg.guard ? enforcedPaths(checkout, await loadRules(checkout)) : [];
+    const why = refusal(call, checkout, cfg, process.env.AGENT_TOOLS_ROLE, enforced);
     if (!why) return {};
     return { stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: why } }) };
   },

@@ -4,12 +4,12 @@ import path from "node:path";
 import type { AddedLine } from "../diff.ts";
 import type { Config } from "../types.ts";
 
-export type GuardId = "browser-test" | "serial" | "sleep" | "trace" | "timeout";
+export type GuardId = "browser-test" | "serial" | "sleep" | "trace" | "timeout" | "focus" | "skip";
 
 interface Guard {
   id: GuardId;
-  /** the reason comment's prefix, as in `// serial: one DB row per test` */
-  marker: string;
+  /** the reason comment's prefix, as in `// serial: one DB row per test`; null when no reason excuses the line */
+  marker: string | null;
   applies(file: string, cfg: Config): boolean;
   patterns: RegExp[];
   fix: string;
@@ -40,6 +40,20 @@ export function extendedTestNames(fileText: string): string[] {
 const RUNNER_CONFIG = /(^|\/)(playwright|vitest|jest)[^/]*\.config\.[cm]?[jt]s$/;
 
 export const GUARDS: Guard[] = [
+  {
+    id: "focus",
+    marker: null,
+    applies: isTestFile,
+    patterns: [/\b(test|it|describe|[a-z]\w*Test)(\.describe)?\.only\s*\(/, /\bf(it|describe)\s*\(/],
+    fix: "Remove .only: a focused test silently skips every other test in its file or run.",
+  },
+  {
+    id: "skip",
+    marker: "skip:",
+    applies: isTestFile,
+    patterns: [/\b(test|it|describe|[a-z]\w*Test)(\.describe)?\.(skip|fixme)\s*\(/, /\bx(it|test|describe)\s*\(/],
+    fix: "Make the test pass, or delete it if the behavior is gone. If it must wait, say on what: // skip: <what it waits on>.",
+  },
   {
     id: "browser-test",
     marker: "browser:",
@@ -107,7 +121,8 @@ export function checkGuards(checkout: string, cfg: Config, added: AddedLine[]): 
       const extra = g.id === "browser-test" ? extendedCall(a.file) : null;
       if (!g.patterns.some((p) => p.test(a.text)) && !extra?.test(a.text)) continue;
       const lines = linesOf(a.file);
-      if (hasReason(lines[a.line - 1] ?? a.text, g.marker) || hasReason(lines[a.line - 2] ?? "", g.marker)) continue;
+      const marker = g.marker;
+      if (marker && (hasReason(lines[a.line - 1] ?? a.text, marker) || hasReason(lines[a.line - 2] ?? "", marker))) continue;
       failures.push({ guard: g.id, file: a.file, line: a.line, text: a.text.trim(), fix: g.fix });
     }
   }

@@ -44,8 +44,10 @@ tags: [rules, ratchet]
   step. `groundwork ratchet --start <id>` records a rule's existing violations as its first
   baseline; `--update` only lowers counts. Baselines sit in the store's `baselines/<category>.json`.
 - **The guard** always refuses agent edits anywhere in the project store, since an agent that could
-  edit its rules or baselines could turn its own gate off. A `guard` section adds the repo paths in
-  `guard.protect`; a protect entry's `editableBy` names the agent-tools roles that may still edit it,
+  edit its rules or baselines could turn its own gate off. A `guard` section adds the repo files the
+  gate depends on: `doors/`, `.groundwork/timing/`, `.claude/settings.json`, `.githooks/`, every
+  Playwright, Vitest and Jest config, and each script a command rule runs. It also adds the repo paths
+  in `guard.protect`, which come first; a protect entry's `editableBy` names the agent-tools roles that may still edit it,
   read from `AGENT_TOOLS_ROLE`. It also refuses Bash commands a part that is on replaces, naming the
   tool: `git worktree add` and `remove`, a bare `git stash`, and `pkill` or `killall` while
   `worktrees` is on, and a package install inside a worktree while `sharedDeps` is on.

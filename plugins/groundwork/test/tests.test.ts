@@ -97,6 +97,13 @@ test("each guard fails its added line, and a reason comment on the line or above
   );
 });
 
+test("a focused test always fails, and a skipped one fails unless a skip: reason says what it waits on", () => {
+  const repo = gitRepo();
+  write(repo, "src/a.test.ts", ["it.only('a', f);", "// skip: waits on the mail stub", "it.skip('b', f);", "test.describe.skip('c', f);", "xit('d', f);", "// skip: nothing excuses focus", "fit('e', f);"].join("\n"));
+  const failures = checkGuards(repo, {}, addedLines(repo, "HEAD")).filter((f) => f.guard === "focus" || f.guard === "skip");
+  assert.deepEqual(failures.map((f) => `${f.guard} ${f.line}`), ["focus 1", "skip 4", "skip 5", "focus 7"]);
+});
+
 test("the browser-test guard sees tests declared through an extended test", () => {
   const repo = gitRepo();
   write(repo, "e2e/groups.spec.ts", ["const groups = test.extend({});", "groups('sends to a group', async () => {});", "groupTest('another', async () => {});", "test.describe('x', () => {});"].join("\n"));

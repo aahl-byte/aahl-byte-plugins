@@ -86,6 +86,7 @@ JUnit report.
 
 `tests check` reads the added lines of the changed files and fails each of these unless a reason
 comment sits on the line or the line above. The reason names why the cheaper choice cannot work.
+The gate runs them as its `testCost` step.
 
 | Guard | Fails | Reason comment |
 |---|---|---|
@@ -94,6 +95,8 @@ comment sits on the line or the line above. The reason names why the cheaper cho
 | sleep | a fixed wait in a test: `waitForTimeout`, `setTimeout` with a literal, `time.sleep` | `sleep: <why no condition can be awaited>` |
 | trace | a trace or video kept for passing tests: `trace` or `video` set to `on` or `retain-on-failure` | `trace: <why>` |
 | timeout | a raised timeout in a test or runner config: `test.setTimeout`, `test.slow`, any `timeout` of 2 s or more | `slow: <why it needs longer>` |
+| focus | a focused test: `.only`, `fit`, `fdescribe` | none; a focused test always fails |
+| skip | a skipped test: `.skip`, `.fixme`, `xit`, `xdescribe` | `skip: <what it waits on>` |
 
 Timeouts sit close to what a test really costs, so a broken test fails in about a second and is
 retried, rather than waiting out a long default. `assess` flags an e2e config left on the runner's
