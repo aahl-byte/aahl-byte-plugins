@@ -77,6 +77,15 @@ export interface Io {
 /** The worktree commands a repo may replace in worktrees.run. */
 export type WorktreeCommand = "new" | "newDetached" | "rm";
 
+/** Each worktree leases a block of `step` ports; the blocks start at `from`, and there are `blocks` of them. */
+export interface PortsConfig {
+  /** the variable the dev server and e2e read the port from */
+  env?: string;
+  from?: number;
+  step?: number;
+  blocks?: number;
+}
+
 /** The repo's own commands that a config names. */
 export type CommandName = "install" | "build" | "typecheck" | "lint" | "test" | "testRelated" | "e2e";
 
@@ -113,7 +122,11 @@ export interface Config {
   worktrees?: {
     dir?: string;
     base?: string;
+    mergeTargets?: string[];
     copy?: string[];
+    sharedDeps?: boolean;
+    idleDays?: number;
+    ports?: PortsConfig;
     run?: Partial<Record<WorktreeCommand, string[]>>;
   };
   gate?: {

@@ -1,0 +1,129 @@
+// Where a repo's worktrees live and what git knows of each: the ground new, list, rm, gc and port share.
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { git, mainCheckout } from "../checkout.ts";
+import { readConfig } from "../config.ts";
+import type { Config } from "../types.ts";
+
+export const DEFAULT_DIR = ".claude/worktrees";
+const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+/** A refusal: the command did nothing harmful, and the message names the fix. */
+export class Refusal extends Error {}
+
+/** A repo's main checkout, its config, and the absolute folder its worktrees go in. */
+export interface Place {
+  checkout: string;
+  cfg: Config;
+  dir: string;
+}
+
+/** What `wt new` records in a worktree's git dir: its name, the ref it started from, its port block. */
+export interface Lease {
+  name: string;
+  base: string;
+  port: number | null;
+  created: string;
+}
+
+/** A worktree git has registered in the place's folder. */
+export interface Tree {
+  name: string;
+  path: string;
+  head: string;
+  branch: string | null;
+  /** git worktree lock: someone asked git to keep it */
+  locked: boolean;
+  lease: Lease | null;
+}
+
+/** The place of the repo holding `cwd`, whichever of its checkouts that is. */
+export function placeOf(cwd: string): Place {
+  const checkout = mainCheckout(cwd);
+  const cfg = readConfig(checkout);
+  return { checkout, cfg, dir: path.resolve(checkout, cfg.worktrees?.dir ?? DEFAULT_DIR) };
+}
+
+export function validName(name: string | undefined): string {
+  if (name && NAME.test(name)) return name;
+  throw new Refusal(`"${name ?? ""}" is not a worktree name; use letters, digits, dot, dash or underscore, such as sr-6132`);
+}
+
+/** The ref a new worktree starts from: worktrees.base, then gate.base, then origin's default branch. */
+export function defaultBase({ checkout, cfg }: Place): string {
+  const configured = cfg.worktrees?.base ?? cfg.gate?.base;
+  if (configured) return configured;
+  const head = git(checkout, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
+  if (head) return head;
+  const remoteHead = git(checkout, ["ls-remote", "--symref", "origin", "HEAD"])?.match(/^ref: refs\/heads\/(\S+)\s+HEAD/m);
+  if (remoteHead) return `origin/${remoteHead[1]}`;
+  throw new Refusal("origin has no default branch to start from; set worktrees.base in .groundwork/config.jsonc");
+}
+
+/** Where a worktree's work counts as merged: worktrees.mergeTargets, else the default base, else nowhere. */
+export function mergeTargets(place: Place): string[] {
+  if (place.cfg.worktrees?.mergeTargets) return place.cfg.worktrees.mergeTargets;
+  try {
+    return [defaultBase(place)];
+  } catch {
+    return [];
+  }
+}
+
+/** Every live worktree in the place's folder; a tree whose folder is gone is not live. */
+export function listTrees(place: Place): Tree[] {
+  const out = git(place.checkout, ["worktree", "list", "--porcelain"]) ?? "";
+  const trees: Tree[] = [];
+  for (const block of out.split(/\n\n+/)) {
+    const lines = block.split("\n");
+    const at = lines.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
+    if (!at || !at.startsWith(place.dir + path.sep) || lines.some((l) => l.startsWith("prunable"))) continue;
+    const branch = lines.find((l) => l.startsWith("branch "))?.slice("branch refs/heads/".length) ?? null;
+    trees.push({
+      name: path.relative(place.dir, at),
+      path: at,
+      head: lines.find((l) => l.startsWith("HEAD "))?.slice("HEAD ".length) ?? "",
+      branch,
+      locked: lines.some((l) => l === "locked" || l.startsWith("locked ")),
+      lease: readLease(at),
+    });
+  }
+  return trees;
+}
+
+/** The worktree's own git dir, from the `.git` file git writes at its top. */
+export function gitDirOf(treePath: string): string | null {
+  try {
+    const pointer = fs.readFileSync(path.join(treePath, ".git"), "utf8").match(/^gitdir: (.+)$/m);
+    return pointer ? path.resolve(treePath, pointer[1].trim()) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function readLease(treePath: string): Lease | null {
+  const dir = gitDirOf(treePath);
+  try {
+    return dir ? (JSON.parse(fs.readFileSync(path.join(dir, "wt.json"), "utf8")) as Lease) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Writes wt.json in the worktree's git dir, where it never shows as an untracked file. */
+export function writeLease(treePath: string, lease: Lease): void {
+  const dir = gitDirOf(treePath);
+  if (!dir) throw new Error(`${treePath} has no .git file; it is not a worktree`);
+  fs.writeFileSync(path.join(dir, "wt.json"), JSON.stringify(lease, null, 2) + "\n");
+}
+
+/** Runs git and returns its output, or refuses with git's own message. */
+export function mustGit(cwd: string, args: string[]): string {
+  try {
+    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  } catch (e) {
+    const stderr = String((e as { stderr?: unknown }).stderr ?? "").trim();
+    throw new Refusal(`git ${args.slice(0, 2).join(" ")} failed: ${stderr.split("\n").slice(-3).join(" ") || (e as Error).message}`);
+  }
+}
