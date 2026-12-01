@@ -1,8 +1,8 @@
 {
-  "description": "Writes code in a worktree: file tools, Test, Check, git reads, todo reads and notes, and groundwork's rules list, rule proof and ratchet status.",
+  "description": "Writes code in a worktree: file tools, Test, Check, Build, git reads, todo reads and notes, and groundwork's rules list, rule proof and ratchet status.",
   "builtins": ["Read", "Edit", "Write", "Grep", "Glob"],
   "servers": {
-    "dev": ["Test", "Check", "Git_Status", "Git_Diff"],
+    "dev": ["Test", "Check", "Build", "Git_Status", "Git_Diff", "Git_Log", "Git_Show", "Git_Blame"],
     "todo": ["Todo_Get", "Todo_List", "Todo_Note", "Todo_Log"],
     "plugin-scripts": ["Groundwork_RulesList", "Groundwork_RuleProve", "Groundwork_RatchetStatus"],
     "request": ["RequestTool"]

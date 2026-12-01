@@ -1,8 +1,8 @@
 {
-  "description": "Cleans one triaged item in a worktree with no behavior change: dev's file tools, Test, Check, E2E, git reads, the doors flag checker and the cleanup report.",
+  "description": "Cleans one triaged item in a worktree with no behavior change: dev's file tools, Test, Check, Build, E2E, git reads, the doors flag checker and the cleanup report.",
   "builtins": ["Read", "Edit", "Write", "Grep", "Glob"],
   "servers": {
-    "dev": ["Test", "Check", "E2E", "Git_Status", "Git_Diff"],
+    "dev": ["Test", "Check", "Build", "E2E", "Git_Status", "Git_Diff", "Git_Log", "Git_Show", "Git_Blame"],
     "plugin-scripts": ["Groundwork_DoorsCheck", "Groundwork_CleanupReport"],
     "request": ["RequestTool"]
   }
