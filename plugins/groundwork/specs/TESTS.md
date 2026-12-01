@@ -53,7 +53,8 @@ worktree's runs land in one place: when, the branch and commit, wall time, test 
 and the ten slowest tests.
 
 `tests build` hashes the tracked and changed files under `inputs`. A hit links `out` to the cached
-build in the store's `cache/builds/`; a miss runs the command once and moves
+build in the main checkout's `.groundwork/cache/builds/` (git-ignored), which stays in the repo's tree so a built server
+still finds the repo's `node_modules` by walking up; a miss runs the command once and moves
 its output there. The database pool's `acquire` prints JSON; `env` maps its fields into the names
 the repo reads, and `prepareInputs` hashes into `{prepareKey}` so a prepared base is rebuilt only
 when what it reads changes.

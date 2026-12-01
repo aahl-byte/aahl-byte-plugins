@@ -154,13 +154,13 @@ test("init's config parses, points run at the repo's own scripts, and marks each
   assert.ok(text.split("\n").every((l) => l.length <= 100), "every line fits in 100 columns");
 });
 
-test("install makes the store's record folders, and a rerun keeps them", () => {
+test("install makes the store's record folders and git-ignores the in-repo build cache, and a rerun keeps both", () => {
   const repo = nextRepo();
   const folders = ["observations", "rounds", "timings", "cache"].map((f) => storePath(repo, f));
-  assert.deepEqual(installRecords(repo), folders.map((p) => ({ path: p, did: "wrote" })));
+  assert.deepEqual(installRecords(repo), [...folders.map((p) => ({ path: p, did: "wrote" })), { path: ".gitignore", did: "appended" }]);
   assert.ok(folders.every((f) => fs.existsSync(f)));
-  assert.deepEqual(installRecords(repo), folders.map((p) => ({ path: p, did: "kept" })));
-  assert.equal(fs.readFileSync(path.join(repo, ".gitignore"), "utf8"), ".env*\n.TODO\n");
+  assert.deepEqual(installRecords(repo), [...folders.map((p) => ({ path: p, did: "kept" })), { path: ".gitignore", did: "kept" }]);
+  assert.equal(fs.readFileSync(path.join(repo, ".gitignore"), "utf8"), ".env*\n.TODO\n.groundwork/cache/\n");
 });
 
 test("install makes the store's rules folders only when the config has a rules section", () => {

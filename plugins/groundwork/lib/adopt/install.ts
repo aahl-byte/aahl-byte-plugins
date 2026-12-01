@@ -40,7 +40,19 @@ export function partsOn(cfg: Config): InstallPart[] {
 
 /** Makes the store's record folders. */
 export function installRecords(repo: string): Step[] {
-  return RECORD_FOLDERS.map((name) => makeFolder(storePath(repo, name)));
+  return [...RECORD_FOLDERS.map((name) => makeFolder(storePath(repo, name))), ignoreInRepo(repo, IGNORED_IN_REPO)];
+}
+
+/** What groundwork keeps inside the repo's tree that git must ignore: the build cache. */
+export const IGNORED_IN_REPO = ".groundwork/cache/";
+
+/** Adds `entry` to the repo's .gitignore once. */
+function ignoreInRepo(repo: string, entry: string): Step {
+  const file = path.join(repo, ".gitignore");
+  const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+  if (text.split("\n").includes(entry)) return { path: ".gitignore", did: "kept" };
+  fs.writeFileSync(file, `${text}${text === "" || text.endsWith("\n") ? "" : "\n"}${entry}\n`);
+  return { path: ".gitignore", did: "appended" };
 }
 
 /** Makes the store's rules folder and baselines folder. */

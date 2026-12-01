@@ -6,7 +6,7 @@ import { configPath, projectDir, storePath } from "../store.ts";
 import { defaultSteps } from "../gate/check.ts";
 import { rulesDir } from "../rules/registry.ts";
 import { TODO_MARK } from "./init.ts";
-import { RECORD_FOLDERS, PRE_PUSH_RUNS, TIMING_DIR, TIMING_FILES, hooksDir } from "./install.ts";
+import { IGNORED_IN_REPO, RECORD_FOLDERS, PRE_PUSH_RUNS, TIMING_DIR, TIMING_FILES, hooksDir } from "./install.ts";
 import { verifyLease } from "../tests/db.ts";
 import { describe, latestRecords, suiteNames, verdict } from "../tests/suites.ts";
 import type { Config } from "../types.ts";
@@ -160,7 +160,11 @@ function cleanupPart(repo: string, cfg: Config): PartReport {
 function recordsPart(repo: string): PartReport {
   const missing = RECORD_FOLDERS.filter((name) => !fs.existsSync(storePath(repo, name)));
   if (missing.length) return broken("records", `${projectDir(repo)} lacks ${missing.join(", ")}; run groundwork install`);
-  return on("records", `observations, rounds, timings and the build cache in ${projectDir(repo)}`);
+  const ignore = path.join(repo, ".gitignore");
+  if (!fs.existsSync(ignore) || !fs.readFileSync(ignore, "utf8").split("\n").includes(IGNORED_IN_REPO)) {
+    return broken("records", `.gitignore lacks ${IGNORED_IN_REPO}, where builds are cached; run groundwork install`);
+  }
+  return on("records", `observations, rounds and timings in ${projectDir(repo)}; builds in ${IGNORED_IN_REPO}`);
 }
 
 /** On with its category files; broken until the store has the rules folder. */

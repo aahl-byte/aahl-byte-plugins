@@ -3,8 +3,7 @@ import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { git } from "../checkout.ts";
-import { storePath } from "../store.ts";
+import { git, mainCheckout } from "../checkout.ts";
 import { timed } from "./timeline.ts";
 import type { TestsConfig } from "../types.ts";
 
@@ -36,6 +35,12 @@ export function fingerprint(checkout: string, inputs: string[], salt: string[] =
   return h.digest("hex").slice(0, 16);
 }
 
+/**
+ * Builds live in the main checkout, not the project store: a built server resolves its externals by walking up to a
+ * node_modules, so the build must sit inside the repo's tree.
+ */
+export const BUILD_CACHE = ".groundwork/cache/builds";
+
 /** Links `out` to the build for the current fingerprint, building it first when the cache lacks it. */
 export function ensureBuild(checkout: string, build: BuildConfig, log: (line: string) => void = () => {}): BuildResult {
   return timed("build", "build", () => buildOrLink(checkout, build, log));
@@ -43,7 +48,7 @@ export function ensureBuild(checkout: string, build: BuildConfig, log: (line: st
 
 function buildOrLink(checkout: string, build: BuildConfig, log: (line: string) => void): BuildResult {
   const fp = fingerprint(checkout, build.inputs, build.command);
-  const cache = storePath(checkout, "cache", "builds");
+  const cache = path.join(mainCheckout(checkout), BUILD_CACHE);
   const dir = path.join(cache, fp);
   const out = path.join(checkout, build.out);
 

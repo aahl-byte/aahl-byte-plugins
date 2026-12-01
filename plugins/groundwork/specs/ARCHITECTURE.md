@@ -121,7 +121,7 @@ repo whose `.TODO` is not a link is refused with the fix, `todo link`. `lib/stor
   observations/    misses collected for tuning, one file per source
   rounds/          each tune and cleanup round's records
   timings/         each suite run's record and timeline
-  cache/builds/    the shared build, one per source fingerprint
+  cache/           counts the ratchet took at past commits
 ```
 
 The guard refuses every agent edit inside the store, with or without a guard section, so only people
@@ -132,6 +132,7 @@ and groundwork's code change it. The repo itself keeps only what its code or too
   .claude/worktrees/          each agent's worktree, made by groundwork wt
   .claude/settings.json       the WorktreeCreate and WorktreeRemove hooks, when groundwork wt makes worktrees
   .groundwork/timing/         the span helper and timeline reporters the repo's test configs import
+  .groundwork/cache/builds/   the shared build, one per source fingerprint (git-ignored), kept where it finds node_modules
   doors/flags.json            flags and their probing questions, when doors are on
   .githooks/pre-push          the gate, run where an agent cannot reach it
 ```
