@@ -36,7 +36,8 @@ export async function callTool(tool, raw, ctx) {
       isError = exit !== 0;
     } else {
       const spec = await tool.command(input, callCtx);
-      const result = await runSpec({ cwd: ctx.cwd, ...spec });
+      // A command whose own earlier step failed returns that step's result as done, and the call ends there.
+      const result = spec.done ?? (await runSpec({ cwd: ctx.cwd, ...spec }));
       exit = result.exit;
       const shaped = tool.shape ? await tool.shape(result, input, callCtx) : commandReport(tool.name, result);
       text = render(shaped, tool.cap);

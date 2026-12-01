@@ -4,6 +4,7 @@ import { z } from "zod";
 import { arg, defineTool, within } from "../../lib/tool.mjs";
 import { fill, need } from "../../lib/config.mjs";
 import { commandReport, lines, playwrightReport } from "../../lib/shape.mjs";
+import { buildReport } from "../../lib/build.mjs";
 
 export const meta = {
   why: "Runs one Playwright spec on the worktree's own port, so parallel worktrees never share a server, and returns failures only.",
@@ -11,10 +12,19 @@ export const meta = {
   takes: ["run-e2e"],
 };
 
+/** The project's e2e.env, the variables both the build and the specs run with, e.g. VERCEL_ENV. */
+function runEnv(e2e) {
+  const env = e2e.env ?? {};
+  const bad = Object.entries(env).filter(([k, v]) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(k) || typeof v !== "string");
+  if (bad.length) throw new Error(`e2e.env must map variable names to strings; fix ${bad.map(([k]) => k).join(", ")}`);
+  return env;
+}
+
 export default defineTool({
   name: "E2E",
   description:
     "Run one Playwright spec file on this worktree's port and return the failed and flaky tests, each with file:line, project and error. " +
+    "When the project configures an E2E build, it builds first and a failed build ends the call with the build's errors. " +
     "spec: a spec file under the e2e directory, e.g. e2e/access.spec.ts. project: one Playwright project (all when omitted).",
   input: {
     spec: arg("a *.spec.ts file relative to the repo root"),
@@ -34,15 +44,22 @@ export default defineTool({
     const found = await ctx.run({ program: portProgram, args: portArgs, timeoutMs: 30_000 });
     const port = found.stdout.trim();
     if (found.exit !== 0 || !/^\d+$/.test(port)) throw new Error(`the port command (${[portProgram, ...portArgs].join(" ")}) printed no port: ${found.stderr.trim()}`);
+    const env = runEnv(e2e);
+    if (e2e.build) {
+      const [buildProgram, ...buildArgs] = fill(e2e.build, ctx.cwd);
+      const built = await ctx.run({ program: buildProgram, args: buildArgs, env, timeoutMs: 15 * 60 * 1000 });
+      if (built.exit !== 0) return { done: { ...built, step: "build" } };
+    }
     const [program, ...args] = need(ctx.config, "e2e.run");
     return {
       program,
       args: [...args, "--reporter=json", ...(project ? [`--project=${project}`] : []), spec],
-      env: { [e2e.portEnv ?? "E2E_PORT"]: port, PLAYWRIGHT_JSON_OUTPUT_NAME: ctx.tmp("playwright.json") },
+      env: { ...env, [e2e.portEnv ?? "E2E_PORT"]: port, PLAYWRIGHT_JSON_OUTPUT_NAME: ctx.tmp("playwright.json") },
       timeoutMs: 40 * 60 * 1000,
     };
   },
   shape(result, _input, ctx) {
+    if (result.step === "build") return buildReport("E2E: build", result);
     const file = ctx.tmp("playwright.json");
     if (!fs.existsSync(file)) return commandReport("E2E", result);
     const report = playwrightReport(JSON.parse(fs.readFileSync(file, "utf8")), ctx.cwd);
