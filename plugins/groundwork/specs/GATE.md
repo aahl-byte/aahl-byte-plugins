@@ -24,20 +24,45 @@ tags: [gate]
   (TESTS.md). `typecheck` and `build` run the repo's command whole. `lint` and `testRelated` are given
   the changed files that `gate.files.<step>` globs let through, and pass as skipped when none are.
   `test` and `e2e` run through the suite runner when `tests.suites` names them, so each run is timed
-  against its budget. `doors` runs the doors checker on the changed files. `redGreen` proves each test
-  file the change adds or modifies: in a throwaway worktree of the merge base, holding the change's
-  version of the file and its snapshots and linked to the checkout's `node_modules`, the file must fail,
-  and then pass at head. A file that passes on the base fails the step, and so does one whose base run
-  fails only on an import that does not resolve, since it never reached an assertion. Which files are
-  tests is `gate.redGreen.tests` (`**/*.test.*` by default, never under an e2e folder), and
-  `gate.redGreen.command` (by default `commands.testRelated`, then `commands.test`) gets them appended
-  and must print Jest's or Vitest's default report; both runs take every file at once. Changes that
-  cannot fail on the base skip it by tag, e.g. `"exempt": { "refactor": ["redGreen"], "foundation":
-  ["redGreen"], "test-only": ["redGreen"] }`.
-  `specOwner` reads each spec's frontmatter `sources:` globs (`gate.specOwner.specs`, `specs/**/*.md`
-  by default) and fails when the most specific spec owning a changed file didn't change with it; a
-  spec whose glob is broader never has to change, and a file no spec owns passes. The rule steps run
-  first, then the other steps side by side.
+  against its budget. `doors` runs the doors checker on the changed files. The rule steps run first,
+  then the others side by side.
+- **redGreen** proves each test file the change adds or modifies: in a throwaway worktree of the merge
+  base, holding the change's version of the file and its snapshots and linked to the checkout's
+  `node_modules`, the file must fail, and then pass at head. A file that passes on the base fails the
+  step, and so does one whose base run fails only on an import that does not resolve, since it never
+  reached an assertion. Which files are tests is `gate.redGreen.tests` (`**/*.test.*` by default,
+  never under an e2e folder), and `gate.redGreen.command` (by default `commands.testRelated`, then
+  `commands.test`) gets them appended and must print Jest's or Vitest's default report; both runs take
+  every file at once. Changes that cannot fail on the base skip it by tag, e.g. `"exempt": {
+  "refactor": ["redGreen"], "foundation": ["redGreen"], "test-only": ["redGreen"] }`.
+- **relatedTest** fails each changed code file that `gate.relatedTest.sources` names (every one by
+  default) and that no test covers. A unit test covers it by importing it within `depth` imports (2
+  by default; type-only imports run nothing and don't count). An e2e spec covers it when a Next.js
+  route rendering it (an `app/` page, layout or route file, or a `pages/` file, found by walking the
+  importers up) maps in `gate.relatedTest.routes` to globs that find a spec file; an unmapped route
+  covers nothing. A pattern's `*` stands for one URL segment, `**` for any number, and `[param]`
+  segments match literally, as in `{"/sr/[sr_id]/**": ["e2e/rosm-sr-*.spec.ts"],
+  "/dashboard/v3/**": ["e2e/rosm-dashboard-*.spec.ts"]}`. `gate.relatedTest.tests` globs name the
+  test files for both steps (`*.test.*`, `*.spec.*` and `__tests__/` by default). A failure names
+  the test to add beside the file and the nearest unmapped routes, or the mapping whose globs find
+  no spec.
+- **callers** compares each changed code file's exports at the base (`git show <base>:<file>`) with
+  the working tree. An export changed when it is gone, or when its type parameters, its parameters'
+  count, rest, optionality or types, or its declared return type differ; parameter names, spacing and
+  the body don't count, and a class's signature is its constructor's. For each changed export it
+  takes the files importing that name (by name, through a re-export, or by a namespace import,
+  `require` or `import()`), samples `gate.callers.sample` of them (3 by default) in a fixed
+  hash order, and fails each sampled caller that no test that ran imports, directly or through
+  others (type-only imports aside). The tests that ran are the ones `testRelated` runs, as
+  `jest --findRelatedTests` picks them: each changed test file and each test file importing a
+  changed file, directly or through others. A failure names the export, its old and new
+  signature, and the untested callers.
+- Both steps read one import graph of the repo's code files, built once per check, from import,
+  export-from, dynamic `import()` and `require` specifiers resolved through relative paths,
+  extensions, index files and the root tsconfig's `baseUrl` and `paths`.
+- **specOwner** reads each spec's frontmatter `sources:` globs (`gate.specOwner.specs`,
+  `specs/**/*.md` by default) and fails when the most specific spec owning a changed file didn't
+  change with it; a spec whose glob is broader never has to change, and a file no spec owns passes.
 - **Tags.** `--tags` names what kind of change this is, such as `refactor`, `foundation` or
   `test-only`, and `gate.exempt` maps each tag to the steps it skips; a skipped step passes and
   says `exempt: <tag>`. The steps computed from the change itself live one per file in

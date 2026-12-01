@@ -419,6 +419,48 @@
           "additionalProperties": false,
           "description": "The redGreen step: each changed test file must fail on the merge base's source and pass with the change. Exempt the changes that cannot, e.g. gate.exempt {\"refactor\": [\"redGreen\"], \"foundation\": [\"redGreen\"], \"test-only\": [\"redGreen\"]}."
         },
+        "relatedTest": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sources": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Globs of the changed code files that need a test, e.g. [\"app/**\", \"components/**\", \"lib/**\"]; every code file when absent."
+            },
+            "tests": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Globs of test files; *.test.* and *.spec.* files and __tests__ folders when absent. The callers step reads them too."
+            },
+            "depth": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The most imports between a unit test and the file it covers; 2 when absent, 1 means the test imports it directly."
+            },
+            "routes": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "array",
+                "items": { "type": "string" }
+              },
+              "description": "A Next.js route pattern to the globs of the e2e specs that cover it, e.g. {\"/sr/[sr_id]/**\": [\"e2e/rosm-sr-*.spec.ts\"]}. * matches one path segment and ** any number; [param] segments match literally."
+            }
+          },
+          "description": "The relatedTest step: each changed source file needs a unit test that imports it, or a route that renders it mapped to an e2e spec."
+        },
+        "callers": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sample": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Callers of each changed export that must be in tests that ran; 3 when absent."
+            }
+          },
+          "description": "The callers step: when a change alters an exported signature, a sample of its callers must be imported by the related tests."
+        },
         "hookBlocks": {
           "type": "integer",
           "description": "times the Stop hook blocks before letting the agent stop and report"
