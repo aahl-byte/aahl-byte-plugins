@@ -40,7 +40,7 @@ export async function callTool(tool, raw, ctx) {
       exit = result.exit;
       const shaped = tool.shape ? await tool.shape(result, input, callCtx) : commandReport(tool.name, result);
       text = render(shaped, tool.cap);
-      isError = result.exit !== 0;
+      isError = shaped.isError ?? result.exit !== 0;
     }
   } catch (e) {
     error = e.message;

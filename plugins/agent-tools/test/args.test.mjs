@@ -84,6 +84,16 @@ const CASES = [
     { files: ["src/components/A.tsx", "src/b.ts"] },
     { program: "node", args: [`${P("groundwork")}/lib/doors/check.mjs`, "--repo", WT, "--report-only", "--files=src/components/A.tsx,src/b.ts"] },
   ],
+  ["plugin-scripts", "Groundwork_Observations", {}, { program: "node", args: [`${P("groundwork")}/bin/groundwork.mjs`, "observe", "--read", "--json"], cwd: WT }],
+  [
+    "plugin-scripts",
+    "Groundwork_Observations",
+    { since: 30, source: "todo" },
+    { program: "node", args: [`${P("groundwork")}/bin/groundwork.mjs`, "observe", "--read", "--json", "--since=30", "--source=todo"], cwd: WT },
+  ],
+  ["plugin-scripts", "Groundwork_RulesList", {}, { program: "node", args: [`${P("groundwork")}/bin/groundwork.mjs`, "rules", "list", "--json"], cwd: WT }],
+  ["plugin-scripts", "Groundwork_RuleProve", { id: "tsconfig-untouched" }, { program: "node", args: [`${P("groundwork")}/bin/groundwork.mjs`, "rules", "prove", "tsconfig-untouched", "--json"], cwd: WT }],
+  ["plugin-scripts", "Groundwork_RatchetStatus", {}, { program: "node", args: [`${P("groundwork")}/bin/groundwork.mjs`, "ratchet", "--json"], cwd: WT }],
   ["plugin-scripts", "Groundwork_CleanupReport", {}, { program: "node", args: [`${P("groundwork")}/lib/cleanup/report.mjs`, "--repo", WT, "--out", "/tmp/T/report"] }],
   [
     "plugin-scripts",

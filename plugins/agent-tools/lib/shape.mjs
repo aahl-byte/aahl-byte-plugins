@@ -135,3 +135,14 @@ export function commandReport(name, result) {
   const isFailure = (l) => /^\s*(FAIL|ERROR|error|✗|✖)\b/.test(l);
   return { status, failures: out.filter(isFailure), lines: out.filter((l) => !isFailure(l)) };
 }
+
+/** A command that prints its verdict as JSON: a parsed verdict is a result whatever the exit, and anything else is a failure. */
+export function verdictReport(name, result, describe) {
+  let verdict;
+  try {
+    verdict = JSON.parse(result.stdout);
+  } catch {
+    return commandReport(name, result);
+  }
+  return { ...describe(verdict), isError: false };
+}
