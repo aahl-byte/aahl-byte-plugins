@@ -33,6 +33,19 @@ export function text(description) {
   return z.string().min(1).refine((s) => !s.includes("\0"), "must not contain NUL").describe(description);
 }
 
+// One revision: a branch, tag, sha, HEAD~2 or HEAD@{1}. Dots only singly, so it never holds a range.
+const REV = String.raw`[A-Za-z0-9_@](?:[A-Za-z0-9_/@{}~^+-]|\.(?!\.))*`;
+
+/** A git revision such as origin/master, v1.2 or HEAD~3; never a range, a dash or a path. */
+export function gitRev(description) {
+  return z.string().regex(new RegExp(`^${REV}$`), "must be a branch, tag, sha or HEAD~n").describe(description);
+}
+
+/** A git revision or a range of two, a..b or a...b. */
+export function gitRange(description) {
+  return z.string().regex(new RegExp(`^${REV}(?:\\.\\.\\.?${REV})?$`), "must be a revision, a..b or a...b").describe(description);
+}
+
 /** A Jira issue key such as SR-1234. */
 export const issueKey = z.string().regex(/^[A-Z][A-Z0-9]+-\d+$/, "must be an issue key such as SR-1234").describe("an issue key such as SR-1234");
 

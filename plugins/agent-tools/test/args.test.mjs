@@ -25,6 +25,18 @@ const CASES = [
       env: { E2E_PORT: "3530", PLAYWRIGHT_JSON_OUTPUT_NAME: "/tmp/T/playwright.json" },
     },
   ],
+  ["dev", "Git_Diff", { base: "origin/master", path: "src" }, { program: "git", args: ["--no-pager", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "origin/master...HEAD", "--", "src"] }],
+  ["dev", "Git_Log", {}, { program: "git", args: ["--no-pager", "log", "--no-color", "--max-count=20", "--date=short", "--format=%h %ad %an %s"] }],
+  [
+    "dev",
+    "Git_Log",
+    { path: "src/a.ts", range: "origin/master..HEAD", count: 5 },
+    { program: "git", args: ["--no-pager", "log", "--no-color", "--max-count=5", "--date=short", "--format=%h %ad %an %s", "origin/master..HEAD", "--", "src/a.ts"] },
+  ],
+  ["dev", "Git_Show", { ref: "a1b2c3d" }, { program: "git", args: ["--no-pager", "show", "--no-color", "--no-ext-diff", "--no-textconv", "a1b2c3d"] }],
+  ["dev", "Git_Show", { ref: "HEAD~1", path: "src/a.ts" }, { program: "git", args: ["--no-pager", "show", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD~1:./src/a.ts"] }],
+  ["dev", "Git_Blame", { path: "src/a.ts" }, { program: "git", args: ["--no-pager", "blame", "--no-textconv", "--date=short", "--", "src/a.ts"] }],
+  ["dev", "Git_Blame", { path: "src/a.ts", start: 10, end: 20, ref: "v1.2" }, { program: "git", args: ["--no-pager", "blame", "--no-textconv", "--date=short", "-L10,20", "v1.2", "--", "src/a.ts"] }],
 
   ["todo", "Todo_Get", { query: "w1-qa", log: true }, { program: "todo", args: ["--agent", "get", "--log", "--", "w1-qa"] }],
   ["todo", "Todo_List", { status: "review", tag: "wave-1" }, { program: "todo", args: ["--agent", "list", "--status=review", "--tag=wave-1"] }],
@@ -145,7 +157,7 @@ for (const [server, name, input] of CASES) {
       if (spec.stdin === INJECTION) continue;
       const holders = spec.args.filter((a) => a.includes(INJECTION));
       assert.ok(holders.length <= 1, `${field}: at most one argv element holds the value`);
-      if (holders.length) assert.match(holders[0], /^(--[a-z-]+=)?; rm -rf \/$/, `${field}: the element is the value, or --flag=value`);
+      if (holders.length) assert.match(holders[0], /^(--[a-z-]+=|[A-Za-z0-9_@][\w./@{}~^+-]*:(?:\.\/)?)?; rm -rf \/$/, `${field}: the element is the value, --flag=value or rev:value`);
       const fragments = spec.args.filter((a) => !a.includes(INJECTION) && /^;$|rm -rf|^-rf$/.test(a));
       assert.deepEqual(fragments, [], `${field}: no piece of the value lands in argv on its own`);
     }
@@ -157,6 +169,21 @@ test("a value starting with a dash is refused, so it can never become a flag", a
   await assert.rejects(buildSpec(all.get("dev/Test"), { files: ["--watch"] }, ctx));
   await assert.rejects(buildSpec(all.get("dev/Git_Diff"), { path: "--output=/etc/passwd" }, ctx));
   await assert.rejects(buildSpec(all.get("wt-session/Session_Read"), { id: "--port" }, ctx));
+});
+
+test("git revisions refuse dashes, spaces and paths, and only Git_Log's range takes a..b", async () => {
+  const all = await toolsByName();
+  await assert.rejects(buildSpec(all.get("dev/Git_Diff"), { base: "--output=/tmp/x" }, ctx));
+  await assert.rejects(buildSpec(all.get("dev/Git_Diff"), { base: "a..b" }, ctx));
+  await assert.rejects(buildSpec(all.get("dev/Git_Diff"), { base: "main", staged: true }, ctx), /not both/);
+  await assert.rejects(buildSpec(all.get("dev/Git_Show"), { ref: "HEAD:src/a.ts" }, ctx));
+  await assert.rejects(buildSpec(all.get("dev/Git_Show"), { ref: "HEAD", path: "../../x" }, ctx));
+  await assert.rejects(buildSpec(all.get("dev/Git_Log"), { range: "a....b" }, ctx));
+  await assert.rejects(buildSpec(all.get("dev/Git_Log"), { range: "main ..HEAD" }, ctx));
+  await assert.rejects(buildSpec(all.get("dev/Git_Log"), { count: 500 }, ctx));
+  await assert.rejects(buildSpec(all.get("dev/Git_Blame"), { path: "a.ts", end: 4 }, ctx), /end needs start/);
+  const spec = await buildSpec(all.get("dev/Git_Log"), { range: "v1.2...HEAD@{1}" }, ctx);
+  assert.ok(spec.args.includes("v1.2...HEAD@{1}"));
 });
 
 test("a path that leaves the working directory is refused", async () => {

@@ -4,7 +4,9 @@ environment-map: Draw every part that acts on a session and flag shapes of growi
 typed-tools: Give agent sessions typed tools whose limits live in code, in place of a shell.
 run-unit-tests: Run the unit tests and return only the failures, each with file:line.
 run-gate: Run the project's gate command and return what fails.
+run-build: Run the project's build command and return what fails.
 read-git-state: Show the working tree's status and diff without changing anything.
+read-git-history: Show commits, one commit or a file at a ref, and who last changed each line, without changing anything.
 run-e2e: Run one end-to-end spec on the worktree's own port and return the failures.
 request-missing-tool: Record each tool an agent needed and lacked, as a ledger line.
 read-todo: Read todo items and lists.
