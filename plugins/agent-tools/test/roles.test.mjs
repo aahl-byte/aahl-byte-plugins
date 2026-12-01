@@ -38,7 +38,7 @@ test("cleanup gets dev's file tools, Test, Check, E2E, git reads, RequestTool, a
   assert.equal(r.mcpServers.playwright, undefined);
 });
 
-test("dev resolves to file tools, Test, Check, git reads, todo reads and notes, RequestTool", async () => {
+test("dev resolves to file tools, Test, Check, git reads, todo reads and notes, groundwork's rules and ratchet, RequestTool", async () => {
   const r = await resolveRole(loadRole("dev"), { cwd: CWD });
   assert.deepEqual(r.builtins, ["Read", "Edit", "Write", "Grep", "Glob"]);
   assert.deepEqual(r.allowedTools, [
@@ -55,9 +55,12 @@ test("dev resolves to file tools, Test, Check, git reads, todo reads and notes, 
     "mcp__todo__Todo_List",
     "mcp__todo__Todo_Note",
     "mcp__todo__Todo_Log",
+    "mcp__plugin-scripts__Groundwork_RulesList",
+    "mcp__plugin-scripts__Groundwork_RuleProve",
+    "mcp__plugin-scripts__Groundwork_RatchetStatus",
     "mcp__request__RequestTool",
   ]);
-  assert.deepEqual(Object.keys(r.mcpServers), ["dev", "todo", "request"]);
+  assert.deepEqual(Object.keys(r.mcpServers), ["dev", "todo", "plugin-scripts", "request"]);
   assert.deepEqual(r.mcpServers.dev.args, [path.join(PLUGIN_ROOT, "bin/server.mjs"), "dev", "--cwd", CWD, "--only", "Test,Check,Git_Status,Git_Diff"]);
   assert.equal(r.mcpServers.dev.command, process.execPath);
   assert.equal(r.mcpServers.dev.env.AGENT_TOOLS_ROLE, "dev");
