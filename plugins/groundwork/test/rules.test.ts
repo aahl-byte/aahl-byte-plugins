@@ -132,7 +132,7 @@ test("the ratchet counts by fingerprint, so moved code keeps its count, a new vi
   assert.deepEqual([after.ok, after.rules[0].baseline], [false, 1]);
 });
 
-test("the guard refuses edits anywhere in the project store and to protected paths, except for a role the entry names", () => {
+test("the guard always refuses edits in the project store, and with a guard section the protected paths, except for a role the entry names", () => {
   const repo = gitRepo();
   const store = projectDir(repo);
   const cfg: Config = { guard: { protect: ["scripts/check.mjs", { path: "e2e/fixtures/", editableBy: ["tune-build"] }] } };
@@ -143,7 +143,8 @@ test("the guard refuses edits anywhere in the project store and to protected pat
   assert.equal(edit("e2e/fixtures/user.ts", "tune-build"), null);
   assert.match(edit("e2e/fixtures/user.ts") ?? "", /unless they run as tune-build/);
   assert.equal(edit("src/app.ts"), null);
-  assert.equal(refusal({ tool_name: "Edit", tool_input: { file_path: path.join(store, "config.jsonc") }, cwd: repo }, repo, {}, undefined), null);
+  assert.match(refusal({ tool_name: "Edit", tool_input: { file_path: path.join(store, "config.jsonc") }, cwd: repo }, repo, {}, undefined) ?? "", /project store/, "the store is protected without a guard section");
+  assert.equal(refusal({ tool_name: "Edit", tool_input: { file_path: "scripts/check.mjs" }, cwd: repo }, repo, {}, undefined), null);
 });
 
 test("the Bash guard refuses what the parts that are on replace, and lets the rest run", () => {

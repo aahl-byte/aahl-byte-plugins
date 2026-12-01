@@ -124,8 +124,8 @@ repo whose `.TODO` is not a link is refused with the fix, `todo link`. `lib/stor
   cache/builds/    the shared build, one per source fingerprint
 ```
 
-The guard refuses every agent edit inside the store, so only people and groundwork's code change
-it. The repo itself keeps only what its code or tools load:
+The guard refuses every agent edit inside the store, with or without a guard section, so only people
+and groundwork's code change it. The repo itself keeps only what its code or tools load:
 
 ```
 <repo>/

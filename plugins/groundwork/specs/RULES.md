@@ -41,7 +41,8 @@ tags: [rules, ratchet]
   fingerprint over its count fails. A baselined rule leaves the gate's rules step for the ratchet
   step. `groundwork ratchet --start <id>` records a rule's existing violations as its first
   baseline; `--update` only lowers counts. Baselines sit in the store's `baselines/<category>.json`.
-- **The guard** refuses agent edits anywhere in the project store, and to the repo paths in
+- **The guard** always refuses agent edits anywhere in the project store, since an agent that could
+  edit its rules or baselines could turn its own gate off. A `guard` section adds the repo paths in
   `guard.protect`; a protect entry's `editableBy` names the agent-tools roles that may still edit it,
   read from `AGENT_TOOLS_ROLE`. It also refuses Bash commands a part that is on replaces, naming the
   tool: `git worktree add` and `remove`, a bare `git stash`, and `pkill` or `killall` while
