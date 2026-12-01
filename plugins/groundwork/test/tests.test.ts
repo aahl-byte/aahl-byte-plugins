@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { ensureBuild, fingerprint } from "../lib/tests/build.ts";
+import { ensureBuild, fingerprint, moveDir } from "../lib/tests/build.ts";
 import { dotenv, lease, verifyLease } from "../lib/tests/db.ts";
 import { addedLines, parseAddedLines } from "../lib/diff.ts";
 import { checkGuards } from "../lib/tests/guards.ts";
@@ -136,6 +136,23 @@ test("the build is made once per fingerprint and linked into every checkout afte
   write(repo, "src/a.ts", "export const a = 2;");
   assert.notEqual(fingerprint(repo, ["src"], command), first.fingerprint);
   assert.equal(ensureBuild(repo, build).hit, false);
+});
+
+test("a build moves into a cache on another filesystem by copying it", () => {
+  const from = tmpDir();
+  write(from, "out/server/page.js", "x");
+  fs.symlinkSync("server/page.js", path.join(from, "out/link.js"));
+  const to = path.join(tmpDir(), "staged");
+  const rename = fs.renameSync;
+  fs.renameSync = () => {
+    throw Object.assign(new Error("EXDEV: cross-device link not permitted"), { code: "EXDEV" });
+  };
+  try {
+    moveDir(path.join(from, "out"), to);
+  } finally {
+    fs.renameSync = rename;
+  }
+  assert.deepEqual([fs.readFileSync(path.join(to, "server/page.js"), "utf8"), fs.readlinkSync(path.join(to, "link.js")), fs.existsSync(path.join(from, "out"))], ["x", "server/page.js", false]);
 });
 
 test("a lease maps the pool's JSON into the repo's env names, with the prepare key filled in", () => {

@@ -62,7 +62,7 @@ function buildOrLink(checkout: string, build: BuildConfig, log: (line: string) =
 
   fs.mkdirSync(cache, { recursive: true });
   const staged = `${dir}.${process.pid}`;
-  fs.renameSync(out, staged);
+  moveDir(out, staged);
   try {
     fs.renameSync(staged, dir);
   } catch {
@@ -72,6 +72,17 @@ function buildOrLink(checkout: string, build: BuildConfig, log: (line: string) =
   linkOut(out, dir);
   prune(cache);
   return { fingerprint: fp, dir, hit: false };
+}
+
+/** Moves a folder, copying it when the store sits on another filesystem than the checkout. */
+export function moveDir(from: string, to: string): void {
+  try {
+    fs.renameSync(from, to);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "EXDEV") throw e;
+    fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true });
+    fs.rmSync(from, { recursive: true, force: true });
+  }
 }
 
 function linkOut(out: string, dir: string): void {
