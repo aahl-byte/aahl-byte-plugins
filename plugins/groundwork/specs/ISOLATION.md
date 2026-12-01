@@ -16,5 +16,21 @@ tags: [worktrees]
 - `groundwork wt new <name>` makes a worktree from the configured base with dependencies linked,
   env files copied and a port block reserved. A block is leased, never hashed from the name: the
   first block no live worktree holds and nothing is bound to, recorded so the worktree keeps it.
+  - The base is `--base`, else worktrees.base, else gate.base, else origin's default branch. The
+    tree goes on a new branch `<name>` (an existing branch is checked out), `--branch`, or `--detach`.
+  - With sharedDeps on, node_modules is hard-linked from `<dir>/.deps/<lockfile hash>`, built once
+    by `commands.install` in a folder holding only the manifest and lockfile.
+  - The lease is taken under a lock and recorded as `wt.json` in the worktree's git dir, so it never
+    shows as untracked. With no `ports` config there are no ports.
+  - A `new` that fails after git made the tree removes the tree, and the branch if it made it.
+- `groundwork wt rm` refuses uncommitted changes or commits on no remote unless `--force`. A branch
+  holding the only copy of a commit is kept; a folder git does not know as a worktree is removed.
 - `groundwork wt gc` removes trees whose work is merged or idle; it never drops unpushed work.
-- Session start runs `gc`; the WorktreeCreate and WorktreeRemove hooks route through `wt`.
+  - Merged means an ancestor of a mergeTargets entry, by default the base; a merged tree is
+    removed after two idle hours, any safe tree after idleDays.
+  - It skips locked trees and trees a process has its cwd in, and runs under a lock, so a second gc
+    does nothing.
+  - It also removes stray folders, and deps caches no live tree uses that are older than a day.
+  - Looking at a tree (list, gc) never resets its idle time.
+- Session start runs `gc`; the WorktreeCreate and WorktreeRemove hooks route through `wt`, by
+  `worktreeCreateHook`, `worktreeRemoveHook` and `gcInBackground` in lib/isolation/hooks.ts.

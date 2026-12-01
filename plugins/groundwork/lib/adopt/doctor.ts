@@ -88,10 +88,11 @@ function worktreesPart(repo: string, cfg: Config): PartReport {
   if (!wt) return off("worktrees");
   const missingCopy = (wt.copy ?? []).filter((f) => !fs.existsSync(path.join(repo, f)));
   if (missingCopy.length) return broken("worktrees", `worktrees.copy names ${missingCopy.join(", ")}, which the checkout lacks; create it or drop it`);
-  if (!wt.run?.new || !wt.run.rm) return broken("worktrees", "groundwork wt is not built yet; set worktrees.run.new and .rm to the repo's own commands");
+  if (wt.sharedDeps && !cfg.commands?.install) return broken("worktrees", "worktrees.sharedDeps needs commands.install to build the deps cache; set it, or turn sharedDeps off");
+  if (!wt.run) return on("worktrees", `groundwork wt, from ${wt.base ?? cfg.gate?.base ?? "origin's default branch"}`);
   const missing = Object.values(wt.run).flatMap((argv) => missingFiles(repo, argv));
   if (missing.length) return broken("worktrees", `worktrees.run names ${missing[0]}, which does not exist`);
-  return on("worktrees", `the repo's own ${scriptOf(wt.run.new)}, from ${wt.base ?? "origin/main"}`);
+  return on("worktrees", `the repo's own ${scriptOf(wt.run.new ?? wt.run.rm ?? [])}, from ${wt.base ?? "origin/main"}`);
 }
 
 function gatePart(repo: string, cfg: Config): PartReport {
