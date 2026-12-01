@@ -128,7 +128,7 @@ test("the CLI prints the versioned report with the head it judged, records each 
   assert.equal(run("--steps", "rules,nope").status, 2);
 });
 
-test("the Stop hook blocks while the gate fails, up to gate.hookBlocks, then lets the session stop and report", async () => {
+test("the Stop hook blocks a writer while the gate fails, up to gate.hookBlocks, then lets the session stop and report", async () => {
   const cfg: Config = { gate: { base: "main", steps: ["rules"], hookBlocks: 2 } };
   const repo = gatedRepo(cfg);
   const input = { cwd: repo, session_id: "s1" };
@@ -147,4 +147,7 @@ test("the Stop hook blocks while the gate fails, up to gate.hookBlocks, then let
   fs.writeFileSync(path.join(repo, "new.test.ts"), "test('new', f)\n");
   assert.deepEqual(await stopHook(input), {});
   assert.deepEqual(await stopHook({ cwd: gatedRepo({}), session_id: "s2" }), {}, "a config without a gate section is never gated");
+  fs.writeFileSync(path.join(repo, "new.test.ts"), "test.only('again', f)\n");
+  assert.deepEqual(await stopHook({ cwd: repo, session_id: "s3" }, "verify"), {}, "a role with no file-editing tools is never gated");
+  assert.equal(JSON.parse((await stopHook({ cwd: repo, session_id: "s3" }, "dev")).stdout ?? "{}").decision, "block");
 });

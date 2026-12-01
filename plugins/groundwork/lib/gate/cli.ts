@@ -7,6 +7,7 @@ import { readConfig } from "../config.ts";
 import { hasConfig } from "../store.ts";
 import { changeBase, readChange } from "../diff.ts";
 import { fill, gateEnv, tail } from "../rh.ts";
+import { roleWrites } from "../roles.ts";
 import { runProgram } from "../sessions.ts";
 import { defaultSteps, describeCheck, runCheck, type CheckReport } from "./check.ts";
 import { observeFailures } from "./observe.ts";
@@ -99,9 +100,11 @@ export interface HookReply {
 /**
  * The Stop and SubagentStop hook. It blocks while the gate fails on a change, and lets the session stop after
  * gate.hookBlocks blocks so it can report what is still failing. A repo without a gate section is never gated, and
- * neither is a checkout with no change.
+ * neither is a checkout with no change, nor a session whose agent-tools `role` cannot change files, since a reader
+ * could fix nothing it was blocked on.
  */
-export async function stopHook(input: { cwd?: string; session_id?: string }): Promise<HookReply> {
+export async function stopHook(input: { cwd?: string; session_id?: string }, role: string | undefined = process.env.AGENT_TOOLS_ROLE): Promise<HookReply> {
+  if (role && !roleWrites(role)) return {};
   const checkout = checkoutRoot(input.cwd ?? process.cwd());
   if (!hasConfig(checkout)) return {};
   const cfg = readConfig(checkout);
