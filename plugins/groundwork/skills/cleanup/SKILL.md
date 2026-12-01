@@ -26,7 +26,7 @@ The harness does every git step; its sessions only edit files. It reports what g
 
 ## Set up a repo
 
-`groundwork doors install --repo <dir> --door-folder <dir>` writes the signing helper, the e2e request recorder, `doors/config.json`, an empty `doors/flags.json`, `cleanup/config.json` and an empty `cleanup/seeds.json`. Then:
+`groundwork doors install --repo <dir> --door-folder <dir> --cleanup` writes the signing helper, the e2e request recorder, `doors/config.json`, an empty `doors/flags.json`, and with `--cleanup` `cleanup/config.json` and an empty `cleanup/seeds.json`. Then:
 
 - run `groundwork doors check --report-only --files <changed files>` in the gate;
 - add `recordDoorRequests` as an auto fixture in the Playwright fixtures;

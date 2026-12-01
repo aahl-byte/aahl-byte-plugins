@@ -93,14 +93,15 @@ export function checkFlags(repo, { files } = {}) {
           else if (!only || only.has(f.file)) for (const h of hits) findings.push({ file: f.file, line: h.line, column: h.column, text: h.text });
         }
       }
-      const authorities = flag.authorities.map((a) => {
-        const seen = observed.get(a.door);
-        observed.delete(a.door);
+      const declared = flag.authorities.map((a) => {
+        const seen = observed.get(a.door) ?? (a.file ? [...observed.values()].find((o) => o.file === a.file) : undefined);
         const file = a.file ?? seen?.file ?? doorByName.get(a.door)?.file ?? null;
         return { door: a.door, file, why: a.why ?? seen?.why ?? (file ? whyOfFile(file) : null), source: "declared" };
       });
-      const rest = [...observed.values()].sort((x, y) => x.door.localeCompare(y.door));
-      for (const o of rest) authorities.push({ ...o, source: "observed" });
+      // A door observed by name or by file that is already declared is that declared authority.
+      const isDeclared = (o) => declared.some((d) => d.door === o.door || (o.file && d.file === o.file));
+      const rest = [...observed.values()].filter((o) => !isDeclared(o)).sort((x, y) => x.door.localeCompare(y.door));
+      const authorities = [...declared, ...rest.map((o) => ({ ...o, source: "observed" }))];
       return { id: flag.id, kind: flag.kind, label: labelFor(flag), why: flag.why, questions: flag.questions, authorities, findings };
     });
 

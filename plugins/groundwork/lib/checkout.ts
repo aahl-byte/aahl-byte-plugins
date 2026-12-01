@@ -13,6 +13,11 @@ export function mainCheckout(dir: string): string {
   return common ? path.dirname(common) : path.resolve(dir);
 }
 
+/** The folder git runs hooks from in the checkout at `dir`, honouring core.hooksPath and worktrees. */
+export function hooksDir(dir: string): string {
+  return path.resolve(dir, git(dir, ["rev-parse", "--git-path", "hooks"]) ?? ".git/hooks");
+}
+
 /** git's trimmed output, or null when the command fails or prints nothing. */
 export function git(dir: string, args: string[]): string | null {
   try {

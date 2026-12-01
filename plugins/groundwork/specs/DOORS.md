@@ -19,3 +19,8 @@ signing helper and the e2e request recorder that `groundwork doors install` writ
 groundwork reads
 `doors/config.json` and `doors/flags.json` as JSON with comments, so people can explain a door or a flag
 in place.
+
+`groundwork doors install` writes the helper's test for Vitest or Jest, whichever the repo uses. It
+guesses `sources` as `src` when the repo has one, else each top-level folder holding code other than
+tests, e2e, scripts and docs, under a `// TODO:` to settle. It writes the cleanup configs only with
+`--cleanup`.

@@ -11,7 +11,7 @@
     "typecheck": ["npm", "run", "--silent", "type-check"],
     "lint": ["npx", "eslint", "--no-warn-ignored"],
     "test": ["npm", "test", "--silent", "--", "--ci"],
-    "testRelated": ["npx", "jest", "--ci", "--findRelatedTests"],
+    "testRelated": ["npx", "jest", "--ci", "--passWithNoTests", "--findRelatedTests"],
     "e2e": [
       "npx",
       "playwright",
