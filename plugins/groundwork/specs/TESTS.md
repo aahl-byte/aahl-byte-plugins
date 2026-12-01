@@ -68,7 +68,9 @@ and end in epoch milliseconds, and the worker, project, file and kind it belongs
 - **Runners** write tests and steps through groundwork's reporters, which `groundwork install`
   puts in `.groundwork/timing/`: `playwright.mjs` records every test and every step, from hooks and
   fixtures to each action and expect; `vitest.mjs` records each module with its environment,
-  prepare, collect and setup times and its slowest imports, and each test.
+  prepare, collect and setup times and its slowest imports, and each test; `jest.mjs` records each
+  test file with its environment, setup, collect and test times, and each test. Jest tells a
+  reporter nothing about its workers, so a Jest run's slots are its peak number of files at once.
 - **Setup code** records its own phases with `span(name, fn)` from `.groundwork/timing/span.mjs`:
   global setup, builds, server starts, database leases. Any language can append the same JSON line.
 - **groundwork's own steps** (`tests build`, `tests lease db`, `tests release db`) record themselves.

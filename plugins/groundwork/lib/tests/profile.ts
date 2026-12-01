@@ -221,11 +221,12 @@ function verb(title: string): string {
   return title.split(/[\s(]/)[0];
 }
 
+/** Each phase the runner reports, such as Vitest's prepare, summed over the modules that report it. */
 function modulePhases(modules: Span[]): Group[] {
   const phases = ["environmentSetupMs", "prepareMs", "collectMs", "setupMs", "testsMs"];
   return phases
     .map((p) => {
-      const values = modules.map((m) => Number(m.attrs?.[p] ?? 0)).sort((a, b) => a - b);
+      const values = modules.filter((m) => m.attrs?.[p] !== undefined).map((m) => Number(m.attrs![p])).sort((a, b) => a - b);
       return { name: p.replace(/Ms$/, ""), count: values.length, sumMs: values.reduce((a, b) => a + b, 0), medianMs: median(values) };
     })
     .filter((g) => g.count > 0);

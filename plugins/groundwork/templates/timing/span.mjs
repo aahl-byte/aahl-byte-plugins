@@ -6,6 +6,7 @@ import fs from "node:fs";
 function worker() {
   if (process.env.TEST_WORKER_INDEX !== undefined) return `w${process.env.TEST_WORKER_INDEX}`;
   if (process.env.VITEST_POOL_ID !== undefined) return `v${process.env.VITEST_POOL_ID}`;
+  if (process.env.JEST_WORKER_ID !== undefined) return `j${process.env.JEST_WORKER_ID}`;
   return undefined;
 }
 
