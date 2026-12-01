@@ -56,7 +56,7 @@ export function doctor(repo: string): DoctorReport {
     unbuilt("guard", cfg.guard !== undefined, "the guard"),
     doorsPart(repo, cfg),
     cleanupPart(repo, cfg),
-    unbuilt("observe", cfg.observe !== undefined, "groundwork observe"),
+    cfg.observe ? on("observe", `sources: ${(cfg.observe.sources ?? ["all"]).join(", ")}`) : off("observe"),
     recordsPart(repo),
   ]);
 }

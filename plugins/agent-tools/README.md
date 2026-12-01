@@ -27,7 +27,7 @@ On first use the launcher installs the MCP SDK and zod from the pinned lockfile 
 
 | Role | Built-in | MCP tools |
 |---|---|---|
-| `dev` | Read, Edit, Write, Grep, Glob | Test, Check, Git_Status, Git_Diff, Todo_Get, Todo_List, Todo_Note, Todo_Log, RequestTool |
+| `dev` | Read, Edit, Write, Grep, Glob | Test, Check, Git_Status, Git_Diff, Todo_Get, Todo_List, Todo_Note, Todo_Log, Groundwork_RulesList, Groundwork_RuleProve, Groundwork_RatchetStatus, RequestTool |
 | `verify` | Read, Grep, Glob | Test, Check, Git_Status, Git_Diff, E2E, Todo_Get, Todo_List, RequestTool, the Playwright browser tools |
 | `cleanup` | Read, Edit, Write, Grep, Glob | Test, Check, E2E, Git_Status, Git_Diff, Groundwork_DoorsCheck, Groundwork_CleanupReport, RequestTool |
 
@@ -98,7 +98,7 @@ export default defineTool({
 ```
 
 - `command` returns `{ program, args, stdin?, env?, cwd?, timeoutMs? }`. It never runs a shell. Put user text after `--`, in `--flag=value`, or on `stdin`; `arg()` refuses values that start with a dash.
-- `shape(result, input, ctx)` is optional and returns `{ status, failures, lines }`.
+- `shape(result, input, ctx)` is optional and returns `{ status, failures, lines }`. A nonzero exit is an error unless the shape returns `isError: false`, as `verdictReport` does for a command whose JSON verdict, such as a failed proof, is the answer.
 - `readOnly` and `outward` mark reads and outward-facing writes. Keep reads and writes in separate tools so a role can be granted one without the other.
 - `takes` ids must be in `plugins/env-map/responsibilities.yaml`. `npm test` checks the meta with env-map's own parser and every tool's argv, including that `; rm -rf /` stays one literal argument.
 

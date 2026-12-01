@@ -9,27 +9,31 @@ parent: TUNE.md
 children: []
 sources:
   - lib/observe/**
-  - mcp/observations.mjs
+  - ../agent-tools/servers/plugin-scripts/groundwork-observations.mjs
   - schemas/observation.schema.json
   - examples/records/observations/**
 tags: [observe]
 ---
 # Observe
 
-`groundwork observe --since <days>` appends one line per miss to
-`.groundwork/observations/<source>.jsonl`: when it happened, a key that keeps a miss from being
-counted twice, the file and rule or tool involved, what went wrong, what fixed it, and where the
-original record is. `schemas/observation.schema.json` defines a line, and
-`examples/records/observations/` has a sample file per source.
+`groundwork observe [--since <days>] [--source <s>]` appends one line per miss to
+`.groundwork/observations/<source>.jsonl` in the main checkout, which every worktree shares: when it
+happened, a key that keeps a miss from being counted twice, the file and rule or tool involved, what
+went wrong, what fixed it, and where the original record is. A key already in the file is never
+appended again, so collecting twice changes nothing. `schemas/observation.schema.json` defines a line,
+and `examples/records/observations/` has a sample file per source.
 
-| Source | Read from |
+| Source | Written by |
 |---|---|
-| gate | `groundwork check` failures |
-| todo | QA rejections and review notes in todo history |
-| requests | agent-tools' missing-tool ledger |
-| reviews | review findings recorded by a pipeline |
-| transcripts | corrections a person made in session transcripts |
-| cleanup | the cleanup evaluator's findings |
+| gate | the gate, on each `groundwork check` failure |
+| todo | collect: each `qa-rejection` note in the `.TODO` store, and each comment a person wrote while the item's history had it in `review` |
+| requests | collect: each `RequestTool` call in agent-tools' ledger made from this repo or one of its worktrees |
+| reviews | a pipeline's harness, for each review finding |
+| transcripts | nothing yet: spotting a correction a person made takes judgement, so it may need the classify session rather than code |
+| cleanup | the cleanup round, for each evaluator finding |
 
-Open: spotting a correction in a transcript takes judgement, so transcripts may need the classify
-session rather than code.
+Collect reads the sources in `observe.sources` (all by default) and only misses within `--since`, or
+`observe.sinceDays` when the flag is absent; it prints a count per source on stderr.
+
+`groundwork observe --read [--since <days>] [--source <s>] [--json]` prints the ledger, newest first;
+`--json` prints `{"observations": [...]}`. The `Groundwork_Observations` tool runs it.

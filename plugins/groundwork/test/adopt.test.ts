@@ -157,7 +157,7 @@ test("doctor: a part whose engine is not built is broken while its section is pr
   assert.match(byPart.gate.fix ?? "", /groundwork check is not built yet; set gate.run/);
   assert.match(byPart["pre-push hook"].fix ?? "", /gate.prePush names lint; only tests.suites can run/);
   assert.match(byPart.rules.fix ?? "", /groundwork rules is not built yet/);
-  assert.match(byPart.observe.fix ?? "", /groundwork observe is not built yet/);
+  assert.equal(byPart.observe.state, "on");
 });
 
 test("doctor: a command naming a missing package script, or a run naming a missing file, is broken", () => {

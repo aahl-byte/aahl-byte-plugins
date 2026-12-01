@@ -44,11 +44,21 @@ function age(tree: string, days: number): void {
   for (const p of [tree, ...["wt.json", "index", "HEAD"].map((f) => path.join(gitDir, f))]) if (fs.existsSync(p)) fs.utimesSync(p, then, then);
 }
 
-/** A port range unlikely to be in use, different for each call. */
-const portRange = (() => {
-  let next = 20000 + Math.floor(Math.random() * 20000);
-  return (size: number) => ((next += size), next - size);
-})();
+/** A range of ports nothing is bound to now, so a bound port in the test is only the one it binds. */
+async function portRange(size: number): Promise<number> {
+  const free = (port: number) =>
+    new Promise<boolean>((resolve) => {
+      const probe = net.createServer();
+      probe.once("error", () => resolve(false));
+      probe.listen({ port, host: "127.0.0.1" }, () => probe.close(() => resolve(true)));
+    });
+  for (;;) {
+    const from = 20000 + Math.floor(Math.random() * 20000);
+    let all = true;
+    for (let p = from; p < from + size && all; p++) all = await free(p);
+    if (all) return from;
+  }
+}
 
 const hasBranch = (repo: string, branch: string) => spawnSync("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], { cwd: repo }).status === 0;
 
@@ -80,7 +90,7 @@ test("new makes the tree from origin's default branch on a branch of its name, c
 });
 
 test("two worktrees lease different port blocks, a block with a bound port is skipped, and with none free new refuses and leaves nothing", async () => {
-  const from = portRange(12);
+  const from = await portRange(12);
   const repo = repoWith({ worktrees: { ports: { env: "E2E_PORT", from, step: 3, blocks: 4 } } });
   const place = placeOf(repo);
   const bound = net.createServer();
@@ -101,7 +111,7 @@ test("two worktrees lease different port blocks, a block with a bound port is sk
 });
 
 test("list states each tree's dirty, unpushed and merged state; merged defaults to the base", async () => {
-  const repo = repoWith({ worktrees: { ports: { from: portRange(20), step: 10, blocks: 2 } } });
+  const repo = repoWith({ worktrees: { ports: { from: await portRange(20), step: 10, blocks: 2 } } });
   const place = placeOf(repo);
   const fresh = await createTree(place, "fresh", { quiet: true });
   const busy = await createTree(place, "busy", { quiet: true });

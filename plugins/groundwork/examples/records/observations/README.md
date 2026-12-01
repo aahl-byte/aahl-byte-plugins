@@ -2,8 +2,9 @@
 
 Each file holds one source's misses, one JSON line per miss. In a repo they sit in
 `.groundwork/observations/<source>.jsonl`, git-ignored. Code writes them and nobody edits them: the
-gate appends a line each time it fails, and `groundwork observe` collects the other sources. The tune
-RH reads them, and its classify session sees them through the `Groundwork_Observations` tool.
+gate, a pipeline and the cleanup round append their own, and `groundwork observe` collects todo and
+requests. The tune RH reads them into each round's `pending.json`, and an agent reads them through the
+`Groundwork_Observations` tool.
 `schemas/observation.schema.json` defines a line.
 
 | Field | Holds |

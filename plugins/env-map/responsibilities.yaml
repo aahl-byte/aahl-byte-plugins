@@ -19,3 +19,7 @@ run-plugin-script: Run a plugin's helper script with typed arguments.
 check-door-flags: Find unsigned code using a flagged pattern and list the doors that own it, with the flag's probing questions.
 report-cleanup: Collect duplicates, flag findings, raw interactive elements, unsigned requests and seed items into one cleanup report.
 run-cleanup-round: Run a cleanup round: report, triage, one fresh cleaner per item, the gate, a PR and an independent evaluation.
+read-observations: Read the ledger of misses agents made in a repo, newest first, by source and age.
+list-rules: List a repo's groundwork rules, each beside the enforcer that checks it.
+prove-rule: Run one groundwork rule against its fixtures and say which side was wrong when it isn't proven.
+read-ratchet: Show violation counts against the ratchet's baseline without changing it.

@@ -10,7 +10,6 @@ children: []
 sources:
   - bin/**
   - lib/harness/**
-  - mcp/**
   - ../agent-tools/servers/plugin-scripts/groundwork-*.mjs
   - hooks/**
 tags: [cli, mcp, hooks]
@@ -39,8 +38,9 @@ Both take the same flags:
 
 ## MCP tools for agents
 
-Each tool is a file in agent-tools' `plugin-scripts` server that runs groundwork's code. `mcp/` here
-holds the spec of each tool not yet written there.
+Each tool is a file in agent-tools' `plugin-scripts` server that runs groundwork's code. A tool whose
+command prints a JSON verdict returns it as a result even when the command exits 1, so a failed proof or
+an over-baseline ratchet reaches the agent as an answer, not an error.
 
 | Tool | Gives an agent |
 |---|---|
