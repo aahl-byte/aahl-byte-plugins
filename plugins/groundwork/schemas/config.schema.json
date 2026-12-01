@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "groundwork config",
-  "description": "Skeleton. A repo's .groundwork/config.jsonc, JSON with comments: its own commands and the parts it turns on. Adopt writes it from the assessment and marks each gap TODO. A part whose section is absent is off.",
+  "description": "A repo's .groundwork/config.jsonc, JSON with comments: its own commands and the parts it turns on. Adopt writes it from the assessment and marks each gap TODO. A part whose section is absent is off.",
   "type": "object",
   "properties": {
     "commands": {
@@ -75,6 +75,129 @@
       },
       "additionalProperties": false,
       "description": "Where e2e specs live and which projects a run may name."
+    },
+    "tests": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The test architecture (specs/TESTS.md): suites timed against their budgets, the shared build, and the database pool.",
+      "properties": {
+        "budgetSec": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "each suite's default wall-time budget; 180 when absent"
+        },
+        "suites": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "test": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["junit"],
+              "properties": {
+                "junit": {
+                  "type": "string",
+                  "description": "the JUnit report the suite's command writes, relative to the checkout"
+                },
+                "budgetSec": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "e2e": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["junit"],
+              "properties": {
+                "junit": {
+                  "type": "string",
+                  "description": "the JUnit report the suite's command writes, relative to the checkout"
+                },
+                "budgetSec": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        },
+        "build": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["command", "out", "inputs"],
+          "properties": {
+            "command": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "out": {
+              "type": "string"
+            },
+            "inputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "env": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "One build per fingerprint of `inputs`, cached in the main checkout and linked at `out`."
+        },
+        "db": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["acquire", "release", "env"],
+          "properties": {
+            "acquire": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "description": "prints one JSON lease; {pid} and {prepareKey} are filled in"
+            },
+            "release": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "description": "{identity} is filled in"
+            },
+            "env": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "env name to a template of the lease's fields, such as {url}"
+            },
+            "prepareInputs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "verify": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "description": "run against a fresh lease with its env; exits nonzero when the clone lacks what the code reads"
+            }
+          }
+        }
+      }
     },
     "worktrees": {
       "type": "object",

@@ -1,0 +1,210 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { ensureBuild, fingerprint } from "../lib/tests/build.ts";
+import { dotenv, lease, verifyLease } from "../lib/tests/db.ts";
+import { addedLines, checkGuards, parseAddedLines } from "../lib/tests/guards.ts";
+import { describeProfile, profile } from "../lib/tests/profile.ts";
+import { latestRecords, parseJunit, runSuite, verdict } from "../lib/tests/suites.ts";
+import type { Span } from "../lib/tests/timeline.ts";
+import type { Config } from "../lib/types.ts";
+import { PLUGIN, tmpDir } from "./helpers.ts";
+
+function gitRepo(): string {
+  const repo = tmpDir();
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "ignore" });
+  git("init", "-q", "-b", "main");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init");
+  return repo;
+}
+
+function write(repo: string, rel: string, text: string): void {
+  fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
+  fs.writeFileSync(path.join(repo, rel), text);
+}
+
+/** A command that writes `xml` to `junit`, then exits with `exit`. */
+const suiteCommand = (junit: string, xml: string, exit = 0): string[] => [
+  process.execPath,
+  "-e",
+  `const fs=require("fs");fs.mkdirSync(require("path").dirname(${JSON.stringify(junit)}),{recursive:true});fs.writeFileSync(${JSON.stringify(junit)},${JSON.stringify(xml)});if(process.env.GROUNDWORK_TIMELINE)fs.appendFileSync(process.env.GROUNDWORK_TIMELINE,JSON.stringify({name:"b",cat:"test",start:Date.now()-10,end:Date.now(),worker:"w0",slot:0})+"\\n");process.exit(${exit})`,
+];
+
+const XML = `<testsuites>
+  <testsuite name="review">
+    <testcase classname="review.spec.ts" name="approve all &amp; send" file="e2e/review.spec.ts" time="2.5"/>
+    <testcase classname="review.spec.ts" name="loads" time="0.4"></testcase>
+    <testcase classname="status.test.ts" name="maps words" time="0.01"><failure message="x">boom</failure></testcase>
+  </testsuite>
+</testsuites>`;
+
+test("a JUnit report gives each test's name, file, time and whether it failed", () => {
+  assert.deepEqual(parseJunit(XML), [
+    { name: "review.spec.ts > approve all & send", file: "e2e/review.spec.ts", ms: 2500, failed: false },
+    { name: "review.spec.ts > loads", file: null, ms: 400, failed: false },
+    { name: "status.test.ts > maps words", file: null, ms: 10, failed: true },
+  ]);
+});
+
+test("a run is recorded with its wall time and slowest tests; over budget and unmeasured runs do not pass", async () => {
+  const repo = gitRepo();
+  const passing = XML.replace(/<failure[^<]*<\/failure>/, "");
+  const cfg: Config = {
+    commands: { test: suiteCommand("out/junit.xml", passing), e2e: [process.execPath, "-e", ""] },
+    tests: { budgetSec: 60, suites: { test: { junit: "out/junit.xml" }, e2e: { junit: "out/e2e.xml" } } },
+  };
+  const r = await runSuite(repo, cfg, "test");
+  assert.equal(verdict(r), "pass");
+  assert.equal(r.tests, 3);
+  assert.equal(r.slowest[0].name, "review.spec.ts > approve all & send");
+  assert.deepEqual(latestRecords(repo, cfg).test, r);
+
+  assert.equal(verdict({ ...r, wallMs: 61_000 }), "over-budget");
+  assert.equal(verdict(await runSuite(repo, cfg, "e2e")), "unmeasured");
+  assert.equal(verdict(await runSuite(repo, { ...cfg, commands: { test: suiteCommand("out/junit.xml", XML) } }, "test")), "failed");
+});
+
+test("the CLI runs the pre-push suites and exits 1 when one goes over its budget", () => {
+  const repo = gitRepo();
+  const cfg: Config = {
+    commands: { test: suiteCommand("out/junit.xml", "<testcase name='a' time='0'/>") },
+    tests: { budgetSec: 0, suites: { test: { junit: "out/junit.xml" } } },
+    gate: { prePush: ["test"] },
+  };
+  write(repo, ".groundwork/config.jsonc", JSON.stringify(cfg));
+  const r = spawnSync(process.execPath, [path.join(PLUGIN, "bin/groundwork.mjs"), "tests", "run", "--pre-push"], { cwd: repo, encoding: "utf8" });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /test: over-budget/);
+  assert.match(r.stderr, /slowest:/);
+});
+
+test("each guard fails its added line, and a reason comment on the line or above lets it through", () => {
+  const repo = gitRepo();
+  const cfg: Config = { e2e: { specDir: "e2e" } };
+  write(repo, "e2e/review.spec.ts", ["test('a', async () => {", "  await page.waitForTimeout(500);", "});", "// browser: canvas strokes", "test('b', async () => {});"].join("\n"));
+  write(repo, "playwright.config.ts", ["workers: 2,", "fullyParallel: false, // serial: one shared mail stub", "trace: 'retain-on-failure',"].join("\n"));
+  write(repo, "src/status.test.ts", "it('maps', () => {});");
+  const failures = checkGuards(repo, cfg, addedLines(repo, "HEAD"));
+  assert.deepEqual(
+    failures.map((f) => `${f.guard} ${f.file}:${f.line}`).sort(),
+    ["browser-test e2e/review.spec.ts:1", "serial playwright.config.ts:1", "sleep e2e/review.spec.ts:2", "trace playwright.config.ts:3"],
+  );
+});
+
+test("added lines are numbered as in the new file", () => {
+  const diff = ["diff --git a/x.ts b/x.ts", "--- a/x.ts", "+++ b/x.ts", "@@ -3,0 +4,2 @@ ctx", "+one", "+two", "@@ -10 +12 @@", "-old", "+new"].join("\n");
+  assert.deepEqual(parseAddedLines(diff), [
+    { file: "x.ts", line: 4, text: "one" },
+    { file: "x.ts", line: 5, text: "two" },
+    { file: "x.ts", line: 12, text: "new" },
+  ]);
+});
+
+test("the build is made once per fingerprint and linked into every checkout after", () => {
+  const repo = gitRepo();
+  write(repo, "src/a.ts", "export const a = 1;");
+  const command = [process.execPath, "-e", `const fs=require("fs");fs.mkdirSync("dist");fs.writeFileSync("dist/out.txt",String(Date.now()));fs.appendFileSync("builds.log","x")`];
+  const build = { command, out: "dist", inputs: ["src"] };
+
+  const first = ensureBuild(repo, build);
+  assert.equal(first.hit, false);
+  assert.ok(fs.lstatSync(path.join(repo, "dist")).isSymbolicLink());
+  const second = ensureBuild(repo, build);
+  assert.deepEqual([second.hit, second.dir], [true, first.dir]);
+  assert.equal(fs.readFileSync(path.join(repo, "builds.log"), "utf8"), "x");
+
+  write(repo, "src/a.ts", "export const a = 2;");
+  assert.notEqual(fingerprint(repo, ["src"], command), first.fingerprint);
+  assert.equal(ensureBuild(repo, build).hit, false);
+});
+
+test("a lease maps the pool's JSON into the repo's env names, with the prepare key filled in", () => {
+  const repo = gitRepo();
+  write(repo, "docs/db/1.sql", "select 1;");
+  const acquire = [process.execPath, "-e", `console.log(JSON.stringify({identity:"pool-1",url:"postgres://x/{y}",key:process.argv[1]}))`, "{prepareKey}"];
+  const l = lease(repo, { acquire, release: ["true"], env: { WRITE_DATABASE_URI: "{url}", PREPARED: "{key}" }, prepareInputs: ["docs/db"] }, process.pid);
+  assert.equal(l.identity, "pool-1");
+  assert.equal(l.env.WRITE_DATABASE_URI, "postgres://x/{y}");
+  assert.equal(l.env.PREPARED, fingerprint(repo, ["docs/db"]));
+  assert.match(dotenv(l), /^WRITE_DATABASE_URI="postgres:\/\/x\/\{y\}"\nPREPARED="[0-9a-f]{16}"\nGROUNDWORK_DB_IDENTITY="pool-1"$/);
+});
+
+test("verify runs against a fresh lease's env and the clone is released either way", () => {
+  const repo = gitRepo();
+  const log = path.join(repo, "released.log");
+  const db = {
+    acquire: [process.execPath, "-e", `console.log(JSON.stringify({identity:"pool-2",url:"postgres://stale"}))`],
+    release: [process.execPath, "-e", `require("fs").appendFileSync(${JSON.stringify(log)}, process.argv[1] + "\\n")`, "{identity}"],
+    env: { DATABASE_URL: "{url}" },
+  };
+  assert.deepEqual(verifyLease(repo, { ...db, verify: [process.execPath, "-e", `process.exit(process.env.DATABASE_URL === "postgres://stale" ? 0 : 1)`] }), { ok: true });
+  const stale = verifyLease(repo, { ...db, verify: [process.execPath, "-e", `console.error("missing inspection_finding.decision_note"); process.exit(1)`] });
+  assert.equal(stale.ok, false);
+  assert.match(stale.ok ? "" : stale.why, /failed on a fresh clone: missing inspection_finding\.decision_note/);
+  assert.equal(fs.readFileSync(log, "utf8"), "pool-2\npool-2\n");
+});
+
+test("a profile splits the wall time into setup, tests and idle slots, and groups steps by what they are", () => {
+  const spans: Span[] = [
+    { name: "e2e", cat: "suite", start: 0, end: 10_000 },
+    { name: "build", cat: "setup", kind: "build", start: 100, end: 900 },
+    { name: "a", cat: "test", start: 1000, end: 3000, worker: "w0", slot: 0, project: "phone", file: "a.spec.ts" },
+    { name: "Navigate to \"/review/1\"", cat: "step", kind: "pw:api", start: 1100, end: 1800, parent: "a" },
+    { name: "Click getByTestId('x')", cat: "step", kind: "pw:api", start: 1800, end: 1900, parent: "a" },
+    { name: "b", cat: "test", start: 3000, end: 4000, worker: "w0", slot: 0, project: "phone", file: "a.spec.ts" },
+    { name: "Navigate to \"/home\"", cat: "step", kind: "pw:api", start: 3000, end: 3500, parent: "b" },
+    { name: "c", cat: "test", start: 1000, end: 2000, worker: "w1", slot: 1, project: "tablet", file: "b.spec.ts" },
+    { name: "d", cat: "test", start: 5000, end: 9000, worker: "w2", slot: 1, project: "tablet", file: "b.spec.ts" },
+  ];
+  const p = profile(spans);
+  assert.equal(p.wallMs, 10_000);
+  assert.equal(p.firstTestAtMs, 1000);
+  assert.equal(p.tailMs, 1000);
+  assert.deepEqual(p.tests, { count: 4, sumMs: 8000, medianMs: 2000, p90Ms: 4000 });
+  assert.deepEqual(p.workers, { processes: 3, slots: 2, slotsMeasured: true, firstTestMedianMs: 2000, laterTestMedianMs: 1000 });
+  assert.equal(p.idealWallMs, 4000);
+  assert.equal(p.idleSlotMs, 2 * 8000 - 8000);
+  assert.deepEqual(p.steps.map((g) => [g.name, g.count, g.sumMs]), [["pw:api: Navigate", 2, 1200], ["pw:api: Click", 1, 100]]);
+  assert.deepEqual(p.setup.map((g) => g.name), ["build"]);
+  assert.deepEqual(p.projects.map((g) => [g.name, g.startMs, g.endMs]), [["phone", 1000, 4000], ["tablet", 1000, 9000]]);
+  assert.match(describeProfile("e2e", p), /before the first test  1.0s/);
+});
+
+test("nested steps count once, and a runner that names no workers gets its slots from peak concurrency", () => {
+  const p = profile([
+    { name: "Before Hooks", cat: "step", kind: "hook", start: 0, end: 1000, id: "h" },
+    { name: "Fixture \"appUrl\"", cat: "step", kind: "fixture", start: 100, end: 900, id: "f", parent: "h" },
+    { name: "a.test.ts", cat: "module", start: 0, end: 500 },
+    { name: "b.test.ts", cat: "module", start: 100, end: 600 },
+    { name: "c.test.ts", cat: "module", start: 700, end: 800 },
+    { name: "x", cat: "test", start: 10, end: 20 },
+  ]);
+  assert.deepEqual(p.steps.map((g) => [g.name, g.sumMs]), [["fixture: Fixture \"appUrl\"", 800], ["hook: Before Hooks", 200]]);
+  assert.deepEqual([p.workers.slots, p.workers.slotsMeasured], [2, false]);
+});
+
+test("a profile reports timeouts, CPU samples and the server's share of test time", () => {
+  const p = profile([
+    { name: "a", cat: "test", id: "a#0", start: 0, end: 4000, status: "passed", attrs: { timeoutMs: 5000 } },
+    { name: "b", cat: "test", id: "b#0", start: 0, end: 5000, status: "timedOut", attrs: { timeoutMs: 5000 } },
+    { name: "GET /api/inspections/:id", cat: "server", start: 100, end: 300, attrs: { test: "a#0" } },
+    { name: "cpu", cat: "sample", start: 0, end: 500, attrs: { cpuBusyPct: 95, cores: 56 } },
+    { name: "cpu", cat: "sample", start: 500, end: 1000, attrs: { cpuBusyPct: 45, cores: 56 } },
+  ]);
+  assert.deepEqual(p.timeouts, { timedOut: 1, near: [{ name: "a", ms: 4000, timeoutMs: 5000 }] });
+  assert.deepEqual(p.cpu, { cores: 56, meanBusyPct: 70, peakBusyPct: 95, shareOfRunAbove90Pct: 50 });
+  assert.equal(p.server?.serverMsInTests, 200);
+  assert.equal(p.server?.shareOfTestTime, 2);
+  assert.deepEqual(p.findings.map((f) => f.step), [1, 5]);
+  assert.match(p.findings[1].saw, /1 tests timed out and 1 used half their timeout/);
+});
+
+test("the timeout guard fails a raised timeout without a slow: reason", () => {
+  const repo = gitRepo();
+  write(repo, "e2e/a.spec.ts", ["test.setTimeout(60_000);", "await expect(x).toBeVisible({ timeout: 10000 }); // slow: OCR on a real photo", "await expect(y).toBeVisible({ timeout: 500 });"].join("\n"));
+  write(repo, "playwright.config.ts", "expect: { timeout: 5000 },");
+  const failures = checkGuards(repo, { e2e: { specDir: "e2e" } }, addedLines(repo, "HEAD")).filter((f) => f.guard === "timeout");
+  assert.deepEqual(failures.map((f) => `${f.file}:${f.line}`), ["e2e/a.spec.ts:1", "playwright.config.ts:1"]);
+});

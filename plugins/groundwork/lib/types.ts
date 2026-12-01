@@ -77,16 +77,61 @@ export interface Io {
 /** The worktree commands a repo may replace in worktrees.run. */
 export type WorktreeCommand = "new" | "newDetached" | "rm";
 
-/** The parts of .groundwork/config.jsonc the harnesses read (schemas/config.schema.json has all of it). */
+/** The repo's own commands that a config names. */
+export type CommandName = "install" | "build" | "typecheck" | "lint" | "test" | "testRelated" | "e2e";
+
+/** A gate step: one of the repo's commands, or one of groundwork's checks. */
+export type GateStep = "rules" | "ratchet" | "typecheck" | "lint" | "test" | "testRelated" | "build" | "e2e" | "doors";
+
+/** A suite is one of the repo's commands whose runs write a JUnit report. */
+export type SuiteName = Extract<CommandName, "test" | "e2e">;
+
+/** The test architecture: suites and their budgets, the shared build, and the database pool. */
+export interface TestsConfig {
+  /** each suite's default wall-time budget */
+  budgetSec?: number;
+  suites?: Partial<Record<SuiteName, { junit: string; budgetSec?: number }>>;
+  build?: { command: string[]; out: string; inputs: string[]; env?: Record<string, string> };
+  db?: {
+    /** prints the lease as one JSON object; {pid} and {prepareKey} are filled in */
+    acquire: string[];
+    /** {identity} is filled in */
+    release: string[];
+    /** env name to a template of the lease's JSON fields, such as "{url}" */
+    env: Record<string, string>;
+    /** files whose content keys the prepared base, hashed into {prepareKey} */
+    prepareInputs?: string[];
+    /** run against a fresh lease, with its env; exits nonzero when the clone lacks what the code reads */
+    verify?: string[];
+  };
+}
+
+/** The parts of .groundwork/config.jsonc that groundwork reads (schemas/config.schema.json has all of it). */
 export interface Config {
+  commands?: Partial<Record<CommandName, string[]>>;
+  e2e?: { specDir?: string; projects?: string[] };
   worktrees?: {
     dir?: string;
     base?: string;
+    copy?: string[];
     run?: Partial<Record<WorktreeCommand, string[]>>;
   };
-  gate?: { base?: string; run?: string[]; env?: Record<string, string>; timeoutMin?: number };
-  observe?: { sinceDays?: number; repeatsBeforeConvert?: number };
+  gate?: {
+    base?: string;
+    steps?: GateStep[];
+    preCommit?: GateStep[];
+    prePush?: GateStep[];
+    run?: string[];
+    env?: Record<string, string>;
+    timeoutMin?: number;
+  };
+  tests?: TestsConfig;
+  rules?: { dir?: string; baselines?: string };
+  guard?: { protect?: (string | { path: string; editableBy: string[] })[] };
+  doors?: { helper?: string };
+  observe?: { sources?: string[]; sinceDays?: number; repeatsBeforeConvert?: number };
   cleanup?: { base?: string; prBase?: string };
+  questions?: { via: "todo" };
   sessions?: Record<string, Partial<SessionSettings>>;
 }
 

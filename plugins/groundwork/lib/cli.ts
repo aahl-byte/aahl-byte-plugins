@@ -17,6 +17,8 @@ Run
   groundwork rules list|prove <id>         rules beside their enforcers; prove one against its fixtures
   groundwork ratchet [--update]            violations by fingerprint; --update only ever lowers a count
   groundwork doors check|install           doors, flags and their authorities
+  groundwork tests run|report|check|build|lease|release
+                                           suites inside their budget, test-cost guards, the shared build, database clones
 
 Tune
   groundwork observe [--since <days>]      collect misses from the gate, todo, requests, reviews, transcripts and cleanup
@@ -55,6 +57,11 @@ const cleanupReport = script("cleanup/report.mjs");
 
 /** Every command that runs; any other name in HELP is not built yet. */
 const COMMANDS: Record<string, Command> = {
+  assess: async (argv) => (await import("./adopt/cli.ts")).assessCommand(argv),
+  init: async (argv) => (await import("./adopt/cli.ts")).initCommand(argv),
+  install: async (argv) => (await import("./adopt/cli.ts")).installCommand(argv),
+  doctor: async (argv) => (await import("./adopt/cli.ts")).doctorCommand(argv),
+  tests: async (argv) => (await import("./tests/cli.ts")).testsCommand(argv),
   tune: harness("../rh/tune.rh.ts"),
   cleanup: async (argv) => (argv[0] === "report" ? cleanupReport(argv.slice(1)) : runCleanup(argv)),
   doors: subcommands("doors", { check: script("doors/check.mjs"), install: script("doors/install.mjs") }),
