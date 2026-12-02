@@ -8,6 +8,7 @@ import { fakeCtx, PLUGIN_ROOT, tmpDir } from "./helpers.mjs";
 import { loadServer } from "../lib/server.mjs";
 import { callTool } from "../lib/call.mjs";
 import { runSpec } from "../lib/exec.mjs";
+import { ensureApp, stopApp } from "../lib/app.mjs";
 
 const APP = `require("http").createServer((q, s) => s.end("ok")).listen(Number(process.argv[1]), "127.0.0.1");`;
 
@@ -94,4 +95,25 @@ test("a gated app signs the browser in once per app start through the repo's own
     "app wt-a goto /",
     "app close wt-a",
   ]);
+});
+
+test("an app with app.seed seeds the session's clone with psql once, before it first starts on it", async () => {
+  const port = await freePort();
+  const { ctx } = world(port);
+  const bin = tmpDir();
+  const log = path.join(bin, "psql.log");
+  fs.writeFileSync(path.join(bin, "psql"), `#!/bin/sh\necho "$*" >> ${JSON.stringify(log)}\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(ctx.pluginDir(), "bin/groundwork.mjs"), `console.log(JSON.stringify({ identity: "pool-9", url: "postgres://clone-9", env: { DATABASE_URL: "postgres://clone-9" } }));`);
+  ctx.config.app = { ...ctx.config.app, db: undefined, seed: ["e2e/app-seed.sql"] };
+  const path0 = process.env.PATH;
+  process.env.PATH = `${bin}:${path0}`;
+  try {
+    assert.deepEqual(await ensureApp(ctx), { port });
+    await stopApp();
+    await ensureApp(ctx);
+    await stopApp();
+  } finally {
+    process.env.PATH = path0;
+  }
+  assert.deepEqual(fs.readFileSync(log, "utf8").trim().split("\n"), [`--no-psqlrc --set=ON_ERROR_STOP=1 --quiet --dbname=postgres://clone-9 --file=${path.join(ctx.cwd, "e2e/app-seed.sql")}`]);
 });

@@ -39,9 +39,15 @@ export function sharingHeavy(spec, ctx) {
   return { ...spec, program: process.execPath, args: [groundworkBin(ctx), "lock", "heavy", "--shared", "--", spec.program, ...spec.args] };
 }
 
-/** Runs `spec` on a fresh clone of its own, on the session's clone, or with no database when `db` is unset. */
+/**
+ * Runs `spec` on a fresh clone of its own, on the session's clone, or with no database when `db` is unset. On a clone,
+ * GROUNDWORK_DB_URL holds its url beside the repo's own env names.
+ */
 export async function withDb(spec, db, ctx) {
   if (db === "fresh") return onLeasedClone(spec, ctx);
-  if (db === "session") return { ...spec, env: { ...(spec.env ?? {}), ...(await sessionClone(ctx)).env } };
+  if (db === "session") {
+    const clone = await sessionClone(ctx);
+    return { ...spec, env: { ...(spec.env ?? {}), ...clone.env, GROUNDWORK_DB_URL: clone.url } };
+  }
   return spec;
 }

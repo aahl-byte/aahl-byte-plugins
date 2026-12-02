@@ -191,9 +191,11 @@ SQL; `tests.db.options` says how the repo's acquire command takes each, such as
 `"ttl": ["--ttl", "{ttl}"]`, and a lease asking for one the config can't pass is refused.
 `tests.db.setup` makes the branch's schema part of every clone: groundwork runs it in the checkout
 before each lease that names no `--setup`, and passes the folder it prints, such as the branch's
-schema scripts in apply order, as the lease's setup. The same folder seeds what every clone's app
-needs to be usable, such as the e2e test user's settings, after any script that resets that data,
-so App, Capture and E2E sessions all sign in to a working account. A command that prints nothing adds no setup;
+schema scripts in apply order, as the lease's setup. The same folder seeds data every clone needs, for
+the tests and the app alike. Data the repo's own tests must start without, such as a test user's
+settings that E2E expects bare, goes in agent-tools' `app.seed` instead, which only the App tools and
+Capture apply. A command run by `tests lease db --` also gets the clone's url in
+`GROUNDWORK_DB_URL`, whatever the repo's own env names are. A command that prints nothing adds no setup;
 one that fails fails the lease. Every lease takes it, whoever asks: the gate, `tests run`, `tests
 lease db` and agent-tools' database tools. A walk or a long session that makes many
 requests to a running app holds one lease by passing the pid of the process that lives as long as it.

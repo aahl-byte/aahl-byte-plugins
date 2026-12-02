@@ -31,7 +31,8 @@ const HELP = `groundwork tests: every suite inside its budget, every behavior at
                                                            a database clone from the pool, as env lines; held until
                                                            released, the owner exits, or the ttl runs out
   groundwork tests lease db [--ttl <min>] [--tag <tag>] [--setup <dir>] -- <command>...
-                                                           run the command with a clone's env, release it after,
+                                                           run the command with a clone's env and its url in
+                                                           GROUNDWORK_DB_URL, release it after,
                                                            and exit with the command's code
   groundwork tests release db <identity>                   give a clone back
   groundwork tests optimize <suite> [--backlog <file>] [--max-changes <n>] [--max-hours <h>] [--branch <name>]
@@ -193,7 +194,7 @@ function leaseDb({ checkout, cfg, values, command }: Ctx): number {
     return 0;
   }
   try {
-    const ran = spawnSync(command[0], command.slice(1), { stdio: "inherit", env: { ...process.env, ...l.env } });
+    const ran = spawnSync(command[0], command.slice(1), { stdio: "inherit", env: { ...process.env, ...l.env, ...(l.url ? { GROUNDWORK_DB_URL: l.url } : {}) } });
     if (ran.error) throw new Error(`${command[0]} could not start: ${ran.error.message}`);
     return ran.status ?? 1;
   } finally {

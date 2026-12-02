@@ -5,6 +5,7 @@ import { fill, need } from "../../lib/config.mjs";
 import { sharingHeavy, withDb } from "../../lib/lease.mjs";
 import { worktreePort } from "../../lib/port.mjs";
 import { PLUGIN_ROOT } from "../../lib/plugins.mjs";
+import { seedFiles } from "../../lib/app.mjs";
 
 export const meta = {
   why: "Captures a project's pictures from the app on the worktree's own port, starting and stopping the app itself, so no agent runs a server.",
@@ -30,8 +31,8 @@ export default defineTool({
     const captures = need(ctx.config, "captures");
     if (!captures[name]) throw new Error(`no capture ${name}; the project config names ${Object.keys(captures).join(", ")}`);
     // A capture runs the same app the App tools do, so it takes app's build, start and readiness unless it names its own.
-    const { build, start, ready, readyTimeoutSec, env: appEnv } = ctx.config.app ?? {};
-    const c = { build, start, ready, readyTimeoutSec, ...captures[name], env: { ...(appEnv ?? {}), ...(captures[name].env ?? {}) } };
+    const { build, start, ready, readyTimeoutSec, seed, env: appEnv } = ctx.config.app ?? {};
+    const c = { build, start, ready, readyTimeoutSec, seed, ...captures[name], env: { ...(appEnv ?? {}), ...(captures[name].env ?? {}) } };
     const env = c.env ?? {};
     if (Object.values(env).some((v) => typeof v !== "string")) throw new Error(`captures.${name}.env must map variable names to strings`);
     if (only?.length && !c.onlyEnv) throw new Error(`capture ${name} has no onlyEnv, so it always captures everything`);
@@ -43,6 +44,8 @@ export default defineTool({
       start: argv("start") ?? need(c, "start"),
       ready: c.ready,
       readyTimeoutSec: c.readyTimeoutSec,
+      // The seed goes only on a clone: with no db, the app reads a database the capture doesn't own.
+      seed: db ? seedFiles(ctx, c.seed) : [],
       setup: argv("setup"),
       run: argv("run") ?? need(c, "run"),
       baseUrlEnv: need(c, "baseUrlEnv"),

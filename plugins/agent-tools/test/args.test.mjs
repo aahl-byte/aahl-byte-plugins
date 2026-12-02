@@ -30,6 +30,7 @@ const capturePlan = (only, db) => {
     port: "3530",
     build: ["npm", "run", "build"],
     start: ["npx", "next", "start", "-H", "127.0.0.1", "-p", "3530"],
+    seed: [],
     setup: ["node", "scripts/approve-notices.mjs"],
     run: ["npx", "playwright", "test", "--config", "scripts/tutorials-walk/notice-pictures.config.ts"],
     baseUrlEnv: "WALK_BASE_URL",
@@ -56,7 +57,7 @@ const CASES = [
   ["dev", "App_Console", {}, { args: [`${P("groundwork")}/bin/groundwork.mjs`, "app", "probe", "console"] }],
   ["dev", "App_Requests", {}, { args: [`${P("groundwork")}/bin/groundwork.mjs`, "app", "probe", "requests"] }],
   ["dev", "App_Run", { journey: "history-filter", params: { status: "open" } }, { args: [`${P("groundwork")}/bin/groundwork.mjs`, "app", "run", "probe", "history-filter", "--param=status=open"] }],
-  ["dev", "Test", { files: ["src/lib/a.test.ts"], db: "session" }, { program: "npx", env: { DATABASE_URL: "postgres://u:p@127.0.0.1:5999/clone" } }],
+  ["dev", "Test", { files: ["src/lib/a.test.ts"], db: "session" }, { program: "npx", env: { DATABASE_URL: "postgres://u:p@127.0.0.1:5999/clone", GROUNDWORK_DB_URL: "postgres://u:p@127.0.0.1:5999/clone" } }],
   [
     "dev",
     "LocalDb_Read",
@@ -425,6 +426,16 @@ test("a capture takes the app config's build, start and readiness unless it name
   const plan = JSON.parse(spec.stdin);
   assert.deepEqual([plan.build, plan.start, plan.ready], [["npm", "run", "build"], ["npx", "next", "start", "-p", "3530"], "/api/health"]);
   assert.deepEqual(spec.env, { A: "1", B: "2" });
+});
+
+test("a capture on a clone seeds it with app.seed from the worktree first; one with no clone seeds nothing; a seed outside the worktree is refused", async () => {
+  const tool = (await toolsByName()).get("dev/Capture");
+  const config = { ...ctx.config, app: { seed: ["e2e/app-seed.sql"] } };
+  const onClone = JSON.parse((await built(tool, { name: "notice-pictures", db: "fresh" }, { ...ctx, config })).stdin);
+  assert.deepEqual(onClone.seed, [path.join(ctx.cwd, "e2e/app-seed.sql")]);
+  assert.deepEqual(JSON.parse((await built(tool, { name: "notice-pictures" }, { ...ctx, config })).stdin).seed, []);
+  const outside = { ...ctx.config, app: { seed: ["../other/seed.sql"] } };
+  await assert.rejects(buildSpec(tool, { name: "notice-pictures", db: "fresh" }, { ...ctx, config: outside }), /app.seed file \.\.\/other\/seed\.sql is outside the worktree/);
 });
 
 test("E2E filters by title as literal text, and starts the app itself when the project's Playwright config starts none", async () => {

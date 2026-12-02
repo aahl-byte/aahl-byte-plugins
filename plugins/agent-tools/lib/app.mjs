@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { need } from "./config.mjs";
 import { sessionClone } from "./lease.mjs";
+import { psqlFileArgv } from "./psql.mjs";
 import { PLUGIN_ROOT } from "./plugins.mjs";
 import { worktreePort } from "./port.mjs";
 
@@ -23,6 +24,33 @@ async function appEnv(ctx, app) {
   return { ...(app.env ?? {}), ...clone };
 }
 
+/** The app's seed files, from the worktree; a file outside it is refused. */
+export function seedFiles(ctx, seed = []) {
+  return seed.map((f) => {
+    const abs = path.resolve(ctx.cwd, f);
+    if (!abs.startsWith(ctx.cwd + path.sep)) throw new Error(`app.seed file ${f} is outside the worktree`);
+    return abs;
+  });
+}
+
+let seededClone;
+
+/**
+ * Runs app.seed's SQL files on the session's clone, once per clone: data the app needs to be usable, such as the test
+ * user's settings, which the repo's tests start without, so only the App tools and Capture apply it.
+ */
+async function seedSessionClone(ctx, app) {
+  if (!app.seed?.length || app.db === false) return;
+  const clone = await sessionClone(ctx);
+  if (seededClone === clone.identity) return;
+  for (const file of seedFiles(ctx, app.seed)) {
+    const [program, ...args] = psqlFileArgv(clone.url, file);
+    const r = await ctx.run({ program, args, timeoutMs: 5 * 60 * 1000 });
+    if (r.exit !== 0) throw new Error(`app.seed ${path.relative(ctx.cwd, file)} failed on the session's clone: ${`${r.stdout}\n${r.stderr}`.trim().split("\n").slice(-10).join("\n")}`);
+  }
+  seededClone = clone.identity;
+}
+
 /**
  * Builds the app, then starts it on the worktree's port under a supervisor that stops it when this server exits.
  * Returns `{ built }` holding a failed build's result, or `{ port }` once the app answers; a running app is reused.
@@ -32,6 +60,7 @@ export async function ensureApp(ctx) {
   const app = need(ctx.config, "app");
   const port = await worktreePort(ctx);
   const env = await appEnv(ctx, app);
+  await seedSessionClone(ctx, app);
   if (app.build) {
     const built = await ctx.run({ program: app.build[0], args: app.build.slice(1), env, timeoutMs: 15 * 60 * 1000 });
     if (built.exit !== 0) return { built };

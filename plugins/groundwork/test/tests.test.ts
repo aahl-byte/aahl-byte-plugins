@@ -303,7 +303,7 @@ test("verify runs against a fresh lease's env and the clone is released either w
   assert.equal(fs.readFileSync(log, "utf8"), "pool-2\npool-2\n");
 });
 
-test("lease db with a command runs it with the clone's env, exits with its code, and releases the clone", () => {
+test("lease db with a command runs it with the clone's env and its url in GROUNDWORK_DB_URL, exits with its code, and releases the clone", () => {
   const repo = gitRepo();
   const log = path.join(repo, "released.log");
   const db = {
@@ -313,8 +313,8 @@ test("lease db with a command runs it with the clone's env, exits with its code,
   };
   linkProject(repo, { tests: { db } });
   const run = (...args: string[]) => spawnSync(process.execPath, [path.join(PLUGIN, "bin/groundwork.mjs"), "tests", "lease", "db", ...args], { cwd: repo, encoding: "utf8" });
-  const r = run("--", process.execPath, "-e", "console.log(process.env.DATABASE_URL); process.exit(3)");
-  assert.deepEqual([r.status, r.stdout.trim()], [3, "postgres://clone-4"]);
+  const r = run("--", process.execPath, "-e", "console.log(process.env.DATABASE_URL, process.env.GROUNDWORK_DB_URL); process.exit(3)");
+  assert.deepEqual([r.status, r.stdout.trim()], [3, "postgres://clone-4 postgres://clone-4"]);
   assert.equal(fs.readFileSync(log, "utf8"), "pool-4\n");
   assert.equal(run("--owner-pid", "1", "--", "true").status, 1, "a lease that runs a command owns its clone itself");
 });

@@ -117,6 +117,14 @@ An app that gates its pages behind a sign-in names how its own e2e setup signs i
 
 Once per app start, App_Open runs `signIn.run` in the worktree against the running app, with the app's env, the port in `e2e.portEnv` (`E2E_PORT` by default) and `APP_URL`; the command signs in as the test user and saves Playwright storage state to `storageState`. Each App_Open then loads that state into the browser before opening the page, so the session lands signed in. A sign-in that fails ends App_Open with its output.
 
+An app whose test user starts bare on a clone, because the repo's tests want it that way, names SQL files that make it usable for a person looking at the app, such as copying a QA account's settings to the test user:
+
+```json
+"app": { "seed": ["e2e/app-seed.sql"] }
+```
+
+The App tools run each file with psql on the session's clone before the app first starts on it, once per clone, and Capture runs them on its clone, fresh or the session's, before it builds. Test, E2E and groundwork's gate never apply them. The session's clone is shared with LocalDb and with Test or E2E run with `db: "session"`, so those see the seed once the app has started. A failed seed ends App_Open or Capture with psql's output.
+
 `captures` names the project's picture captures, which the Capture tool runs. Each starts the app on the worktree's `e2e.port`, waits for it to answer, runs the capture against it and stops it, so no agent starts or kills a server. A capture holds groundwork's machine-wide `heavy` lock shared, as Test and E2E do, so it runs beside other builds and test runs and waits out a full heavy suite:
 
 ```json

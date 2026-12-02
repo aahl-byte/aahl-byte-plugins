@@ -53,3 +53,27 @@ test("a failed capture still stops the app and exits with the capture's code, an
   assert.equal(dead.status, 1);
   assert.match(dead.stderr, /the app exited 2 before it answered; its last lines:\nno database/);
 });
+
+test("a seeded capture runs each seed file with psql on its clone before it builds, and refuses a seed with no clone", async () => {
+  const dir = tmpDir();
+  const port = await freePort();
+  const log = path.join(dir, "steps.log");
+  fs.mkdirSync(path.join(dir, "bin"));
+  fs.writeFileSync(path.join(dir, "bin/psql"), `#!/bin/sh\necho "psql $*" >> ${JSON.stringify(log)}\n`, { mode: 0o755 });
+  const plan = {
+    port,
+    seed: [path.join(dir, "app-seed.sql")],
+    build: [process.execPath, "-e", `require("fs").appendFileSync(${JSON.stringify(log)}, "build\\n")`],
+    start: [process.execPath, "-e", APP, port],
+    run: ["true"],
+    baseUrlEnv: "BASE",
+  };
+  const env = { ...process.env, PATH: `${path.join(dir, "bin")}:${process.env.PATH}` };
+  const r = spawnSync(process.execPath, [path.join(PLUGIN_ROOT, "bin/with-app.mjs")], { input: JSON.stringify(plan), encoding: "utf8", env: { ...env, GROUNDWORK_DB_URL: "postgres://clone" } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(fs.readFileSync(log, "utf8").trim().split("\n"), [`psql --no-psqlrc --set=ON_ERROR_STOP=1 --quiet --dbname=postgres://clone --file=${path.join(dir, "app-seed.sql")}`, "build"]);
+
+  const bare = spawnSync(process.execPath, [path.join(PLUGIN_ROOT, "bin/with-app.mjs")], { input: JSON.stringify(plan), encoding: "utf8", env });
+  assert.equal(bare.status, 1);
+  assert.match(bare.stderr, /the plan seeds a database but runs on no clone/);
+});
