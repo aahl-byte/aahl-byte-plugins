@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { HEAVY, underLock } from "../lock.ts";
 import fs from "node:fs";
 import path from "node:path";
-import { git } from "../checkout.ts";
+import { git, workingTreeId } from "../checkout.ts";
 import { storePath } from "../store.ts";
 import { tail } from "../rh.ts";
 import { sampleCpu } from "./cpu.ts";
@@ -48,6 +48,8 @@ export interface SuiteRecord {
   lockWaitMs?: number;
   /** the test files a partial run was given; a partial run times them and is never held to the suite's budgets */
   files?: string[];
+  /** the working tree the run judged, uncommitted files included (git's tree id), so another step can reuse the run */
+  tree?: string;
   /** the run's folder: its timeline.jsonl and a copy of its JUnit report */
   runDir: string;
   /** spans the runner's timeline reporter wrote for tests; 0 means the run is unprofiled */
@@ -117,7 +119,7 @@ export async function runSuite(
   suite: SuiteName,
   now: () => Date = () => new Date(),
   output: "stdout" | "stderr" = "stdout",
-  { files, exclusive: exclusiveRun = false }: { files?: string[]; exclusive?: boolean } = {},
+  { files, exclusive: exclusiveRun = false, polite = false }: { files?: string[]; exclusive?: boolean; polite?: boolean } = {},
 ): Promise<SuiteRecord> {
   const command = files ? filesCommand(cfg, suite) : cfg.commands?.[suite];
   const junit = cfg.tests?.suites?.[suite]?.junit;
@@ -125,9 +127,10 @@ export async function runSuite(
   const full = files ? [...command, ...files] : command;
   // A full run of a heavy suite, or any run the caller measures, holds the machine to itself; every other run shares it.
   const exclusive = (cfg.tests?.suites?.[suite]?.heavy && !files) || exclusiveRun;
-  const argv = underLock(HEAVY, full, { shared: !exclusive });
+  const argv = underLock(HEAVY, full, { shared: !exclusive, polite });
   if (!junit) throw new Error(`tests.suites.${suite}.junit is not set; name the JUnit report the suite writes`);
 
+  const tree = workingTreeId(checkout);
   const report = path.join(checkout, junit);
   fs.rmSync(report, { force: true });
   const runDir = path.join(storePath(checkout, "timings"), "runs", `${suite}-${now().toISOString().replace(/[:.]/g, "-")}`);
@@ -175,6 +178,7 @@ export async function runSuite(
     slowest: cases ? [...cases].sort((a, b) => b.ms - a.ms).slice(0, SLOWEST).map(({ name, file, ms }) => ({ name, file, ms })) : [],
     failed: cases ? cases.filter((c) => c.failed).map(({ name, file, message }) => ({ name, file, message })) : [],
     ...(files ? { files } : {}),
+    ...(tree ? { tree } : {}),
     ...(lockWaitMs ? { lockWaitMs } : {}),
     runDir,
     timedTests: readTimeline(timeline).filter((s) => s.cat === "test").length,
@@ -202,6 +206,11 @@ export function latestRecords(checkout: string, cfg: Config): Partial<Record<Sui
  */
 export function filesCommand(cfg: Config, suite: SuiteName): string[] | undefined {
   return cfg.tests?.suites?.[suite]?.files ?? (suite === "test" ? cfg.commands?.test : undefined);
+}
+
+/** The suite's latest run on exactly `tree` that ran every one of `files`: a full run, or a partial run given them all. */
+export function latestOnTree(checkout: string, suite: SuiteName, tree: string, files: string[]): SuiteRecord | undefined {
+  return readRecords(checkout, suite).findLast((r) => r.tree === tree && (!r.files || files.every((f) => r.files!.includes(f))));
 }
 
 /** The suite's latest run at `commit`, full or partial, or undefined when none ran there. */

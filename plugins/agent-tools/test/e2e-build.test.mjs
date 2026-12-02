@@ -53,3 +53,36 @@ test("a failed E2E build ends the call with the build's errors and never runs th
   assert.match(result.text, /Type error: nope/);
   assert.equal(fs.existsSync(ran), false);
 });
+
+test("an E2E run that passed on this exact code returns its report without running; an edit or a failure runs again", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const cwd = tmpDir();
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd });
+  fs.mkdirSync(path.join(cwd, "e2e"));
+  fs.writeFileSync(path.join(cwd, "e2e/a.spec.ts"), "test('a', () => {});\n");
+  const log = path.join(tmpDir(), "runs.log");
+  const node = process.execPath;
+  // Stands in for Playwright: logs the run and writes a report that fails while bad.txt exists.
+  const playwright = `const fs=require("fs");fs.appendFileSync(${JSON.stringify(log)},"run\\n");const bad=fs.existsSync("bad.txt");fs.writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME,JSON.stringify({stats:{expected:bad?0:1,unexpected:bad?1:0,flaky:0,skipped:0},suites:[{specs:[{title:"a",file:"e2e/a.spec.ts",line:1,tests:[{projectName:"p",status:bad?"unexpected":"expected",results:[bad?{error:{message:"no"}}:{}]}]}]}]}));process.exit(bad?1:0)`;
+  const gw = tmpDir();
+  fs.mkdirSync(path.join(gw, "bin"));
+  fs.writeFileSync(path.join(gw, "bin/groundwork.mjs"), `import { spawnSync } from "node:child_process"; const a = process.argv.slice(process.argv.indexOf("--") + 1); process.exit(spawnSync(a[0], a.slice(1), { stdio: "inherit" }).status ?? 1);`);
+  const runner = path.join(tmpDir(), "playwright.cjs");
+  fs.writeFileSync(runner, playwright);
+  const config = { e2e: { run: [node, runner], port: [node, "-e", "console.log(3530)"] } };
+  const ctx = { ...fakeCtx({ cwd, config }), tmp: undefined, pluginDir: () => gw, run: (s) => runSpec({ cwd, ...s }) };
+  const call = (input = {}) => callTool(e2eTool, { spec: "e2e/a.spec.ts", ...input }, ctx);
+  const runs = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").length : 0);
+
+  const first = await call();
+  assert.equal(first.isError, false, first.text);
+  const again = await call();
+  assert.match(again.text, /^E2E: 0 failed, 0 flaky, 1 passed, 0 skipped \(kept: it passed on this exact code before, so nothing ran\)/);
+  assert.equal(runs(), 1);
+  await call({ grep: "a" });
+  assert.equal(runs(), 2, "another grep is another run");
+  fs.writeFileSync(path.join(cwd, "bad.txt"), "x\n");
+  assert.equal((await call()).isError, true);
+  await call();
+  assert.equal(runs(), 4, "an edit runs it, and a failure is never kept");
+});

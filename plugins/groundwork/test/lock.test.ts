@@ -70,3 +70,19 @@ test("heavy work is wrapped in the lock, shared or exclusive, unless the process
   assert.deepEqual(underLock("heavy", ["npm", "run", "e2e"], {}, { GROUNDWORK_LOCKS: "heavy" }), ["npm", "run", "e2e"]);
   assert.deepEqual(underLock("heavy", ["tsc"], { shared: true }, { GROUNDWORK_LOCKS: "heavy:shared" }), ["tsc"]);
 });
+
+test("a polite exclusive taker waits for a gap and lets shared takers that come after it go first", async () => {
+  const log = marks();
+  const release = `${log}.release`;
+  const a = start([cli, "lock", "heavy", "--shared", "--", ...holdUntil(log, "a", release)]);
+  await until(() => started(log, "a"));
+  const x = start([cli, "lock", "heavy", "--polite", "--", ...mark(log, "x", 10)]);
+  await until(() => lockStates()[0]?.waiters.length === 1);
+  const c = start([cli, "lock", "heavy", "--shared", "--", ...mark(log, "c", 10)]);
+  await until(() => started(log, "c"));
+  assert.ok(started(log, "c") && !started(log, "x"), "a shared taker after the polite one runs beside the shared holder");
+  fs.writeFileSync(release, "");
+  await Promise.all([a, x, c].map((p) => p.done));
+  const order = lines(log);
+  assert.ok(order.indexOf("x start") > order.indexOf("a end") && order.indexOf("x start") > order.indexOf("c end"), order.join(", "));
+});

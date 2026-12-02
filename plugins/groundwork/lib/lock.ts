@@ -58,8 +58,8 @@ const covered = (name: string, mode: LockMode, env = process.env) => {
 };
 
 /** `argv` as it runs under the lock in `mode`, or unchanged when this process already holds enough of it. */
-export function underLock(name: string, argv: string[], { shared = false }: { shared?: boolean } = {}, env = process.env): string[] {
-  return covered(name, shared ? "shared" : "exclusive", env) ? argv : groundwork("lock", name, ...(shared ? ["--shared"] : []), "--", ...argv);
+export function underLock(name: string, argv: string[], { shared = false, polite = false }: { shared?: boolean; polite?: boolean } = {}, env = process.env): string[] {
+  return covered(name, shared ? "shared" : "exclusive", env) ? argv : groundwork("lock", name, ...(shared ? ["--shared"] : polite ? ["--polite"] : []), "--", ...argv);
 }
 
 function party(command: string[], mode: LockMode): LockParty {
@@ -137,9 +137,10 @@ function hold(file: string, mode: LockMode): { held: Promise<Hold>; child: Child
 /**
  * Runs `command` holding the named lock in `mode` and returns its exit code. A process already holding enough of it
  * runs the command straight away; one holding it shared can't take it exclusively. A busy lock prints who holds it,
- * lists this process as a waiter, and blocks; the wait goes on the run's timeline, when there is one.
+ * lists this process as a waiter, and blocks; the wait goes on the run's timeline, when there is one. A polite
+ * exclusive taker skips the turnstile, so it waits for a gap and never holds up shared takers behind it.
  */
-export async function runLocked(name: string, command: string[], { waitMsg, shared = false }: { waitMsg?: string; shared?: boolean } = {}): Promise<number> {
+export async function runLocked(name: string, command: string[], { waitMsg, shared = false, polite = false }: { waitMsg?: string; shared?: boolean; polite?: boolean } = {}): Promise<number> {
   if (!NAME.test(name)) throw new Error(`a lock name is lowercase letters, digits and dashes, not ${name}`);
   if (!command.length) throw new Error("name the command to run after --");
   const mode: LockMode = shared ? "shared" : "exclusive";
@@ -160,11 +161,14 @@ export async function runLocked(name: string, command: string[], { waitMsg, shar
 
   let main: Hold;
   try {
-    const gate = await hold(gateFile(name), "exclusive").held;
-    try {
-      main = await hold(lockFile(name), mode).held;
-    } finally {
-      await gate.release();
+    if (polite && mode === "exclusive") main = await hold(lockFile(name), mode).held;
+    else {
+      const gate = await hold(gateFile(name), "exclusive").held;
+      try {
+        main = await hold(lockFile(name), mode).held;
+      } finally {
+        await gate.release();
+      }
     }
   } finally {
     clearTimeout(announce);

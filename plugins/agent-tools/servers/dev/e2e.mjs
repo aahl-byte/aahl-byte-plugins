@@ -8,6 +8,8 @@ import { buildReport } from "../../lib/build.mjs";
 import { sharingHeavy, withDb } from "../../lib/lease.mjs";
 import { worktreePort } from "../../lib/port.mjs";
 import { PLUGIN_ROOT } from "../../lib/plugins.mjs";
+import { workingTreeId } from "../../lib/tree.mjs";
+import { keepPassed, passKey, passedBefore } from "../../lib/passed.mjs";
 
 export const meta = {
   why: "Runs one Playwright spec on the worktree's own port, so parallel worktrees never share a server, and returns failures only.",
@@ -21,6 +23,16 @@ function runEnv(e2e) {
   const bad = Object.entries(env).filter(([k, v]) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(k) || typeof v !== "string");
   if (bad.length) throw new Error(`e2e.env must map variable names to strings; fix ${bad.map(([k]) => k).join(", ")}`);
   return env;
+}
+
+/**
+ * What a passing run is kept under: the exact tree, the spec, project and grep, the database it ran on, and the e2e
+ * and app config. Null on the session's clone, whose data other calls change, or when git can't name the tree.
+ */
+function passKeyOf(ctx, { spec, project, grep, db }) {
+  if (db === "session") return null;
+  const tree = workingTreeId(ctx.cwd);
+  return tree ? passKey([tree, spec, project ?? null, grep ?? null, db ?? null, ctx.config.e2e ?? null, ctx.config.app ?? null]) : null;
 }
 
 const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -38,7 +50,7 @@ export default defineTool({
     "Run one Playwright spec file on this worktree's port and return the failed and flaky tests, each with file:line, project and error. " +
     "When the project configures an E2E build, it builds first and a failed build ends the call with the build's errors; that build may skip type checks, so a green E2E proves behavior, and Check proves types. " +
     "spec: a spec file under the e2e directory, e.g. e2e/access.spec.ts. project: one Playwright project (all when omitted). grep: run only the tests whose title contains this text. " +
-    "db: run the app and the spec on a database clone, fresh or the session's.",
+    "db: run the app and the spec on a database clone, fresh or the session's. A run that passed on this exact code before, with the same spec, project, grep and db, returns its report without running; a run on the session's clone always runs.",
   input: {
     spec: arg("a *.spec.ts file relative to the repo root"),
     project: arg("a Playwright project name").optional(),
@@ -55,6 +67,13 @@ export default defineTool({
       throw new Error(`spec must be a *.spec.ts file under ${specDir}/`);
     }
     if (project && e2e.projects && !e2e.projects.includes(project)) throw new Error(`project must be one of ${e2e.projects.join(", ")}`);
+    // The same spec on the same code passed before: its report stands, with nothing built or run.
+    const key = passKeyOf(ctx, { spec, project, grep, db });
+    const kept = key && passedBefore(ctx, "e2e", key);
+    if (kept) {
+      fs.writeFileSync(ctx.tmp("playwright.json"), kept.report);
+      return { done: { exit: 0, stdout: "", stderr: "", cached: true } };
+    }
     const port = await worktreePort(ctx);
     const env = runEnv(e2e);
     if (e2e.build) {
@@ -69,12 +88,18 @@ export default defineTool({
     const run = e2e.startApp ? withApp(ctx, port, playwright, specEnv) : { program, args: playwright.slice(1), env: specEnv, timeoutMs: 40 * 60 * 1000 };
     return sharingHeavy(await withDb(run, db, ctx), ctx);
   },
-  shape(result, _input, ctx) {
+  shape(result, input, ctx) {
     if (result.step === "build") return buildReport("E2E: build", result);
     const file = ctx.tmp("playwright.json");
     if (!fs.existsSync(file)) return commandReport("E2E", result);
-    const report = playwrightReport(JSON.parse(fs.readFileSync(file, "utf8")), ctx.cwd);
+    const text = fs.readFileSync(file, "utf8");
+    const report = playwrightReport(JSON.parse(text), ctx.cwd);
+    if (result.cached) return { ...report, status: `${report.status} (kept: it passed on this exact code before, so nothing ran)` };
     if (report.failures.length === 0 && result.exit !== 0) report.lines = [...lines(result.stderr), ...lines(result.stdout)].slice(-30);
+    if (report.failures.length === 0 && result.exit === 0) {
+      const key = passKeyOf(ctx, input);
+      if (key) keepPassed(ctx, "e2e", key, { report: text });
+    }
     return report;
   },
 });

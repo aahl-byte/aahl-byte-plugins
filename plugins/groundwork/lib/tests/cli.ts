@@ -16,11 +16,12 @@ import type { Config, SuiteName } from "../types.ts";
 
 const HELP = `groundwork tests: every suite inside its budget, every behavior at its cheapest layer
 
-  groundwork tests run <suite>... | --all | --pre-push [--no-observe] [--exclusive]
+  groundwork tests run <suite>... | --all | --pre-push [--no-observe] [--exclusive [--polite]]
                                                            run, time and record suites; exit 1 if one fails or runs over
                                                            its hard line; --no-observe records no budget observation;
                                                            --exclusive holds the heavy lock alone for every suite, for a
-                                                           run whose time is compared with another's
+                                                           run whose time is compared with another's; --polite waits for a
+                                                           moment nothing holds it, never holding up other work
   groundwork tests report [--json]                         each suite's latest run against its budget; runs nothing
   groundwork tests profile [<suite>...] [--run <dir>] [--json]
                                                            where a run's time went, from its timeline; the latest run by default
@@ -69,6 +70,7 @@ export async function testsCommand(argv: string[]): Promise<number> {
         "pre-push": { type: "boolean" },
         "no-observe": { type: "boolean" },
         exclusive: { type: "boolean" },
+        polite: { type: "boolean" },
         json: { type: "boolean" },
         files: { type: "string" },
         base: { type: "string" },
@@ -118,7 +120,7 @@ async function run({ checkout, cfg, values, rest }: Ctx): Promise<number> {
   }
   let exit = 0;
   for (const suite of suites) {
-    const record = await runSuite(checkout, cfg, suite, undefined, "stdout", { exclusive: values.exclusive === true });
+    const record = await runSuite(checkout, cfg, suite, undefined, "stdout", { exclusive: values.exclusive === true, polite: values.polite === true });
     console.error(describe(record));
     // A run made to measure something, such as the optimizer's, records no budget observation.
     if (!values["no-observe"]) {

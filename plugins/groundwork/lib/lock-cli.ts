@@ -4,10 +4,11 @@ import { describeParty, lockStates, runLocked } from "./lock.ts";
 
 const HELP = `groundwork lock: machine-wide locks, so heavy work from different repos takes turns
 
-  groundwork lock <name> [--shared] [--wait-msg <text>] -- <command>...
+  groundwork lock <name> [--shared | --polite] [--wait-msg <text>] -- <command>...
                                      run the command holding the lock, exclusively or with --shared beside other
                                      shared holders; a busy lock prints who holds it and waits. A waiting exclusive
-                                     taker goes ahead of shared takers that come after it. Exits with the command's
+                                     taker goes ahead of shared takers that come after it, unless --polite: then
+                                     it waits for a moment nothing holds the lock. Exits with the command's
                                      code. A process already holding enough of it runs straight through.
   groundwork lock status [--json]    each lock's holders and waiters, and how each holds it
 
@@ -31,12 +32,13 @@ export async function lockCommand(argv: string[]): Promise<number> {
     const at = own.indexOf("--wait-msg");
     const waitMsg = at === -1 ? undefined : own[at + 1];
     const shared = own.includes("--shared");
-    const rest = own.filter((a, i) => i !== 0 && a !== "--shared" && (at === -1 || (i !== at && i !== at + 1)));
+    const polite = own.includes("--polite");
+    const rest = own.filter((a, i) => i !== 0 && a !== "--shared" && a !== "--polite" && (at === -1 || (i !== at && i !== at + 1)));
     if (rest.length || (at !== -1 && !waitMsg)) {
       console.error(`groundwork lock: unexpected ${rest.join(" ") || "--wait-msg with no text"}\n\n${HELP}`);
       return 2;
     }
-    return await runLocked(own[0], command, { waitMsg, shared });
+    return await runLocked(own[0], command, { waitMsg, shared, polite });
   } catch (e) {
     console.error(`groundwork lock: ${(e as Error).message}`);
     return 2;

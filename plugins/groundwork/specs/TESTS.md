@@ -91,9 +91,15 @@ it ends, and exits with the command's code.
   `GROUNDWORK_LOCKS` naming it, so a pre-push gate whose heavy suite takes the lock again never waits
   on itself.
 
-The `heavy` lock is taken by `tests run` for a suite whose `tests.suites.<suite>.heavy` is true, by
-`tests build` when it builds on a cache miss, by `check --pre-push` for the whole gate, and by
-agent-tools' Capture. It is a mutex: one heavy job at a time.
+- **Exclusive or shared.** `--shared` holds it beside other shared holders. A plain take holds it
+  alone, and a waiting exclusive taker goes ahead of shared takers that arrive after it, through a
+  turnstile every taker passes. `--polite` takes it alone without the turnstile: it waits for a moment
+  nothing holds the lock and never holds up shared work behind it.
+
+The `heavy` lock is taken alone by a full run of a suite whose `tests.suites.<suite>.heavy` is true, by
+`check --pre-push` for the whole gate, and by `tests run --exclusive`, the optimizer's measured runs,
+which add `--polite` since they are background work. Check's CPU-heavy steps, other suite runs, builds
+on a cache miss, and agent-tools' Test, E2E and Capture hold it shared.
 
 ## Timelines
 

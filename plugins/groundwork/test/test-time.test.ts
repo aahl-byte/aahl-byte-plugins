@@ -106,3 +106,15 @@ test("a file no test ran in costs nothing: a helper the unit runner's config lea
   const rep = await check(r, cfg);
   assert.deepEqual([rep.steps[0].ok, rep.steps[0].skipped, failures(rep)], [true, undefined, []], JSON.stringify(rep.steps[0]));
 });
+
+test("testTime reuses the e2e step's run of the changed specs on the same tree instead of running them again", async () => {
+  const log = path.join(tmpDir(), "runs.log");
+  const e2e = [process.execPath, "-e", `const fs=require("fs");fs.appendFileSync(${JSON.stringify(log)},"run\\n");const files=process.argv.slice(1);fs.mkdirSync("out",{recursive:true});fs.writeFileSync("out/e2e.xml","<testsuites>"+files.map(f=>'<testcase name="t" file="'+f+'"/>').join("")+"</testsuites>");for(const f of files)fs.appendFileSync(process.env.GROUNDWORK_TIMELINE,JSON.stringify({name:"lists",cat:"test",start:0,end:1000,file:f,attrs:{line:1}})+"\\n");`];
+  const cfg: Config = { commands: { e2e: ["true"] }, tests: { changeBudgetSec: 10, suites: { e2e: { junit: "out/e2e.xml", files: e2e } } } };
+  const r = repo(cfg);
+  fs.appendFileSync(path.join(r, ".gitignore"), "out/\n");
+  fs.appendFileSync(path.join(r, "e2e/a.spec.ts"), "test('new', async () => {});\n");
+  const rep = await runCheck(r, cfg, { base: "main", baseRef: "main", steps: ["e2e", "testTime"], output: "stderr" });
+  assert.deepEqual(rep.steps.map((s) => [s.step, s.ok]), [["e2e", true], ["testTime", true]], JSON.stringify(rep.steps));
+  assert.equal(fs.readFileSync(log, "utf8").trim().split("\n").length, 1, "one run of the spec serves both steps");
+});

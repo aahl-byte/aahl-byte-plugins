@@ -21,9 +21,14 @@ tags: [gate]
   failure names its fix.
 - **Order.** The repo's commands run side by side, each in its own process, while the rule steps run in
   groundwork's; `build`, `e2e` and `testTime`, which may rebuild or relink the build output, start once
-  `typecheck` is done, since
-  typecheck reads the build's generated types. A relink swaps each entry of `out` in with a rename, so a
-  reader never finds an entry missing.
+  `typecheck` is done, since typecheck reads the build's generated types. `testTime` also waits for
+  `e2e`, and reuses its run of the changed specs: a suite run records the working tree it judged, and a
+  run on the same tree that ran a test file times it. A relink swaps each entry of `out` in with a
+  rename, so a reader never finds an entry missing.
+- **Reuse.** A step that passed on the same working tree (uncommitted and untracked files included),
+  base, config, rule store and groundwork version passes again without running, reported as cached;
+  passing verdicts are kept in the store's `cache/verdicts/`. A failure is never kept, so it runs every
+  time, and `--no-reuse` runs every step.
 - **Steps.** `rules` runs each rule without a baseline on the change's added lines and files; a
   command rule whose script the checkout lacks is not in force there, and the step names it;
   `ratchet` counts each baselined rule across the repo (RULES.md); `testCost` runs the test-cost guards

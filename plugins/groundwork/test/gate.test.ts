@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { stopHook } from "../lib/gate/cli.ts";
-import { runCheck, type CheckReport } from "../lib/gate/check.ts";
+import { describeCheck, runCheck, type CheckReport } from "../lib/gate/check.ts";
 import { ledgerFile } from "../lib/observe/ledger.ts";
 import { startBaseline } from "../lib/rules/ratchet.ts";
 import { loadRules, rulesDir } from "../lib/rules/registry.ts";
@@ -229,4 +229,30 @@ test("the rule steps run while the repo's commands do, not before them", async (
   assert.equal((await check(repo, cfg, ["rules", "lint"])).ok, true);
   const order = fs.readFileSync(log, "utf8").trim().split("\n");
   assert.ok(order.indexOf("lint start") < order.indexOf("rules end"), order.join(", "));
+});
+
+test("a step that passed on the same tree, base, config and rules passes again without running; a change or a failure runs it", async () => {
+  const log = path.join(tmpDir(), "runs.log");
+  const cfg: Config = { commands: { lint: [process.execPath, "-e", `require("fs").appendFileSync(${JSON.stringify(log)},"lint\\n");process.exit(require("fs").existsSync("bad.txt")?1:0)`] } };
+  const repo = gatedRepo(cfg);
+  fs.writeFileSync(path.join(repo, "a.ts"), "x\n");
+  const runs = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").length : 0);
+
+  assert.equal((await check(repo, cfg, ["rules", "lint"])).steps[1].cached, undefined);
+  const again = await check(repo, cfg, ["rules", "lint"]);
+  assert.deepEqual([again.ok, again.steps.map((s) => s.cached), runs()], [true, [true, true], 1]);
+  assert.match(describeCheck(again), /ok {3}lint cached/);
+
+  fs.writeFileSync(path.join(repo, "a.ts"), "y\n");
+  await check(repo, cfg, ["rules", "lint"]);
+  assert.equal(runs(), 2, "an edit is a new tree, so the step runs");
+
+  fs.writeFileSync(path.join(repo, "bad.txt"), "x\n");
+  await check(repo, cfg, ["lint"]);
+  await check(repo, cfg, ["lint"]);
+  assert.equal(runs(), 4, "a failure is never kept, so it runs every time");
+
+  fs.rmSync(path.join(repo, "bad.txt"));
+  await runCheck(repo, cfg, { base: "main", baseRef: "main", steps: ["lint"], output: "stderr", reuse: false });
+  assert.equal(runs(), 5, "reuse false runs it although it passed here before");
 });

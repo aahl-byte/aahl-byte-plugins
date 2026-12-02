@@ -33,7 +33,8 @@ export async function runAt(rh: Pick<Rh, "io">, { wt, sha, suites }: { wt: strin
 
 async function once(rh: Pick<Rh, "io">, wt: string, sha: string, suites: SuiteName[]): Promise<Run> {
   // Measured runs hold the machine alone, so both sides of a pair see the same background.
-  const [program, ...args] = groundwork("tests", "run", ...suites, "--no-observe", "--exclusive");
+  // Background work: each measured run has the machine to itself, but waits for a gap rather than holding up tickets.
+  const [program, ...args] = groundwork("tests", "run", ...suites, "--no-observe", "--exclusive", "--polite");
   await rh.io.run(program, args, { cwd: wt, timeoutMs: 60 * MINUTE });
   const short = (await must(rh.io, "git", ["rev-parse", "--short", sha], { cwd: wt })).stdout.trim();
   const run: Run = { sha, wallMs: 0, green: true, failed: [], flaky: [] };

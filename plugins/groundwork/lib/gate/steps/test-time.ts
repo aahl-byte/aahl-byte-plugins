@@ -2,9 +2,9 @@
 // tests.changeBudgetSec, so each change pays for its own tests and the whole suite's cost is the optimizer's.
 import fs from "node:fs";
 import path from "node:path";
-import { git } from "../../checkout.ts";
+import { git, workingTreeId } from "../../checkout.ts";
 import type { AddedLine } from "../../diff.ts";
-import { filesCommand, latestAt, parseJunit, runSuite, suiteNames, type SuiteRecord } from "../../tests/suites.ts";
+import { filesCommand, latestAt, latestOnTree, parseJunit, runSuite, suiteNames, type SuiteRecord } from "../../tests/suites.ts";
 import { unitRunnerRuns } from "../../adopt/assess.ts";
 import { readTimeline, type Span } from "../../tests/timeline.ts";
 import type { Config, SuiteName } from "../../types.ts";
@@ -77,9 +77,11 @@ export async function testTime({ checkout, cfg, change, opts }: StepContext): Pr
  */
 async function timeFiles({ checkout, cfg, suite, files, head, output }: { checkout: string; cfg: Config; suite: SuiteName; files: string[]; head: string; output: "stdout" | "stderr" }): Promise<Span[] | { unmeasured: string; fix: string }> {
   const fixCommand = `set tests.suites.${suite}.files to the command that runs only the test files appended to it`;
-  let record: SuiteRecord | undefined;
-  if (filesCommand(cfg, suite)) record = await runSuite(checkout, cfg, suite, undefined, output, { files });
-  else {
+  // A run of these files on this exact tree, such as the e2e step's just now, already timed them.
+  const tree = workingTreeId(checkout);
+  let record: SuiteRecord | undefined = tree ? latestOnTree(checkout, suite, tree, files) : undefined;
+  if (!record && filesCommand(cfg, suite)) record = await runSuite(checkout, cfg, suite, undefined, output, { files });
+  else if (!record) {
     const dirty = (git(checkout, ["status", "--porcelain", "--", ...files]) ?? "").trim();
     if (dirty) return { unmeasured: `${files.join(", ")} changed since the last commit, and the ${suite} suite has no command to time single files`, fix: fixCommand };
     record = latestAt(checkout, suite, head);

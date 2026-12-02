@@ -149,7 +149,7 @@ The App tools run each file with psql on the session's clone before the app firs
 - **`flags`** are switches a call may turn on by name, such as `flags: ["updateCommitted"]`; each sets its `env` for that call only. The config names every variable and value, so an agent switches a flag on and sets nothing else.
 - With `db: "fresh"` or `db: "session"` the whole capture runs on that clone, the same way as Test and E2E.
 
-`e2e.startApp: true` has E2E start the app itself, from `app`, on the worktree's port before the spec and stop it after, for a repo whose Playwright config starts no server. E2E's `grep` runs only the tests whose title contains its text.
+`e2e.startApp: true` has E2E start the app itself, from `app`, on the worktree's port before the spec and stop it after, for a repo whose Playwright config starts no server. E2E's `grep` runs only the tests whose title contains its text. A run that passed is kept by the exact working tree (uncommitted and untracked files included), spec, project, grep, database and e2e and app config, and the same call on the same code returns that report without building or running anything; a failure is never kept, and a run on the session's own clone, whose data other calls change, always runs.
 
 `{worktree}` is the worktree folder's name, `{cwd}` its path, and in a capture `{port}` its port. Test adds `--reporter=json` to the vitest command; E2E adds `--reporter=json`, the project and the spec, and sets `portEnv` to the port. Build runs `build` as written.
 

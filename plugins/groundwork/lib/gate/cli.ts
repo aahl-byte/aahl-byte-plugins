@@ -16,7 +16,7 @@ import type { Config, GateStep } from "../types.ts";
 
 const HELP = `groundwork check: the gate every change passes
 
-  groundwork check [--files <f,...>] [--base <ref>] [--steps <s,...>] [--json]
+  groundwork check [--files <f,...>] [--base <ref>] [--steps <s,...>] [--json] [--no-reuse]
       gate.steps on the working tree's change against the merge base with --base (gate.base by default)
   groundwork check --tags <t,...>  the change's kind, such as refactor; gate.exempt names the steps each tag skips
   groundwork check --staged       gate.preCommit (rules by default) on what is staged
@@ -26,7 +26,8 @@ const HELP = `groundwork check: the gate every change passes
 
 Steps: rules, ratchet, testCost, typecheck, lint, test, testRelated, build, e2e, doors, redGreen, relatedTest,
 callers, specOwner.
-Every failure names its fix and is appended to .groundwork/observations/gate.jsonl.
+Every failure names its fix and is appended to .groundwork/observations/gate.jsonl. A step that passed on the same
+tree, base, config and rules before passes again without running, shown as cached; --no-reuse runs every step.
 --json prints the report (examples/output/check.json); its version field rises only when a field changes meaning.
 Exit 0 pass, 1 fail, 2 bad arguments.`;
 
@@ -48,6 +49,7 @@ export async function checkCommand(argv: string[]): Promise<number> {
         "pre-push": { type: "boolean" },
         hook: { type: "boolean" },
         json: { type: "boolean" },
+        "no-reuse": { type: "boolean" },
         repo: { type: "string" },
         help: { type: "boolean", short: "h" },
       },
@@ -87,6 +89,7 @@ export async function checkCommand(argv: string[]): Promise<number> {
     staged: values.staged,
     tags: values.tags?.split(",").filter(Boolean),
     output: values.json ? "stderr" : "stdout",
+    reuse: !values["no-reuse"],
   });
   observeFailures(checkout, report, new Date());
   console.log(values.json ? JSON.stringify(report, null, 2) : describeCheck(report));

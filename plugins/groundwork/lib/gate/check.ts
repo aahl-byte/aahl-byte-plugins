@@ -6,6 +6,7 @@ import { readChange, type Change } from "../diff.ts";
 import { CHANGE_STEPS, type StepOutcome } from "./steps/index.ts";
 import { gateEnv, PLUGIN, tail } from "../rh.ts";
 import { missingScript, violations } from "../rules/evaluate.ts";
+import { keepPassed, passedBefore, verdictKey } from "./verdicts.ts";
 import { baselinedIds, ratchetStatus } from "../rules/ratchet.ts";
 import { loadRules, type Registry } from "../rules/registry.ts";
 import { runProgram } from "../sessions.ts";
@@ -35,6 +36,8 @@ export interface StepResult {
   ms: number;
   skipped?: string;
   failures?: Failure[];
+  /** the step passed on this same tree, base, config and rules before, so its earlier verdict stands */
+  cached?: boolean;
 }
 
 /**
@@ -64,6 +67,8 @@ export interface CheckOptions {
   output?: "stdout" | "stderr";
   /** what kind of change this is, such as refactor; gate.exempt names the steps each tag skips */
   tags?: string[];
+  /** false runs every step even when it passed on this same state before */
+  reuse?: boolean;
 }
 
 
@@ -96,19 +101,29 @@ export async function runCheck(checkout: string, cfg: Config, opts: CheckOptions
   const results = new Map<GateStep, StepResult>();
   const exempt = exemptions(cfg, opts.tags ?? []);
   for (const [step, tag] of exempt) if (opts.steps.includes(step)) results.set(step, { step, ok: true, ms: 0, skipped: `exempt: ${tag}` });
-  const commandSteps = opts.steps.filter((s) => !RULE_STEPS.includes(s) && !exempt.has(s));
+  // A step that passed on exactly this tree, base, config and rules passes again without running.
+  const key = opts.reuse === false ? null : verdictKey(checkout, cfg, opts);
+  if (key) for (const [step, r] of passedBefore(checkout, key)) if (opts.steps.includes(step) && !results.has(step)) results.set(step, { ...r, cached: true });
+  const commandSteps = opts.steps.filter((s) => !RULE_STEPS.includes(s) && !results.has(s));
   const run = (step: GateStep) => timed(step, () => commandStep(step, checkout, cfg, change, opts));
   // A step that rebuilds or relinks the build waits for typecheck, which reads the build's generated types.
   const typecheck = commandSteps.includes("typecheck") ? run("typecheck") : Promise.resolve(null);
-  const commands = Promise.all(
-    commandSteps.map((step) => (step === "typecheck" ? (typecheck as Promise<StepResult>) : WRITES_BUILD.includes(step) ? typecheck.then(() => run(step)) : run(step)))
-  );
+  // testTime also waits for the e2e step, whose run of the changed specs it reuses rather than running them again.
+  const e2e = commandSteps.includes("e2e") ? typecheck.then(() => run("e2e")) : Promise.resolve(null);
+  const order = (step: GateStep): Promise<StepResult> => {
+    if (step === "typecheck") return typecheck as Promise<StepResult>;
+    if (step === "e2e") return e2e as Promise<StepResult>;
+    if (step === "testTime") return Promise.all([typecheck, e2e]).then(() => run(step));
+    return WRITES_BUILD.includes(step) ? typecheck.then(() => run(step)) : run(step);
+  };
+  const commands = Promise.all(commandSteps.map(order));
   // The rule steps run in this process while the repo's commands run in theirs.
-  for (const step of opts.steps.filter((s) => RULE_STEPS.includes(s) && !exempt.has(s))) {
+  for (const step of opts.steps.filter((s) => RULE_STEPS.includes(s) && !results.has(s))) {
     results.set(step, await timed(step, () => ruleStep(step, checkout, cfg, change, registry!)));
   }
   for (const r of await commands) results.set(r.step, r);
   const steps = opts.steps.map((s) => results.get(s)!);
+  if (key) keepPassed(checkout, key, steps.filter((s) => !s.cached && !exempt.has(s.step)));
   return {
     version: CHECK_VERSION,
     ok: steps.every((s) => s.ok),
@@ -259,7 +274,7 @@ async function doorsStep(checkout: string, cfg: Config, change: Change): Promise
 export function describeCheck(r: CheckReport): string {
   const lines = [`check: ${r.ok ? "pass" : "FAIL"} against ${r.base}, ${r.files.length} changed file(s)`];
   for (const s of r.steps) {
-    lines.push(`  ${s.ok ? "ok  " : "FAIL"} ${s.step} ${(s.ms / 1000).toFixed(1)}s${s.skipped ? ` (skipped: ${s.skipped})` : ""}`);
+    lines.push(`  ${s.ok ? "ok  " : "FAIL"} ${s.step} ${s.cached ? "cached" : `${(s.ms / 1000).toFixed(1)}s`}${s.skipped ? ` (skipped: ${s.skipped})` : ""}`);
     for (const f of s.failures ?? []) lines.push(`       [${f.rule}]${f.file ? ` ${f.file}${f.line ? `:${f.line}` : ""}` : ""} ${f.message.split("\n").join("\n         ")}\n       fix: ${f.fix}`);
   }
   return lines.join("\n");
