@@ -1,4 +1,5 @@
 import { arg, defineTool, gitRev, within } from "../../lib/tool.mjs";
+import { fetchOriginRefs } from "../../lib/remote-refs.mjs";
 
 export const meta = {
   why: "Read-only git show with external diff and textconv drivers off, so reading history never runs configured programs.",
@@ -18,8 +19,9 @@ export default defineTool({
   meta,
   readOnly: true,
   cap: { maxLines: 600, maxBytes: 60_000 },
-  command({ ref, path }, ctx) {
+  async command({ ref, path }, ctx) {
     if (path) within(ctx.cwd, path);
+    await fetchOriginRefs(ctx, [ref]);
     return {
       program: "git",
       args: ["--no-pager", "show", "--no-color", "--no-ext-diff", "--no-textconv", path ? `${ref}:./${path}` : ref],

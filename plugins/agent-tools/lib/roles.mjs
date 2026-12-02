@@ -45,14 +45,16 @@ export async function resolveRole(role, { cwd, port, playwrightPlugin = PLAYWRIG
     mcpServers[server] = { type: "stdio", command: node, args: [SERVER_BIN, server, "--cwd", cwd, "--only", tools.join(",")], env: { ...forwarded, AGENT_TOOLS_ROLE: role.name } };
     allowedTools.push(...tools.map((t) => `mcp__${server}__${t}`));
   }
-  let appendSystemPrompt;
+  const prompt = [];
+  const typed = allowedTools.find((t) => t.startsWith("mcp__"));
+  if (typed) prompt.push(`Your typed tools are MCP tools, each called by its full name, mcp__<server>__<Tool>, such as ${typed}; a brief that names one bare, such as ${typed.split("__").at(-1)}, means that tool.`);
   if (role.playwright) {
     if (!port) throw new Error(`role ${role.name} needs the worktree's port; add e2e.port to .claude/agent-tools.json`);
     mcpServers.playwright = playwrightServer(playwrightPlugin, port);
     allowedTools.push("mcp__playwright");
-    appendSystemPrompt = `The app under test runs at http://localhost:${port}; point the Playwright browser tools there. The browser is refused other origins.`;
+    prompt.push(`The app under test runs at http://localhost:${port}; point the Playwright browser tools there. The browser is refused other origins.`);
   }
-  return { name: role.name, builtins, allowedTools, mcpServers, appendSystemPrompt };
+  return { name: role.name, builtins, allowedTools, mcpServers, appendSystemPrompt: prompt.length ? prompt.join("\n") : undefined };
 }
 
 /** The headless claude arguments for a resolved role: only its built-ins, only its MCP servers, everything else denied. */

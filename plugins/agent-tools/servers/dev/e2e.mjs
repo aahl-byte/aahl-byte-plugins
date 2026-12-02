@@ -36,7 +36,7 @@ export default defineTool({
   name: "E2E",
   description:
     "Run one Playwright spec file on this worktree's port and return the failed and flaky tests, each with file:line, project and error. " +
-    "When the project configures an E2E build, it builds first and a failed build ends the call with the build's errors. " +
+    "When the project configures an E2E build, it builds first and a failed build ends the call with the build's errors; that build may skip type checks, so a green E2E proves behavior, and Check proves types. " +
     "spec: a spec file under the e2e directory, e.g. e2e/access.spec.ts. project: one Playwright project (all when omitted). grep: run only the tests whose title contains this text. " +
     "db: run the app and the spec on a database clone, fresh or the session's.",
   input: {

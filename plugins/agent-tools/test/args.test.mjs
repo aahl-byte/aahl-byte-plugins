@@ -108,12 +108,15 @@ const CASES = [
     { path: "src/a.ts", range: "origin/master..HEAD", count: 5 },
     { program: "git", args: ["--no-pager", "log", "--no-color", "--max-count=5", "--date=short", "--format=%h %ad %an %s", "origin/master..HEAD", "--", "src/a.ts"] },
   ],
+  ["dev", "Git_Log", { all: true, path: "scripts/lint-copy.mjs" }, { program: "git", args: ["--no-pager", "log", "--no-color", "--max-count=20", "--date=short", "--format=%h %ad %an %s", "--all", "--", "scripts/lint-copy.mjs"] }],
   ["dev", "Git_Show", { ref: "a1b2c3d" }, { program: "git", args: ["--no-pager", "show", "--no-color", "--no-ext-diff", "--no-textconv", "a1b2c3d"] }],
   ["dev", "Git_Show", { ref: "HEAD~1", path: "src/a.ts" }, { program: "git", args: ["--no-pager", "show", "--no-color", "--no-ext-diff", "--no-textconv", "HEAD~1:./src/a.ts"] }],
   ["dev", "Git_Blame", { path: "src/a.ts" }, { program: "git", args: ["--no-pager", "blame", "--no-textconv", "--date=short", "--", "src/a.ts"] }],
   ["dev", "Git_Blame", { path: "src/a.ts", start: 10, end: 20, ref: "v1.2" }, { program: "git", args: ["--no-pager", "blame", "--no-textconv", "--date=short", "-L10,20", "v1.2", "--", "src/a.ts"] }],
 
   ["todo", "Todo_Get", { query: "w1-qa", log: true }, { program: "todo", args: ["--agent", "get", "--log", "--", "w1-qa"] }],
+  ["todo", "Todo_Notes", { query: "w1-qa", ids: [208], kind: "clarification" }, { program: "todo", args: ["--agent", "notes", "--kind", "clarification", "--", "w1-qa"] }],
+  ["todo", "Todo_Logs", { query: "w1-qa", last: 5 }, { program: "todo", args: ["--agent", "logs", "-n", "5", "--", "w1-qa"] }],
   ["todo", "Todo_List", { status: "review", tag: "wave-1" }, { program: "todo", args: ["--agent", "list", "--status=review", "--tag=wave-1"] }],
   ["todo", "Todo_Note", { query: "w1-qa", text: "found it" }, { program: "todo", args: ["--agent", "note", "--", "w1-qa", "found it"] }],
   ["todo", "Todo_Log", { query: "w1-qa", text: "ran e2e" }, { program: "todo", args: ["--agent", "log", "--", "w1-qa", "ran e2e"] }],
@@ -458,4 +461,35 @@ test("Test, E2E and Capture run holding groundwork's heavy lock shared, outside 
     const spec = await buildSpec(all.get(`dev/${name}`), input, ctx);
     assert.deepEqual([spec.program, spec.args.slice(0, LOCK.length)], [process.execPath, LOCK], name);
   }
+});
+
+test("a git read naming an origin branch this clone hasn't fetched fetches it first, and says so when origin has none", async () => {
+  const all = await toolsByName();
+  const calls = [];
+  const run = (fetchExit) => async (spec) => {
+    calls.push(spec.args.join(" "));
+    if (spec.args[0] === "rev-parse") return { exit: 1, stdout: "", stderr: "" };
+    if (spec.args[0] === "fetch") return { exit: fetchExit, stdout: "", stderr: fetchExit ? "fatal: couldn't find remote ref refs/heads/gone" : "" };
+    return { exit: 0, stdout: "", stderr: "" };
+  };
+  await buildSpec(all.get("dev/Git_Log"), { range: "origin/staging..origin/tune-x~2" }, { ...ctx, run: run(0) });
+  assert.deepEqual(calls, [
+    "rev-parse --verify --quiet refs/remotes/origin/staging",
+    "fetch --quiet --no-tags origin refs/heads/staging:refs/remotes/origin/staging",
+    "rev-parse --verify --quiet refs/remotes/origin/tune-x",
+    "fetch --quiet --no-tags origin refs/heads/tune-x:refs/remotes/origin/tune-x",
+  ]);
+  await assert.rejects(buildSpec(all.get("dev/Git_Show"), { ref: "origin/gone" }, { ...ctx, run: run(1) }), /origin\/gone isn't fetched here, and fetching it failed: fatal: couldn't find remote ref/);
+  await assert.rejects(buildSpec(all.get("dev/Git_Log"), { all: true, range: "HEAD" }, ctx), /range or all, not both/);
+});
+
+test("Todo_Notes and Todo_Logs return only the entries asked for, whole, and name an id the item lacks", async () => {
+  const all = await toolsByName();
+  const notes = ["[1] (AI) first", "    more of the first", "[208] (clarification · AI) the one", "    → (mrleaf) its answer", "    [3] not a note of its own", "[209] (AI) last"].join("\n");
+  const picked = all.get("todo/Todo_Notes").shape({ exit: 0, stdout: notes, stderr: "" }, { ids: [208, 7] });
+  assert.deepEqual(picked.lines, ["[208] (clarification · AI) the one", "    → (mrleaf) its answer", "    [3] not a note of its own"]);
+  assert.equal(picked.status, "1 of 2 notes; no note [7]");
+  const logs = ["  [76] 2026-12-02 13:57  tried x", "      and then y", "  [77] 2026-12-02 13:58  ran the gate"].join("\n");
+  assert.deepEqual(all.get("todo/Todo_Logs").shape({ exit: 0, stdout: logs, stderr: "" }, { ids: [77] }).lines, ["  [77] 2026-12-02 13:58  ran the gate"]);
+  await assert.rejects(buildSpec(all.get("todo/Todo_Logs"), { query: "x", ids: [1], last: 2 }, ctx), /ids or last, not both/);
 });

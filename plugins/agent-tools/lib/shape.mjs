@@ -10,8 +10,9 @@ export function lines(text) {
   return out.length === 1 && out[0] === "" ? [] : out;
 }
 
+/** Renders a report under the cap; `cap.more` says how to read what the cut left out. */
 export function render({ status, failures = [], lines: rest = [] }, cap = {}) {
-  const { maxLines, maxBytes } = { ...DEFAULT_CAP, ...cap };
+  const { maxLines, maxBytes, more = "narrow the request to see them" } = { ...DEFAULT_CAP, ...cap };
   const all = [status];
   if (failures.length) all.push("", `failures (${failures.length}):`, ...failures.flatMap((f) => f.split("\n")));
   if (rest.length) all.push("", ...rest.flatMap((l) => l.split("\n")));
@@ -20,12 +21,12 @@ export function render({ status, failures = [], lines: rest = [] }, cap = {}) {
   for (const line of all) {
     if (kept.length >= maxLines || bytes >= maxBytes) break;
     let l = line;
-    if (bytes + Buffer.byteLength(l) > maxBytes) l = `${l.slice(0, Math.max(0, maxBytes - bytes))} [cut at ${maxBytes} bytes]`;
+    if (bytes + Buffer.byteLength(l) > maxBytes) l = `${l.slice(0, Math.max(0, maxBytes - bytes))} [cut at ${maxBytes} bytes; ${more}]`;
     kept.push(l);
     bytes += Buffer.byteLength(l) + 1;
   }
   const cut = all.length - kept.length;
-  if (cut > 0) kept.push(`[cut ${cut} more lines; narrow the request to see them]`);
+  if (cut > 0) kept.push(`[cut ${cut} more lines; ${more}]`);
   return kept.join("\n");
 }
 

@@ -61,6 +61,8 @@ test("dev resolves to file tools, Test, Check, Build, git reads, todo reads and 
     "mcp__dev__Git_Show",
     "mcp__dev__Git_Blame",
     "mcp__todo__Todo_Get",
+    "mcp__todo__Todo_Notes",
+    "mcp__todo__Todo_Logs",
     "mcp__todo__Todo_List",
     "mcp__todo__Todo_Note",
     "mcp__todo__Todo_Log",
@@ -92,6 +94,8 @@ test("verify gets dev's read tools, Build, E2E, the rules list and rule proof, a
     "mcp__dev__Git_Blame",
     "mcp__dev__E2E",
     "mcp__todo__Todo_Get",
+    "mcp__todo__Todo_Notes",
+    "mcp__todo__Todo_Logs",
     "mcp__todo__Todo_List",
     "mcp__plugin-scripts__Groundwork_RulesList",
     "mcp__plugin-scripts__Groundwork_RuleProve",
@@ -152,6 +156,9 @@ test("claudeArgs builds the restricted headless command line", async () => {
     "haiku",
     "--effort",
     "low",
+    "--append-system-prompt",
+    r.appendSystemPrompt,
     "say hi",
   ]);
+  assert.equal(r.appendSystemPrompt, "Your typed tools are MCP tools, each called by its full name, mcp__<server>__<Tool>, such as mcp__dev__Test; a brief that names one bare, such as Test, means that tool.");
 });

@@ -27,14 +27,14 @@ On first use the launcher installs the MCP SDK and zod from the pinned lockfile 
 
 | Role | Built-in | MCP tools |
 |---|---|---|
-| `dev` | Read, Edit, Write, Grep, Glob | Test, Check, Build, the git reads, Todo_Get, Todo_List, Todo_Note, Todo_Log, Groundwork_RulesList, Groundwork_RuleProve, Groundwork_RatchetStatus, RequestTool |
-| `verify` | Read, Grep, Glob | Test, Check, Build, the git reads, E2E, Todo_Get, Todo_List, RequestTool, the Playwright browser tools |
+| `dev` | Read, Edit, Write, Grep, Glob | Test, Check, Build, the git reads, Todo_Get, Todo_Notes, Todo_Logs, Todo_List, Todo_Note, Todo_Log, Groundwork_RulesList, Groundwork_RuleProve, Groundwork_RatchetStatus, RequestTool |
+| `verify` | Read, Grep, Glob | Test, Check, Build, the git reads, E2E, Todo_Get, Todo_Notes, Todo_Logs, Todo_List, Groundwork_RulesList, Groundwork_RuleProve, RequestTool, the Playwright browser tools |
 | `cleanup` | Read, Edit, Write, Grep, Glob | Test, Check, Build, E2E, the git reads, Groundwork_DoorsCheck, Groundwork_CleanupReport, RequestTool |
 | `ops` | Read, Grep, Glob | every todo tool, every jira tool, every wt-session tool, RequestTool |
 | `optimize` | Read, Edit, Write, Grep, Glob | Test, Check, Build, E2E, the git reads, Groundwork_TestsProfile, Groundwork_RulesList, RequestTool |
 | `audit-tests` | Read, Grep, Glob | Test, Build, E2E, the git reads, Groundwork_TestsProfile, RequestTool |
 | `devpipe-look` | Read | RequestTool |
-| `devpipe-read` | Read, Grep, Glob, Skill | the git reads, Todo_Get, Todo_List, Specs_Tree, Devpipe_Spinoff, RequestTool |
+| `devpipe-read` | Read, Grep, Glob, Skill | the git reads, Todo_Get, Todo_Notes, Todo_Logs, Todo_List, Specs_Tree, Devpipe_Spinoff, RequestTool |
 | `devpipe-investigate` | Read, Grep, Glob, Skill | devpipe-read's, plus Db_Query, Db_Schema and the LocalDb tools |
 | `devpipe-write` | Read, Write, Edit, Grep, Glob, Skill | devpipe-read's, plus Db_Query, Db_Schema, LocalDb_Read, Devpipe_Scout, Devpipe_Check, Capture and Groundwork_DoorsCheck |
 | `devpipe-build` | Read, Write, Edit, Grep, Glob, Skill | devpipe-investigate's, plus Devpipe_Scout, Devpipe_Check, Test, Check, Build, E2E, DbRequest_Lint, Groundwork_DoorsCheck and the App tools |

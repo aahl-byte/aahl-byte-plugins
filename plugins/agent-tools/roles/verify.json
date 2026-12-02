@@ -3,7 +3,7 @@
   "builtins": ["Read", "Grep", "Glob"],
   "servers": {
     "dev": ["Test", "Check", "Build", "Git_Status", "Git_Diff", "Git_Log", "Git_Show", "Git_Blame", "E2E"],
-    "todo": ["Todo_Get", "Todo_List"],
+    "todo": ["Todo_Get", "Todo_Notes", "Todo_Logs", "Todo_List"],
     "plugin-scripts": ["Groundwork_RulesList", "Groundwork_RuleProve"],
     "request": ["RequestTool"]
   },

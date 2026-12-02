@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { arg, defineTool, gitRev, within } from "../../lib/tool.mjs";
+import { fetchOriginRefs } from "../../lib/remote-refs.mjs";
 
 export const meta = {
   why: "Read-only git diff with external diff and textconv drivers off, so reading a diff never runs configured programs.",
@@ -22,8 +23,9 @@ export default defineTool({
   meta,
   readOnly: true,
   cap: { maxLines: 600, maxBytes: 60_000 },
-  command({ path, staged, base, head }, ctx) {
+  async command({ path, staged, base, head }, ctx) {
     if (path) within(ctx.cwd, path);
+    await fetchOriginRefs(ctx, [base, head]);
     if (base && staged) throw new Error("give base or staged, not both");
     if (head && !base) throw new Error("head needs a base to diff it from");
     return {

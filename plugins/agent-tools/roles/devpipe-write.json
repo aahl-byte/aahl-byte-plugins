@@ -19,7 +19,7 @@
       "LocalDb_Read"
     ],
     "todo": [
-      "Todo_Get",
+      "Todo_Get", "Todo_Notes", "Todo_Logs",
       "Todo_List"
     ],
     "plugin-scripts": [

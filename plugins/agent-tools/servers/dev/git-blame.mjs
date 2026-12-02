@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { arg, defineTool, gitRev, within } from "../../lib/tool.mjs";
+import { fetchOriginRefs } from "../../lib/remote-refs.mjs";
 
 export const meta = {
   why: "Read-only git blame, so an investigator can find the commit behind a line without a shell.",
@@ -23,8 +24,9 @@ export default defineTool({
   meta,
   readOnly: true,
   cap: { maxLines: 400, maxBytes: 60_000 },
-  command({ path, start, end, ref }, ctx) {
+  async command({ path, start, end, ref }, ctx) {
     within(ctx.cwd, path);
+    await fetchOriginRefs(ctx, [ref]);
     if (end !== undefined && start === undefined) throw new Error("end needs start");
     if (end !== undefined && end < start) throw new Error("end must not be before start");
     return {
