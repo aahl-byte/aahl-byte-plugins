@@ -136,7 +136,12 @@ A lease belongs to the process named by `--owner-pid` (the caller's parent by de
 until `tests release db`, until that process exits, or until its TTL runs out. `--ttl <min>`,
 `--tag <tag>` and `--setup <dir>` ask the pool for a longer TTL, a tagged base and a folder of setup
 SQL; `tests.db.options` says how the repo's acquire command takes each, such as
-`"ttl": ["--ttl", "{ttl}"]`, and a lease asking for one the config can't pass is refused. A walk or a long session that makes many
+`"ttl": ["--ttl", "{ttl}"]`, and a lease asking for one the config can't pass is refused.
+`tests.db.setup` makes the branch's schema part of every clone: groundwork runs it in the checkout
+before each lease that names no `--setup`, and passes the folder it prints, such as the branch's
+schema scripts in apply order, as the lease's setup. A command that prints nothing adds no setup;
+one that fails fails the lease. Every lease takes it, whoever asks: the gate, `tests run`, `tests
+lease db` and agent-tools' database tools. A walk or a long session that makes many
 requests to a running app holds one lease by passing the pid of the process that lives as long as it.
 
 `tests lease db -- <command>` runs one command on its own clone: it leases the clone for itself, runs

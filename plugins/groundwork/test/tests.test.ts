@@ -175,6 +175,17 @@ test("a lease passes its ttl, tag and setup through tests.db.options, and refuse
   assert.throws(() => lease(repo, db, process.pid, { setup: "/sql" }), /tests\.db\.options\.setup doesn't say how the pool takes it/);
 });
 
+test("a lease that names no setup gets the folder tests.db.setup prints for the checkout, and one that names its own keeps it", () => {
+  const repo = gitRepo();
+  const acquire = [process.execPath, "-e", `console.log(JSON.stringify({identity:"pool-5",args:process.argv.slice(1).join(" ")}))`, "--"];
+  const setup = [process.execPath, "-e", "console.log('preparing'); console.log('branch-sql')"];
+  const db = { acquire, release: ["true"], env: { ARGS: "{args}" }, options: { setup: ["--sql-dir", "{setup}"] }, setup };
+  assert.equal(lease(repo, db, process.pid).env.ARGS, `--sql-dir ${path.join(repo, "branch-sql")}`);
+  assert.equal(lease(repo, db, process.pid, { setup: "/own" }).env.ARGS, "--sql-dir /own");
+  assert.equal(lease(repo, { ...db, setup: ["true"] }, process.pid).env.ARGS, "", "a setup command that prints nothing adds no setup");
+  assert.throws(() => lease(repo, { ...db, setup: [process.execPath, "-e", "console.error('no db-request folder'); process.exit(3)"] }, process.pid), /tests\.db\.setup .* exited 3: no db-request folder/);
+});
+
 test("verify runs against a fresh lease's env and the clone is released either way", () => {
   const repo = gitRepo();
   const log = path.join(repo, "released.log");

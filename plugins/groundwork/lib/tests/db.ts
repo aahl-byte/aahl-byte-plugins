@@ -1,5 +1,6 @@
 // Leases a database clone from the repo's pool and maps it into the env names the repo reads.
 import { spawnSync } from "node:child_process";
+import path from "node:path";
 import { fill, tail } from "../rh.ts";
 import { fingerprint } from "./build.ts";
 import { timed } from "./timeline.ts";
@@ -29,9 +30,22 @@ export interface LeaseOptions {
   setup?: string;
 }
 
-/** Acquires one clone, owned by `ownerPid` so the pool reclaims it when that process exits. */
+/**
+ * Acquires one clone, owned by `ownerPid` so the pool reclaims it when that process exits. A lease that names no
+ * setup gets the folder tests.db.setup prints for the checkout, so every clone carries the branch's schema.
+ */
 export function lease(checkout: string, db: DbConfig, ownerPid: number, options: LeaseOptions = {}): Lease {
-  return timed("lease db", "db", () => acquire(checkout, db, ownerPid, options));
+  const setup = options.setup ?? checkoutSetup(checkout, db);
+  return timed("lease db", "db", () => acquire(checkout, db, ownerPid, { ...options, ...(setup ? { setup } : {}) }));
+}
+
+/** The setup folder tests.db.setup prints for this checkout, absolute; undefined when there is no command or it prints nothing. */
+function checkoutSetup(checkout: string, db: DbConfig): string | undefined {
+  if (!db.setup) return undefined;
+  const r = spawnSync(db.setup[0], db.setup.slice(1), { cwd: checkout, encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`tests.db.setup (${db.setup.join(" ")}) exited ${r.status ?? r.error?.message}: ${tail(r.stderr || r.stdout, 10)}`);
+  const dir = r.stdout.trim().split("\n").pop()?.trim();
+  return dir ? path.resolve(checkout, dir) : undefined;
 }
 
 /** The acquire command with each requested option's arguments; an option the config can't pass is an error. */

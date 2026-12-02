@@ -140,6 +140,8 @@ export interface TestsConfig {
     verify?: string[];
     /** how acquire takes each lease option, appended when a lease asks for it, e.g. ttl: ["--ttl", "{ttl}"] */
     options?: Partial<Record<"ttl" | "tag" | "setup", string[]>>;
+    /** run in the checkout before each lease that names no setup; prints the folder of setup SQL the clone needs, or nothing */
+    setup?: string[];
   };
 }
 
