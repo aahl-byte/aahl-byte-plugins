@@ -70,3 +70,28 @@ test("the app stops when the server that started it is killed outright", async (
   owner.kill("SIGKILL");
   await until(async () => !(await answers(port)), "the app outlived the server that started it");
 });
+
+test("a gated app signs the browser in once per app start through the repo's own setup, then opens the page asked for", async () => {
+  const port = await freePort();
+  const { ctx, calls } = world(port);
+  const signins = path.join(ctx.cwd, "signins.log");
+  ctx.config.app.signIn = {
+    run: [process.execPath, "-e", `require("fs").appendFileSync(${JSON.stringify(signins)}, process.env.E2E_PORT + "\\n"); require("fs").writeFileSync("e2e-auth.json", "{}")`],
+    storageState: "e2e-auth.json",
+  };
+  const tools = new Map((await loadServer("dev")).map((t) => [t.name, t]));
+  const first = await callTool(tools.get("App_Open"), { path: "/dashboard/v3/cal" }, ctx);
+  assert.equal(first.isError, false, first.text);
+  await callTool(tools.get("App_Open"), {}, ctx);
+  await callTool(tools.get("App_Close"), {}, ctx);
+  assert.equal(fs.readFileSync(signins, "utf8"), `${port}\n`, "signed in once, against the app's port");
+  assert.deepEqual(calls(), [
+    `app open wt-a --port=${port} --path=/dashboard/v3/cal`,
+    "app wt-a state-load e2e-auth.json",
+    "app wt-a goto /dashboard/v3/cal",
+    `app open wt-a --port=${port}`,
+    "app wt-a state-load e2e-auth.json",
+    "app wt-a goto /",
+    "app close wt-a",
+  ]);
+});

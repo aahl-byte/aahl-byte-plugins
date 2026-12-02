@@ -48,8 +48,29 @@ export async function ensureApp(ctx) {
     supervisor.on("exit", (code) => resolve(`failed: ${JSON.stringify(`the app supervisor exited ${code}`)}`));
   });
   if (first !== "ready") throw new Error(JSON.parse(first.replace(/^failed: /, "")));
-  running = { supervisor, port };
+  running = { supervisor, port, env };
   return { port };
+}
+
+/**
+ * Signs the browser session in, for an app that gates its pages: runs app.signIn.run once per app start against the
+ * app on `port`, the way the repo's own e2e setup signs in, then loads the storage state it saved into the browser.
+ * Throws with the command's output when sign-in fails, so App_Open never hands back a signed-out page as if it worked.
+ */
+export async function signIn(ctx, port) {
+  const app = need(ctx.config, "app");
+  const signIn = app.signIn;
+  if (!signIn) return;
+  const state = need(signIn, "storageState");
+  if (!running?.signedIn) {
+    const [program, ...args] = need(signIn, "run").map((a) => a.replaceAll("{port}", port));
+    const portEnv = ctx.config.e2e?.portEnv ?? "E2E_PORT";
+    const r = await ctx.run({ program, args, env: { ...(running?.env ?? {}), [portEnv]: port, APP_URL: `http://127.0.0.1:${port}` }, timeoutMs: 10 * 60 * 1000 });
+    if (r.exit !== 0) throw new Error(`app.signIn.run (${[program, ...args].join(" ")}) exited ${r.exit}: ${`${r.stdout}\n${r.stderr}`.trim().split("\n").slice(-15).join("\n")}`);
+    if (running) running.signedIn = true;
+  }
+  const loaded = await ctx.run({ ...appCommand(ctx, browserSession(ctx), "state-load", state) });
+  if (loaded.exit !== 0) throw new Error(`loading ${state} into the browser failed: ${`${loaded.stdout}\n${loaded.stderr}`.trim().split("\n").slice(-10).join("\n")}`);
 }
 
 /** Stops the session's app, if one runs; true when it did. */
