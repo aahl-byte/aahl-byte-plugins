@@ -16,9 +16,11 @@ import type { Config, SuiteName } from "../types.ts";
 
 const HELP = `groundwork tests: every suite inside its budget, every behavior at its cheapest layer
 
-  groundwork tests run <suite>... | --all | --pre-push [--no-observe]
+  groundwork tests run <suite>... | --all | --pre-push [--no-observe] [--exclusive]
                                                            run, time and record suites; exit 1 if one fails or runs over
-                                                           its hard line; --no-observe records no budget observation
+                                                           its hard line; --no-observe records no budget observation;
+                                                           --exclusive holds the heavy lock alone for every suite, for a
+                                                           run whose time is compared with another's
   groundwork tests report [--json]                         each suite's latest run against its budget; runs nothing
   groundwork tests profile [<suite>...] [--run <dir>] [--json]
                                                            where a run's time went, from its timeline; the latest run by default
@@ -65,6 +67,7 @@ export async function testsCommand(argv: string[]): Promise<number> {
         all: { type: "boolean" },
         "pre-push": { type: "boolean" },
         "no-observe": { type: "boolean" },
+        exclusive: { type: "boolean" },
         json: { type: "boolean" },
         files: { type: "string" },
         base: { type: "string" },
@@ -114,7 +117,7 @@ async function run({ checkout, cfg, values, rest }: Ctx): Promise<number> {
   }
   let exit = 0;
   for (const suite of suites) {
-    const record = await runSuite(checkout, cfg, suite);
+    const record = await runSuite(checkout, cfg, suite, undefined, "stdout", { exclusive: values.exclusive === true });
     console.error(describe(record));
     // A run made to measure something, such as the optimizer's, records no budget observation.
     if (!values["no-observe"]) {

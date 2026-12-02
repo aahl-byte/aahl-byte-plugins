@@ -87,13 +87,15 @@ export async function runSuite(
   suite: SuiteName,
   now: () => Date = () => new Date(),
   output: "stdout" | "stderr" = "stdout",
-  { files }: { files?: string[] } = {},
+  { files, exclusive: exclusiveRun = false }: { files?: string[]; exclusive?: boolean } = {},
 ): Promise<SuiteRecord> {
   const command = files ? filesCommand(cfg, suite) : cfg.commands?.[suite];
   const junit = cfg.tests?.suites?.[suite]?.junit;
   if (!command?.length) throw new Error(files ? `tests.suites.${suite}.files is not set; name the command that runs only the test files appended to it` : `commands.${suite} is not set; name the command that runs the ${suite} suite`);
   const full = files ? [...command, ...files] : command;
-  const argv = cfg.tests?.suites?.[suite]?.heavy ? underLock(HEAVY, full) : full;
+  // A full run of a heavy suite, or any run the caller measures, holds the machine to itself; every other run shares it.
+  const exclusive = (cfg.tests?.suites?.[suite]?.heavy && !files) || exclusiveRun;
+  const argv = underLock(HEAVY, full, { shared: !exclusive });
   if (!junit) throw new Error(`tests.suites.${suite}.junit is not set; name the JUnit report the suite writes`);
 
   const report = path.join(checkout, junit);

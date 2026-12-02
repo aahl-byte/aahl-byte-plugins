@@ -12,6 +12,7 @@ import { runProgram } from "../sessions.ts";
 import { checkGuards } from "../tests/guards.ts";
 import { blocks, describe, overSoftBudget, runSuite, verdict } from "../tests/suites.ts";
 import { observeOverBudget } from "../tests/observe.ts";
+import { HEAVY, underLock } from "../lock.ts";
 import type { CommandName, Config, GateStep, SuiteName } from "../types.ts";
 
 /** Raised when a field of the report changes meaning or goes away; added fields keep it. */
@@ -188,8 +189,11 @@ function filesFor(step: GateStep, checkout: string, cfg: Config, change: Change)
   return change.files.filter((f) => fs.existsSync(path.join(checkout, f)) && (!globs?.length || globs.some((g) => path.matchesGlob(f, g))));
 }
 
+/** The repo's commands that load the machine; each shares the heavy lock, so none lands on a full suite's run. */
+const CPU_HEAVY: GateStep[] = ["typecheck", "lint", "testRelated", "build"];
+
 async function runCommand(step: GateStep, argv: string[], checkout: string, cfg: Config, base: string): Promise<Failure[]> {
-  const [program, ...args] = argv;
+  const [program, ...args] = CPU_HEAVY.includes(step) ? underLock(HEAVY, argv, { shared: true }) : argv;
   const r = await runProgram(program, args, { cwd: checkout, env: { ...gateEnv(cfg, base), FORCE_COLOR: "0" }, timeoutMs: (cfg.gate?.timeoutMin ?? DEFAULT_TIMEOUT_MIN) * 60_000 });
   if (r.exit === 0) return [];
   const how = r.timedOut ? `ran past gate.timeoutMin (${cfg.gate?.timeoutMin ?? DEFAULT_TIMEOUT_MIN} min)` : r.exit === null ? "could not start" : `exited ${r.exit}`;

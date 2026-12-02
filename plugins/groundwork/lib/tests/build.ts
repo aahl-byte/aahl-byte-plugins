@@ -84,8 +84,8 @@ function buildOrLink(checkout: string, build: BuildConfig, log: (line: string) =
 
   log(`build ${fp}: building with ${build.command.join(" ")}`);
   fs.rmSync(out, { recursive: true, force: true });
-  // A build saturates the machine, so it waits its turn behind other repos' heavy work.
-  const [program, ...args] = underLock(HEAVY, build.command);
+  // A build loads the machine, so it shares it with other builds and checks and waits out a full suite.
+  const [program, ...args] = underLock(HEAVY, build.command, { shared: true });
   const r = spawnSync(program, args, { cwd: checkout, stdio: "inherit", env: { ...process.env, ...build.env } });
   if (r.status !== 0) throw new Error(`${build.command.join(" ")} exited ${r.status}; the build is not cached`);
   if (!fs.existsSync(out)) throw new Error(`${build.command.join(" ")} wrote nothing to ${build.out}; set tests.build.out to where it writes`);

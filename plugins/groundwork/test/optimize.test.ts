@@ -111,7 +111,8 @@ test("a round keeps a measured saving, drops a change that saves nothing, files 
   assert.equal(report.outcome, "improved");
   assert.deepEqual(report.changes.map((c) => [c.subject, c.auditorVerdict, c.rounds]), [["test: wait less", "sound", 1]]);
   assert.ok(report.changes[0].savedMs > 200, `saved ${report.changes[0].savedMs}`);
-  assert.deepEqual(report.dropped.map((d) => [d.candidate.text, d.reason.split(":")[0]]), [["make it the same", "measured"]]);
+  // The toy suite's profile may add findings of its own, about the machine; only the backlog's items are scripted.
+  assert.deepEqual(report.dropped.filter((d) => d.candidate.source === "backlog").map((d) => [d.candidate.text, d.reason.split(":")[0]]), [["make it the same", "measured"]]);
   assert.deepEqual(report.proposals.map((p) => [p.summary, p.savedMs]), [["stub the API", null]]);
   assert.match(fs.readFileSync(path.join(r.roundDir, "report.md"), "utf8"), /^# Test optimizer: test on optimize-t/);
   assert.equal(git(path.join(repo, ".claude/worktrees/optimize-t"), "log", "--format=%s", "main..HEAD"), "test: wait less");

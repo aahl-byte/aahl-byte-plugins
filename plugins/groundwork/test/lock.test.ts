@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -7,41 +7,61 @@ import { lockStates, underLock } from "../lib/lock.ts";
 import { groundwork } from "../lib/rh.ts";
 import "./helpers.ts";
 
-const lock = (...args: string[]) => spawnSync(groundwork()[0], [...groundwork().slice(1), "lock", ...args], { encoding: "utf8" });
+const [node, cli] = groundwork();
+const lock = (...args: string[]) => spawnSync(node, [cli, "lock", ...args], { encoding: "utf8" });
+const marks = () => path.join(process.env.GROUNDWORK_DATA!, `marks-${process.hrtime.bigint()}.log`);
+/** A command that logs `<label> start`, waits `ms`, and logs `<label> end`. */
+const mark = (log: string, label: string, ms: number) => [node, "-e", `const fs = require("fs"); fs.appendFileSync(${JSON.stringify(log)}, "${label} start\\n"); setTimeout(() => fs.appendFileSync(${JSON.stringify(log)}, "${label} end\\n"), ${ms});`];
+const started = (log: string, label: string) => fs.existsSync(log) && fs.readFileSync(log, "utf8").includes(`${label} start`);
+const until = async (ok: () => boolean) => {
+  for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 20));
+};
+/** Spawns a process with a promise of its exit made at once, so a quick exit is never missed. */
+const start = (args: string[], opts: Parameters<typeof spawn>[2] = { stdio: "ignore" }): ChildProcess & { done: Promise<unknown> } => {
+  const p = spawn(node, args, opts) as ChildProcess & { done: Promise<unknown> };
+  p.done = new Promise((r) => p.on("exit", r));
+  return p;
+};
+const lines = (log: string) => fs.readFileSync(log, "utf8").trim().split("\n");
 
-test("a command run under a lock gets its exit code back, sees the lock held, and a nested lock of the same name passes straight through", () => {
-  const r = lock("heavy", "--", ...groundwork("lock", "heavy", "--", process.execPath, "-e", "console.log(process.env.GROUNDWORK_LOCKS); process.exit(4)"));
+test("a command run under a lock gets its exit code back, sees the lock held, and a nested take of the same lock passes straight through", () => {
+  const r = lock("heavy", "--", ...groundwork("lock", "heavy", "--shared", "--", process.execPath, "-e", "console.log(process.env.GROUNDWORK_LOCKS); process.exit(4)"));
   assert.deepEqual([r.status, r.stdout.trim()], [4, "heavy"]);
-  assert.deepEqual(lockStates().map((s) => [s.name, s.holder]), [["heavy", null]], "the holder record is gone once the command ends");
+  assert.deepEqual(lockStates().map((s) => [s.name, s.holders]), [["heavy", []]], "the holder record is gone once the command ends");
+  const upgrade = lock("heavy", "--shared", "--", ...groundwork("lock", "heavy", "--", "true"));
+  assert.match(upgrade.stderr, /a shared holder can't take it exclusively/);
   assert.equal(lock("Heavy!", "--", "true").status, 2);
   assert.equal(lock("heavy").status, 2, "no command");
 });
 
-test("a second run waits for the holder, says who holds it, and status lists the holder and the waiter", async () => {
-  const marks = path.join(process.env.GROUNDWORK_DATA!, "marks.log");
-  const mark = (label: string, ms: number) => [process.execPath, "-e", `const fs = require("fs"); fs.appendFileSync(${JSON.stringify(marks)}, "${label} start\\n"); setTimeout(() => fs.appendFileSync(${JSON.stringify(marks)}, "${label} end\\n"), ${ms});`];
-  const [node, cli] = groundwork();
-  const first = spawn(node, [cli, "lock", "heavy", "--", ...mark("first", 1500)], { stdio: "ignore" });
-  const holderFile = path.join(process.env.GROUNDWORK_DATA!, "locks/heavy.holder.json");
-  for (let i = 0; i < 100 && !fs.existsSync(holderFile); i++) await new Promise((r) => setTimeout(r, 20));
-
+test("shared holders run together, and an exclusive taker waits for them, says who holds it, and keeps later shared takers out", async () => {
+  const log = marks();
+  const a = start([cli, "lock", "heavy", "--shared", "--", ...mark(log, "a", 1200)]);
+  await until(() => started(log, "a"));
+  const b = start([cli, "lock", "heavy", "--shared", "--", ...mark(log, "b", 300)]);
+  await until(() => started(log, "b"));
   let stderr = "";
-  const second = spawn(node, [cli, "lock", "heavy", "--wait-msg", "rosm e2e is queued", "--", ...mark("second", 10)]);
-  second.stderr.on("data", (d) => (stderr += d));
-  for (let i = 0; i < 100 && !stderr.includes("waiting"); i++) await new Promise((r) => setTimeout(r, 20));
+  const x = start([cli, "lock", "heavy", "--wait-msg", "rosm e2e is queued", "--", ...mark(log, "x", 300)], {});
+  x.stderr!.on("data", (d) => (stderr += d));
+  await until(() => stderr.includes("waiting"));
+  const c = start([cli, "lock", "heavy", "--shared", "--", ...mark(log, "c", 10)]);
+  await until(() => lockStates()[0]?.waiters.length === 2);
   const busy = lockStates()[0];
-  assert.match(busy.holder?.command.join(" ") ?? "", /first start/);
-  assert.equal(busy.waiters.length, 1);
-  assert.equal(busy.waiters[0].pid, second.pid);
-  assert.match(lock("status").stdout, /^heavy: held by pid \d+ in .*, since .* \(\d+ min\)\n {2}waiting: pid/);
+  assert.deepEqual(busy.holders.map((h) => h.mode), ["shared"]);
+  assert.deepEqual(busy.waiters.map((w) => w.mode).sort(), ["exclusive", "shared"]);
+  assert.match(lock("status").stdout, /^heavy: held by pid \d+ \((shared|exclusive)\) in /);
 
-  await Promise.all([first, second].map((p) => new Promise((r) => p.on("exit", r))));
-  assert.match(stderr, /groundwork lock heavy: waiting; held by pid \d+ in .* running `.*first start.*`, since .*\nrosm e2e is queued/);
-  assert.deepEqual(fs.readFileSync(marks, "utf8").trim().split("\n"), ["first start", "first end", "second start", "second end"]);
-  assert.deepEqual(lockStates()[0].waiters, []);
+  await Promise.all([a, b, x, c].map((p) => p.done));
+  assert.match(stderr, /groundwork lock heavy: waiting to take it exclusive; held by pid \d+ \(shared\) in .*\nrosm e2e is queued/);
+  const order = lines(log);
+  assert.ok(order.indexOf("b start") < order.indexOf("a end"), "two shared holders overlap");
+  assert.ok(order.indexOf("x start") > order.indexOf("a end"), "the exclusive taker waits for every shared holder");
+  assert.ok(order.indexOf("c start") > order.indexOf("x end"), "a shared taker that came after a waiting exclusive one goes after it");
 });
 
-test("heavy work is wrapped in the lock unless the process already holds it", () => {
-  assert.deepEqual(underLock("heavy", ["npm", "run", "e2e"], {}), groundwork("lock", "heavy", "--", "npm", "run", "e2e"));
-  assert.deepEqual(underLock("heavy", ["npm", "run", "e2e"], { GROUNDWORK_LOCKS: "heavy" }), ["npm", "run", "e2e"]);
+test("heavy work is wrapped in the lock, shared or exclusive, unless the process already holds enough of it", () => {
+  assert.deepEqual(underLock("heavy", ["npm", "run", "e2e"], {}, {}), groundwork("lock", "heavy", "--", "npm", "run", "e2e"));
+  assert.deepEqual(underLock("heavy", ["tsc"], { shared: true }, {}), groundwork("lock", "heavy", "--shared", "--", "tsc"));
+  assert.deepEqual(underLock("heavy", ["npm", "run", "e2e"], {}, { GROUNDWORK_LOCKS: "heavy" }), ["npm", "run", "e2e"]);
+  assert.deepEqual(underLock("heavy", ["tsc"], { shared: true }, { GROUNDWORK_LOCKS: "heavy:shared" }), ["tsc"]);
 });

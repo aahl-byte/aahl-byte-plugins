@@ -106,8 +106,8 @@ test("a heavy suite's wall time leaves out its wait for the lock, and --no-obser
   const [node, cli] = [process.execPath, path.join(PLUGIN, "bin/groundwork.mjs")];
   const holder = spawn(node, [cli, "lock", "heavy", "--", node, "-e", "setTimeout(() => {}, 1500)"], { stdio: "ignore" });
   const released = new Promise((done) => holder.on("exit", done));
-  const held = path.join(process.env.GROUNDWORK_DATA!, "locks/heavy.holder.json");
-  for (let i = 0; i < 100 && !fs.existsSync(held); i++) await new Promise((r) => setTimeout(r, 20));
+  const holders = path.join(process.env.GROUNDWORK_DATA!, "locks/heavy.holders");
+  for (let i = 0; i < 100 && !(fs.existsSync(holders) && fs.readdirSync(holders).length); i++) await new Promise((r) => setTimeout(r, 20));
   const r = await runSuite(repo, cfg, "test");
   await released;
   assert.ok((r.lockWaitMs ?? 0) > 1000, `waited ${r.lockWaitMs}`);

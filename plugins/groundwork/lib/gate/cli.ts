@@ -62,7 +62,7 @@ export async function checkCommand(argv: string[]): Promise<number> {
   }
   if (values.hook) return (await import("../hooks.ts")).hookCommand(["stop"]);
   // The pre-push gate runs the heavy suites, so the whole gate waits its turn behind other repos' heavy work.
-  if (values["pre-push"] && !heldHere(HEAVY)) return runLocked(HEAVY, groundwork("check", ...argv));
+  if (values["pre-push"] && !heldHere(HEAVY)) return await runLocked(HEAVY, groundwork("check", ...argv));
 
   const checkout = checkoutRoot(values.repo ?? process.cwd());
   let cfg: Config;
