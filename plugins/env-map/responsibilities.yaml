@@ -33,3 +33,4 @@ query-local-db: Run read-only SQL on the session's own database clone.
 write-local-db: Change the session's own throwaway database clone with SQL.
 drive-app: Start the worktree's app for a session, open a browser fenced to it, act in it and read what happened.
 read-test-profile: Show where a suite's latest run spent its time, with findings by fast-tests section.
+optimize-tests: Make a test suite faster on a test-only branch, each change proven by mutation, measured against noise and audited.

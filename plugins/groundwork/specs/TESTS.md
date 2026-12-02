@@ -9,7 +9,7 @@ intent: >
   makes the cheap choice the default and the expensive one a stated decision,
   and measures every run, so a slow suite is caught the day it slows.
 parent: RUN.md
-children: []
+children: [OPTIMIZE.md]
 sources:
   - lib/tests/**
   - skills/fast-tests/**
@@ -144,7 +144,7 @@ Each refused line is appended to the store's `observations/gate.jsonl` as rule `
 Each change pays for its own tests, and the whole suite's cost belongs to a dedicated optimizer, so a
 developer's change is never held up by a suite it didn't slow down.
 
-- **The soft line,** `budgetSec` (180 by default), is where the optimizer starts. A run over it
+- **The soft line,** `budgetSec` (180 by default), is where the optimizer (specs/OPTIMIZE.md) starts. A run over it
   passes, says it is over its soft line, and is recorded as rule `tests-soft-budget`, whose
   `what` names the suite; a consumer that runs the optimizer watches for it.
 - **The hard line,** `hardBudgetSec` (360 by default), fails `tests run`, the gate's suite steps and

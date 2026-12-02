@@ -130,6 +130,8 @@ export interface TestsConfig {
   hardBudgetSec?: number;
   /** the most test time a change's own new and changed tests may add, in slot-seconds */
   changeBudgetSec?: number;
+  /** the test optimizer: testPaths are files beyond the test globs that count as tests, such as a jest setup file */
+  optimizer?: { testPaths?: string[] };
   /** heavy: the suite saturates the machine, so it runs holding the machine-wide "heavy" lock */
   suites?: Partial<Record<SuiteName, { junit: string; budgetSec?: number; hardBudgetSec?: number; heavy?: boolean }>>;
   /** unshared: entries of `out` each checkout keeps as its own rather than linking from the cache, ["cache"] by default */
@@ -340,6 +342,16 @@ export interface HarnessOptions {
   keep?: boolean;
   help?: boolean;
   only?: string[];
+  /** the harness's own flags, by name without the dashes */
+  flags?: Record<string, string | boolean | undefined>;
+  /** the arguments that are not flags, such as the suite a harness works on */
+  args?: string[];
+}
+
+/** One of a harness's own flags: its type and what it does, for the help. */
+export interface HarnessFlag {
+  type: "string" | "boolean";
+  does: string;
 }
 
 /** What a harness's round takes beyond `rh`: the branch its PRs go into, and the ids to run. */
@@ -349,13 +361,21 @@ export interface RoundParams {
 }
 
 /** A runner harness: how it reads its config and params, and the function that runs a round. */
-export interface Harness {
+export interface Harness<P extends RoundParams = RoundParams> {
   name: string;
+  /** the command that runs it, when not `groundwork <name>` */
+  command?: string;
   usage: string;
   list: { flag: string; does: string };
+  /** its own flags beyond the shared ones, by name without the dashes */
+  flags?: Record<string, HarnessFlag>;
+  /** what its arguments that are not flags are, e.g. "<suite>"; none when unset */
+  args?: string;
   /** a folder of the harness's own briefs, searched before groundwork's */
   briefs?: string;
-  prepare(opts: HarnessOptions, io: Io): Promise<RoundParams & { cfg: Config; base: string }>;
+  prepare(opts: HarnessOptions, io: Io): Promise<P & { cfg: Config; base: string }>;
   /** Runs the round and returns the latest line of every item. */
-  run(rh: Rh, params: RoundParams): Promise<RunLine[]>;
+  run(rh: Rh, params: P): Promise<RunLine[]>;
+  /** The process's exit code from the round's lines; 1 when an item errored and 0 otherwise when unset. */
+  exitCode?(lines: RunLine[]): number;
 }

@@ -32,6 +32,9 @@ const HELP = `groundwork tests: every suite inside its budget, every behavior at
                                                            run the command with a clone's env, release it after,
                                                            and exit with the command's code
   groundwork tests release db <identity>                   give a clone back
+  groundwork tests optimize <suite> [--backlog <file>] [--max-changes <n>] [--max-hours <h>] [--branch <name>]
+                                                           make the suite faster on a test-only branch, each change proven,
+                                                           measured and audited; exit 3 when nothing was worth doing
 
 Suites, budgets, the build and the pool are configured under "tests" in .groundwork/config.jsonc.
 specs/TESTS.md is the contract.`;
@@ -40,6 +43,10 @@ type Ctx = { checkout: string; cfg: Config; values: Record<string, string | bool
 
 export async function testsCommand(argv: string[]): Promise<number> {
   const [sub, ...all] = argv;
+  if (sub === "optimize") {
+    const [{ harnessCli }, { harness }] = await Promise.all([import("../harness/cli.ts"), import("../../rh/optimize.rh.ts")]);
+    return harnessCli(harness, all);
+  }
   // Everything after `--` is a command to run, never groundwork's own arguments.
   const dash = all.indexOf("--");
   const args = dash === -1 ? all : all.slice(0, dash);
@@ -152,7 +159,7 @@ function check({ checkout, cfg, values }: Ctx): number {
   const base = (values.base as string | undefined) ?? cfg.gate?.base ?? cfg.worktrees?.base ?? "origin/main";
   const files = typeof values.files === "string" ? values.files.split(",").filter(Boolean) : undefined;
   const failures = checkGuards(checkout, cfg, addedLines(checkout, base, files));
-  for (const f of failures) observeGuard(checkout, f, new Date());
+  if (!values["no-observe"]) for (const f of failures) observeGuard(checkout, f, new Date());
   if (values.json) console.log(JSON.stringify({ ok: failures.length === 0, base, failures }, null, 2));
   else for (const f of failures) console.log(`${f.file}:${f.line}  ${f.guard}  ${f.text}\n  fix: ${f.fix}`);
   return failures.length ? 1 : 0;

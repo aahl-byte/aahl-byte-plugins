@@ -73,6 +73,7 @@ these exports; each changes only with a note in this section.
 | `runCheck`, `CheckReport`, `CHECK_VERSION` | `lib/gate/check.ts` | the gate in process, with the report above |
 | `projectKey`, `projectDir`, `storePath` | `lib/store.ts` | the project store |
 | `readConfig(checkout)`, `parseJsonc(text)` | `lib/config.ts` | the project's config from the store, and the JSONC reader it uses |
+| `harness`, `OptimizeParams` / `OptimizeReport` | `rh/optimize.rh.ts` / `lib/optimize/types.ts` | the test optimizer as a harness to run with `runHarness`, and its report; specs/OPTIMIZE.md |
 | `lease(checkout, db, ownerPid, options)`, `release`, `Lease` | `lib/tests/db.ts` | a database clone; `tests lease db --json` prints the same `Lease`: `identity`, `env`, `url` and `expiresAt` when the pool gives them, and every pool field in `fields` |
 
 ## MCP tools for agents
