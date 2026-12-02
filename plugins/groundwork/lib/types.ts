@@ -217,6 +217,8 @@ export interface Config {
   review?: ReviewConfig;
   questions?: { via: "todo" };
   sessions?: Record<string, Partial<SessionSettings>>;
+  /** other tools' sections, such as consumers.devpipe, which groundwork keeps and never reads */
+  consumers?: Record<string, unknown>;
 }
 
 /**

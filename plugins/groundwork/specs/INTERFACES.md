@@ -73,7 +73,7 @@ these exports; each changes only with a note in this section.
 | `Harness.briefs` | `lib/types.ts` | a folder of the harness's own briefs; a session's `meta.brief` is looked up there first, then in groundwork's `briefs/` |
 | `runCheck`, `CheckReport`, `CHECK_VERSION` | `lib/gate/check.ts` | the gate in process, with the report above |
 | `projectKey`, `projectDir`, `storePath` | `lib/store.ts` | the project store |
-| `readConfig(checkout)`, `parseJsonc(text)` | `lib/config.ts` | the project's config from the store, and the JSONC reader it uses |
+| `readConfig(checkout)`, `parseJsonc(text)` | `lib/config.ts` | the project's config from the store, and the JSONC reader it uses; `consumers.<tool>` is each product's own section, which groundwork keeps through `init --redetect` and never reads |
 | `harness`, `OptimizeParams` / `OptimizeReport` | `rh/optimize.rh.ts` / `lib/optimize/types.ts` | the test optimizer as a harness to run with `runHarness`, and its report; specs/OPTIMIZE.md |
 | `harness`, `ReviewLine` / `reviewMode(cfg, kind)` | `rh/review.rh.ts` / `jobs/shared/review.ts` | the reviewer as a harness for PRs a product opened, and the mode `review.modes` gives a kind; specs/REVIEW.md |
 | `FleetConfig`, `FleetLine`, `claimedByFleet`, `fleetDir` | `lib/fleet/types.ts`, `lib/fleet/store.ts` | the fleet store's config and run lines, and the misses a fleet class claimed; specs/FLEET.md |

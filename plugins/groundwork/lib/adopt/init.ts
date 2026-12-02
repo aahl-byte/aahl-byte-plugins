@@ -25,8 +25,8 @@ const LINE_WIDTH = 100;
  * The config text for the assessed repo. Parts with no section are off; the header names them. Opt-in
  * sections come first, commented out, so uncommenting one leaves the JSON valid.
  */
-export function configText(a: Assessment): string {
-  const sections = [commandsSection(a), e2eSection(a), testsSection(a), worktreesSection(a), gateSection(a), questionsSection(a)].filter(
+export function configText(a: Assessment, { consumers }: { consumers?: Record<string, unknown> } = {}): string {
+  const sections = [commandsSection(a), e2eSection(a), testsSection(a), worktreesSection(a), gateSection(a), questionsSection(a), consumersSection(consumers)].filter(
     (s): s is Section => s !== null,
   );
   const optIns = sections.filter((s) => s.optIn);
@@ -218,6 +218,16 @@ function gateSection(a: Assessment): Section {
       ...(script ? [`\`run\` replaces groundwork check with the repo's own ${script}.`] : []),
     ],
     fields,
+  };
+}
+
+/** Other tools' sections, carried over as they were; groundwork never reads inside them. */
+function consumersSection(consumers: Record<string, unknown> | undefined): Section | null {
+  if (!consumers || !Object.keys(consumers).length) return null;
+  return {
+    key: "consumers",
+    about: ["Sections other tools built on groundwork keep here, one per tool. groundwork carries them", "through init --redetect and never reads inside them."],
+    fields: Object.entries(consumers).map(([key, value]) => ({ key, value })),
   };
 }
 

@@ -21,7 +21,7 @@ tags: [adopt]
 | Step | Command | Produces |
 |---|---|---|
 | Assess | `groundwork assess` | the stack, package manager, commands, test and e2e runners, base branches, existing hooks and scripts, and the gaps a person settles; changes nothing |
-| Init | `groundwork init` | the store's `config.jsonc`, each section explained in place and each guess under a `// TODO:` line; refuses when the config exists or the repo's todo store isn't linked |
+| Init | `groundwork init [--redetect]` | the store's `config.jsonc`, each section explained in place and each guess under a `// TODO:` line; refuses when the config exists, unless `--redetect` writes it afresh carrying the `consumers` section over, or when the repo's todo store isn't linked |
 | Install | `groundwork install` | the parts the config turns on; running it twice changes nothing |
 | Doctor | `groundwork doctor` | per part: on, off, or broken with the fix; exit 1 while any part is broken |
 
@@ -39,6 +39,9 @@ tags: [adopt]
   typecheck, lint and testRelated as the repo has them.
 - **A repo with no remote is local-only.** Its base is its own `main` or `master` branch, and since
   nothing is pushed, init sets `gate.preCommit` to the gate's steps in place of `gate.prePush`.
+- **`consumers` belongs to other tools.** A tool built on groundwork keeps its own section there, such as
+  `consumers.devpipe`. groundwork never reads or validates inside it, and `init --redetect` carries it
+  over as it was.
 - **Init leaves the Stop hook off** (`hookBlocks: 0`, with a TODO to raise it to 3), so sessions in a
   repo still settling its config aren't held by a gate nobody has seen pass.
 - **Jest's `testRelated` passes `--passWithNoTests`**, so a change no test imports passes.

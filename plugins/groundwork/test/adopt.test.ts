@@ -315,7 +315,7 @@ test("the CLI's init writes the config once and refuses a second time", () => {
   assert.ok(!fs.existsSync(path.join(repo, ".groundwork/config.jsonc")));
   const second = cli("init");
   assert.equal(second.status, 1);
-  assert.match(second.stderr, /exists; edit it, or delete it/);
+  assert.match(second.stderr, /exists; edit it, or rerun with --redetect/);
   assert.equal(cli("doctor").status, 1);
 });
 
@@ -349,4 +349,16 @@ test("worktrees.sessionHooks false keeps Claude's worktrees as Claude makes them
   assert.deepEqual(installHooks(repo, cfg), []);
   assert.ok(!fs.existsSync(path.join(repo, ".claude/settings.json")));
   assert.equal(installHooks(repo, { worktrees: {} })[0].path, ".claude/settings.json");
+});
+
+test("init --redetect writes the config afresh and carries the consumers section over untouched", async () => {
+  const { initCommand } = await import("../lib/adopt/cli.ts");
+  const repo = nextRepo();
+  const consumers = { devpipe: { stages: { build: { model: "opus" } }, anything: [1, "two", null] } };
+  writeConfig(repo, JSON.stringify({ commands: { test: ["old"] }, consumers }));
+  assert.equal(await initCommand(["--repo", repo]), 1, "an existing config is refused without --redetect");
+  assert.equal(await initCommand(["--repo", repo, "--redetect"]), 0);
+  const cfg = parseJsonc(fs.readFileSync(storePath(repo, "config.jsonc"), "utf8")) as Config;
+  assert.deepEqual(cfg.consumers, consumers);
+  assert.notDeepEqual(cfg.commands?.test, ["old"], "everything groundwork owns is detected again");
 });

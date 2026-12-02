@@ -889,6 +889,11 @@
           }
         }
       }
+    },
+    "consumers": {
+      "type": "object",
+      "description": "Sections other tools built on groundwork keep here, one per tool, such as consumers.devpipe. groundwork stores them and carries them through init --redetect, and never reads or validates inside them.",
+      "additionalProperties": true
     }
   },
   "additionalProperties": false,

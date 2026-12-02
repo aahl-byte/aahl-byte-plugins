@@ -3,8 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { checkoutRoot } from "../checkout.ts";
-import { readConfig } from "../config.ts";
+import { parseJsonc, readConfig } from "../config.ts";
 import { configPath } from "../store.ts";
+import type { Config } from "../types.ts";
 import { assess, type Assessment } from "./assess.ts";
 import { doctor } from "./doctor.ts";
 import { TODO_MARK, configText } from "./init.ts";
@@ -16,9 +17,10 @@ const HELP = {
   groundwork assess [--repo <dir>] [--json]`,
   init: `groundwork init: write the project's config.jsonc in ~/.groundwork/<project>/ from the assessment, each gap marked TODO
 
-  groundwork init [--repo <dir>]
+  groundwork init [--repo <dir>] [--redetect]
 
-Refuses when the config exists.`,
+Refuses when the config exists, unless --redetect: then it writes the config afresh from a new assessment,
+carrying over only the consumers section, the part other tools keep there.`,
   install: `groundwork install: scaffold the parts the config turns on; safe to rerun
 
   groundwork install [--repo <dir>] [--part <${INSTALL_PARTS.join("|")}>]`,
@@ -29,7 +31,7 @@ Refuses when the config exists.`,
 Exit 1 when any part is broken.`,
 };
 
-type Flags = { repo?: string; json?: boolean; part?: string; help?: boolean };
+type Flags = { repo?: string; json?: boolean; part?: string; help?: boolean; redetect?: boolean };
 
 /** Parses the shared flags, or returns the exit code after printing the help or a bad-argument message. */
 function flags(name: keyof typeof HELP, argv: string[]): { opts: Flags; repo: string } | { exit: number } {
@@ -37,7 +39,7 @@ function flags(name: keyof typeof HELP, argv: string[]): { opts: Flags; repo: st
     const { values } = parseArgs({
       args: argv,
       strict: true,
-      options: { repo: { type: "string" }, json: { type: "boolean" }, part: { type: "string" }, help: { type: "boolean", short: "h" } },
+      options: { repo: { type: "string" }, json: { type: "boolean" }, part: { type: "string" }, help: { type: "boolean", short: "h" }, redetect: { type: "boolean" } },
     });
     if (values.help) {
       console.log(HELP[name]);
@@ -68,11 +70,13 @@ export async function initCommand(argv: string[]): Promise<number> {
     console.error(`groundwork init: ${(e as Error).message}`);
     return 1;
   }
-  if (fs.existsSync(file)) {
-    console.error(`groundwork init: ${file} exists; edit it, or delete it and rerun groundwork init`);
+  if (fs.existsSync(file) && !parsed.opts.redetect) {
+    console.error(`groundwork init: ${file} exists; edit it, or rerun with --redetect to write it afresh, keeping its consumers section`);
     return 1;
   }
-  const text = configText(assess(parsed.repo));
+  // Other tools' sections outlive a re-detection; everything groundwork owns is written afresh.
+  const consumers = fs.existsSync(file) ? (parseJsonc(fs.readFileSync(file, "utf8")) as Config).consumers : undefined;
+  const text = configText(assess(parsed.repo), { consumers });
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);
   const todos = text.split("\n").filter((l) => l.trim().startsWith(TODO_MARK));
