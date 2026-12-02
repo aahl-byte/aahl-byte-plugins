@@ -13,6 +13,7 @@ const WT = "/repo/.claude/worktrees/probe";
 const P = (name) => `/plugins/${name}`;
 const DEVPIPE = tmpDir();
 fs.mkdirSync(path.join(DEVPIPE, "tools"));
+fs.writeFileSync(path.join(DEVPIPE, "tools/project.mjs"), 'export const todoDir = (root, id) => "/pipeline/todos/" + id;\n');
 
 // [server, tool, input, expected spec fields]
 const CASES = [
@@ -131,7 +132,26 @@ const CASES = [
       args: [`${DEVPIPE}/tools/spinoff.mjs`, "ask", "SR-1234", "--from=build", "--title=stale cache", "--text=the list keeps a deleted row", "--findings=the fix is in the API", `--worktree=${WT}`],
     },
   ],
-  ["devpipe", "Devpipe_Scout", { model: "haiku", folder: "src/lib", question: "where is the cache cleared?" }, { program: `${DEVPIPE}/tools/scout.sh`, args: ["haiku", "src/lib", "where is the cache cleared?"] }],
+  ["devpipe", "Devpipe_Scout", { model: "haiku", folder: "src/lib", question: "where is the cache cleared?" }, { program: `${DEVPIPE}/tools/scout.sh`, args: ["haiku", "src/lib", "where is the cache cleared?"], env: {} }],
+  [
+    "devpipe",
+    "Devpipe_Scout",
+    { model: "sonnet", folder: ".", question: "who calls lease?", todo: "SR-1234" },
+    { program: `${DEVPIPE}/tools/scout.sh`, args: ["sonnet", ".", "who calls lease?"], env: { SCOUT_LOG: "/pipeline/todos/SR-1234/scouts.jsonl" } },
+  ],
+  [
+    "devpipe",
+    "Devpipe_Check",
+    { kind: "walk", checks: "docs/handoff/stale-cache/checks.json", todo: "SR-1234" },
+    { program: "node", args: [`${DEVPIPE}/tools/walk.mjs`, "--validate=docs/handoff/stale-cache/checks.json", "--art=/pipeline/todos/SR-1234"] },
+  ],
+  ["devpipe", "Devpipe_Check", { kind: "handoff", slug: "stale-cache" }, { program: "node", args: [`${DEVPIPE}/handoff/scripts/handoff-shape.mjs`, "stale-cache", "--check"] }],
+  [
+    "devpipe",
+    "Devpipe_Check",
+    { kind: "onboarding", file: "/pipeline/todos/SR-1234/onboarding.yaml", todo: "SR-1234", rework: true },
+    { program: "node", args: [`${DEVPIPE}/tools/onboarding.mjs`, "check", "/pipeline/todos/SR-1234/onboarding.yaml", "--rework"] },
+  ],
 ];
 
 const ctx = { ...fakeCtx({ cwd: WT, env: { DEVPIPE_HOME: DEVPIPE } }), pluginDir: P };
@@ -262,6 +282,15 @@ test("E2E reads the worktree's port with the project's port command", async () =
   const spec = await buildSpec(tool, { spec: "e2e/access.spec.ts" }, { ...ctx, run: async (s) => (calls.push(s), { exit: 0, stdout: "3540\n", stderr: "" }) });
   assert.deepEqual(calls.map((c) => [c.program, c.args]), [["node", ["scripts/wt.mjs", "port", "probe"]]]);
   assert.equal(spec.env.E2E_PORT, "3540");
+});
+
+test("Devpipe_Check refuses a missing field for its kind and a file outside the working directory and the todo's folder", async () => {
+  const check = (await toolsByName()).get("devpipe/Devpipe_Check");
+  await assert.rejects(buildSpec(check, { kind: "walk" }, ctx), /walk needs checks/);
+  await assert.rejects(buildSpec(check, { kind: "walk", checks: "../x/checks.json" }, ctx), /outside the working directory/);
+  await assert.rejects(buildSpec(check, { kind: "handoff", slug: "../../../etc" }, ctx), /outside the working directory/);
+  await assert.rejects(buildSpec(check, { kind: "onboarding", file: "/pipeline/todos/SR-9/onboarding.yaml", todo: "SR-1234" }, ctx), /is outside/);
+  await assert.rejects(buildSpec(check, { kind: "onboarding", file: "/pipeline/todos/SR-1234/onboarding.yaml" }, ctx), /is outside/);
 });
 
 test("the devpipe tools are refused without DEVPIPE_HOME, and the scout is refused a folder outside the working directory", async () => {

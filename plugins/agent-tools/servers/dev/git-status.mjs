@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { mainCheckout as mainCheckoutOf } from "../../lib/checkout.mjs";
 import { defineTool } from "../../lib/tool.mjs";
 
 export const meta = {
@@ -18,8 +19,6 @@ export default defineTool({
   async command({ mainCheckout }, ctx) {
     const args = ["--no-pager", "status", "--porcelain=v1", "--branch", "--untracked-files=all"];
     if (!mainCheckout) return { program: "git", args };
-    const common = await ctx.run({ program: "git", args: ["rev-parse", "--path-format=absolute", "--git-common-dir"], timeoutMs: 30_000 });
-    if (common.exit !== 0) throw new Error(`${ctx.cwd} is not in a git repo`);
-    return { program: "git", args, cwd: common.stdout.trim().replace(/\/\.git\/?$/, "") };
+    return { program: "git", args, cwd: await mainCheckoutOf(ctx) };
   },
 });

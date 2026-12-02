@@ -37,7 +37,7 @@ On first use the launcher installs the MCP SDK and zod from the pinned lockfile 
 | `devpipe-write` | Read, Write, Edit, Grep, Glob, Skill | devpipe-investigate's, plus Devpipe_Scout |
 | `devpipe-build` | Read, Write, Edit, Grep, Glob, Skill | devpipe-write's, plus Test, Check, Build, E2E and DbRequest_Lint |
 
-The git reads are Git_Status, Git_Diff, Git_Log, Git_Show and Git_Blame. `cleanup` is the role groundwork's cleanup harness gives each cleaner session: one triaged item, no shell, and the doors flag checker and cleanup report as typed tools.
+The git reads are Git_Status, Git_Diff, Git_Log, Git_Show and Git_Blame. Git_Status with `mainCheckout` reads the repo's main checkout, so a worktree session can confirm it left that untouched; Git_Diff with `base` and `head` reads another branch against a base. `cleanup` is the role groundwork's cleanup harness gives each cleaner session: one triaged item, no shell, and the doors flag checker and cleanup report as typed tools.
 
 A role is a JSON file in `roles/`. Each MCP server starts with `--only <its tools>`, so a tool the role lacks is never listed to the model.
 
@@ -48,7 +48,10 @@ The `devpipe-*` roles are the ones devpipe's agent types run under. Only they gr
 The `devpipe` server runs devpipe's own programs from the install named by `DEVPIPE_HOME`; each tool refuses with that fix when it is unset. The launcher passes `DEVPIPE_HOME`, `AGENT_TOOLS_LEDGER` and `AGENT_TOOLS_CONFIG` from its own environment to every server, so a harness sets them once on `agent-tools run`.
 
 - **Devpipe_Spinoff** reports a problem the todo doesn't cover to `tools/spinoff.mjs ask`, with the session's folder as `--worktree`, and returns the gate's reply for the agent to follow.
-- **Devpipe_Scout** runs `tools/scout.sh` on a folder inside the session's folder, with haiku or sonnet.
+- **Devpipe_Scout** runs `tools/scout.sh` on a folder inside the session's folder, with haiku or sonnet. Given the todo, it sets `SCOUT_LOG` to the todo's `scouts.jsonl`, so the scout's token use is logged with it.
+- **Devpipe_Check** holds a session's work to devpipe's own checks before it answers: `walk` runs `walk.mjs --validate` on a checks.json in the session's folder, `handoff` runs `handoff-shape.mjs <slug> --check`, and `onboarding` runs `onboarding.mjs check` on a file in the session's folder or the todo's.
+
+A todo's folder is devpipe's own `todoDir` for the repo's main checkout, read from `tools/project.mjs`.
 
 ### Browser tools in verify
 

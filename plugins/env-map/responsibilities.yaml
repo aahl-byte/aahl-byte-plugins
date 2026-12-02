@@ -27,3 +27,4 @@ prove-rule: Run one groundwork rule against its fixtures and say which side was 
 read-ratchet: Show violation counts against the ratchet's baseline without changing it.
 report-spinoff: Report a problem a todo does not cover to devpipe's spin-off gate and return its decision.
 scout-code: Ask a cheap read-only model where something lives in a folder and return file:line pointers.
+check-devpipe-work: Hold a QA checklist, handoff page or onboarding file to devpipe's own checks.

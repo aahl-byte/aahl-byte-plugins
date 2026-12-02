@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { arg, defineTool, within } from "../../lib/tool.mjs";
-import { devpipeTools } from "../../lib/devpipe.mjs";
+import { devpipeTools, todoArtifacts, todoId } from "../../lib/devpipe.mjs";
 
 export const meta = {
   why: "Gives an agent with no Agent tool a cheap read-only scout that searches a folder and returns file:line pointers, so a broad search stays out of the agent's own context.",
@@ -17,11 +17,13 @@ export default defineTool({
     model: z.enum(["haiku", "sonnet"]).describe("haiku to locate, sonnet to read and judge"),
     folder: arg("the folder to search, relative to your working directory; . for all of it"),
     question: arg("what to find out"),
+    todo: todoId("the todo you are working, e.g. SR-1234, so the scout's token use is logged with it").optional(),
   },
   meta,
   readOnly: true,
-  command({ model, folder, question }, ctx) {
+  async command({ model, folder, question, todo }, ctx) {
     within(ctx.cwd, folder);
-    return { program: `${devpipeTools(ctx.env)}/scout.sh`, args: [model, folder, question], timeoutMs: 15 * 60 * 1000 };
+    const log = todo ? { SCOUT_LOG: `${await todoArtifacts(ctx, todo)}/scouts.jsonl` } : {};
+    return { program: `${devpipeTools(ctx.env)}/scout.sh`, args: [model, folder, question], env: log, timeoutMs: 15 * 60 * 1000 };
   },
 });
