@@ -1,5 +1,6 @@
 // Runs a repo's test suites, times them from their JUnit reports, and keeps one record per run.
 import { spawn } from "node:child_process";
+import { HEAVY, underLock } from "../lock.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "../checkout.ts";
@@ -64,9 +65,10 @@ export async function runSuite(
   now: () => Date = () => new Date(),
   output: "stdout" | "stderr" = "stdout",
 ): Promise<SuiteRecord> {
-  const argv = cfg.commands?.[suite];
+  const command = cfg.commands?.[suite];
   const junit = cfg.tests?.suites?.[suite]?.junit;
-  if (!argv?.length) throw new Error(`commands.${suite} is not set; name the command that runs the ${suite} suite`);
+  if (!command?.length) throw new Error(`commands.${suite} is not set; name the command that runs the ${suite} suite`);
+  const argv = cfg.tests?.suites?.[suite]?.heavy ? underLock(HEAVY, command) : command;
   if (!junit) throw new Error(`tests.suites.${suite}.junit is not set; name the JUnit report the suite writes`);
 
   const report = path.join(checkout, junit);

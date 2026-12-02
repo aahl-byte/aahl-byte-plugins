@@ -2,11 +2,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { HEAVY, heldHere, runLocked } from "../lock.ts";
 import { checkoutRoot, git } from "../checkout.ts";
 import { readConfig } from "../config.ts";
 import { hasConfig } from "../store.ts";
 import { changeBase, readChange } from "../diff.ts";
-import { fill, gateEnv, tail } from "../rh.ts";
+import { fill, gateEnv, groundwork, tail } from "../rh.ts";
 import { roleWrites } from "../roles.ts";
 import { runProgram } from "../sessions.ts";
 import { defaultSteps, describeCheck, runCheck, type CheckReport } from "./check.ts";
@@ -60,6 +61,8 @@ export async function checkCommand(argv: string[]): Promise<number> {
     return 0;
   }
   if (values.hook) return (await import("../hooks.ts")).hookCommand(["stop"]);
+  // The pre-push gate runs the heavy suites, so the whole gate waits its turn behind other repos' heavy work.
+  if (values["pre-push"] && !heldHere(HEAVY)) return runLocked(HEAVY, groundwork("check", ...argv));
 
   const checkout = checkoutRoot(values.repo ?? process.cwd());
   let cfg: Config;

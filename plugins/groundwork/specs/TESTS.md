@@ -41,6 +41,7 @@ otherwise. Three things hold that:
 | `groundwork tests profile [<suite>...] [--run <dir>]` | where a run's time went: setup before the first test, test time against the slots, idle slots, CPU use, worker churn, setup phases, steps by their own time (navigation, clicks, expects, each fixture and hook), server requests, module phases, projects, timeouts, slowest files and tests |
 | `groundwork tests check [--files <f,...>]` | the test-cost guards on changed lines; see below |
 | `groundwork tests build` | the build for the current source fingerprint, from the cache or built once into it |
+| `groundwork lock <name> -- <command>` / `lock status` | the command run holding a machine-wide lock, and who holds and waits for each; see the heavy lock below |
 | `groundwork tests lease db` / `tests release db <identity>` | a database clone from the configured pool, as env lines mapped to the repo's names; with `-- <command>`, the command run on its own clone |
 
 The profile ends with findings: each names what it measured and the section of the
@@ -58,6 +59,26 @@ still finds the repo's `node_modules` by walking up; a miss runs the command onc
 its output there. The database pool's `acquire` prints JSON; `env` maps its fields into the names
 the repo reads, and `prepareInputs` hashes into `{prepareKey}` so a prepared base is rebuilt only
 when what it reads changes.
+
+## The heavy lock
+
+One full browser suite or production build can saturate the machine, so heavy work from every repo
+takes turns behind one machine-wide lock. `groundwork lock <name> -- <command>` runs the command
+holding an flock(1) on `<data root>/locks/<name>.lock`, so the lock goes when the command ends however
+it ends, and exits with the command's code.
+
+- **Who holds it** is written beside the lock while the command runs: its pid, repo, branch, command
+  and start time. A run that finds the lock busy prints that, and `--wait-msg <text>` after it, lists
+  itself as a waiter, and blocks.
+- **`groundwork lock status [--json]`** lists each lock's holder and waiters; a record left by a
+  process that has exited counts for nothing.
+- **A nested lock of a name already held passes straight through**: the holder's command runs with
+  `GROUNDWORK_LOCKS` naming it, so a pre-push gate whose heavy suite takes the lock again never waits
+  on itself.
+
+The `heavy` lock is taken by `tests run` for a suite whose `tests.suites.<suite>.heavy` is true, by
+`tests build` when it builds on a cache miss, by `check --pre-push` for the whole gate, and by
+agent-tools' Capture. It is a mutex: one heavy job at a time.
 
 ## Timelines
 

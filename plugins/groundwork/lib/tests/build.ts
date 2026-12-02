@@ -1,5 +1,6 @@
 // One build per source fingerprint, shared by every worktree: a hit links the cached build, a miss builds it once.
 import { spawnSync } from "node:child_process";
+import { HEAVY, underLock } from "../lock.ts";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -61,7 +62,9 @@ function buildOrLink(checkout: string, build: BuildConfig, log: (line: string) =
 
   log(`build ${fp}: building with ${build.command.join(" ")}`);
   fs.rmSync(out, { recursive: true, force: true });
-  const r = spawnSync(build.command[0], build.command.slice(1), { cwd: checkout, stdio: "inherit", env: { ...process.env, ...build.env } });
+  // A build saturates the machine, so it waits its turn behind other repos' heavy work.
+  const [program, ...args] = underLock(HEAVY, build.command);
+  const r = spawnSync(program, args, { cwd: checkout, stdio: "inherit", env: { ...process.env, ...build.env } });
   if (r.status !== 0) throw new Error(`${build.command.join(" ")} exited ${r.status}; the build is not cached`);
   if (!fs.existsSync(out)) throw new Error(`${build.command.join(" ")} wrote nothing to ${build.out}; set tests.build.out to where it writes`);
 

@@ -70,7 +70,8 @@ tags: [gate]
   says `exempt: <tag>`. The steps computed from the change itself live one per file in
   `lib/gate/steps/`.
 - `--staged` runs `gate.preCommit` (rules by default) on what is staged, and `--pre-push` runs
-  `gate.prePush`; the installed pre-push hook runs the latter.
+  `gate.prePush`; the installed pre-push hook runs the latter, holding the machine-wide `heavy`
+  lock (specs/TESTS.md) for the whole gate.
 - `--hook`, and the Stop and SubagentStop hooks, block a session from stopping while the gate fails
   on a change, up to `gate.hookBlocks` times (3 by default; checked before the gate runs, and 0 turns
   the hook off while `check` keeps its steps), running `gate.hookSteps` when set and `gate.steps`

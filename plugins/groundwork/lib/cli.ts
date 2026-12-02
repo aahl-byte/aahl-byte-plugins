@@ -19,6 +19,7 @@ Run
   groundwork doors check|install           doors, flags and their authorities
   groundwork tests run|report|check|build|lease|release
                                            suites inside their budget, test-cost guards, the shared build, database clones
+  groundwork lock <name> -- <cmd> | status run a command holding a machine-wide lock; heavy work takes "heavy"
 
 Tune
   groundwork observe [--since <days>]      collect misses from the gate, todo, requests, reviews, transcripts and cleanup
@@ -71,6 +72,7 @@ const COMMANDS: Record<string, Command> = {
   doors: subcommands("doors", { check: script("doors/check.mjs"), install: script("doors/install.mjs") }),
   hook: async (argv) => (await import("./hooks.ts")).hookCommand(argv),
   check: async (argv) => (await import("./gate/cli.ts")).checkCommand(argv),
+  lock: async (argv) => (await import("./lock-cli.ts")).lockCommand(argv),
 };
 
 /** Runs one command line and returns its exit code. */

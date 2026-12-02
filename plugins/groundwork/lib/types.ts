@@ -125,7 +125,8 @@ export type SuiteName = Extract<CommandName, "test" | "e2e">;
 export interface TestsConfig {
   /** each suite's default wall-time budget */
   budgetSec?: number;
-  suites?: Partial<Record<SuiteName, { junit: string; budgetSec?: number }>>;
+  /** heavy: the suite saturates the machine, so it runs holding the machine-wide "heavy" lock */
+  suites?: Partial<Record<SuiteName, { junit: string; budgetSec?: number; heavy?: boolean }>>;
   build?: { command: string[]; out: string; inputs: string[]; env?: Record<string, string> };
   db?: {
     /** prints the lease as one JSON object; {pid} and {prepareKey} are filled in */

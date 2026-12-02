@@ -102,6 +102,10 @@
                 "budgetSec": {
                   "type": "integer",
                   "minimum": 1
+                },
+                "heavy": {
+                  "type": "boolean",
+                  "description": "the suite saturates the machine, so tests run holds the machine-wide heavy lock while it runs"
                 }
               }
             },
@@ -117,6 +121,10 @@
                 "budgetSec": {
                   "type": "integer",
                   "minimum": 1
+                },
+                "heavy": {
+                  "type": "boolean",
+                  "description": "the suite saturates the machine, so tests run holds the machine-wide heavy lock while it runs"
                 }
               }
             }
