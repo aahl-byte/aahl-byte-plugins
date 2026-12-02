@@ -5,7 +5,7 @@ intent: >
   These mechanics make the work small, proven and safe beside others without
   relying on the agent: isolation, one gate, rules with enforcers, and doors.
 parent: ARCHITECTURE.md
-children: [ISOLATION.md, GATE.md, RULES.md, DOORS.md, TESTS.md]
+children: [ISOLATION.md, GATE.md, RULES.md, DOORS.md, TESTS.md, APP.md]
 sources:
   []
 tags: [run]
@@ -19,3 +19,4 @@ tags: [run]
 | Rules, ratchet and guard | small and shaped | RULES.md |
 | Doors and flags | small: reused, not rebuilt | DOORS.md |
 | Tests | proven cheaply: each behavior at its cheapest layer, each suite inside its budget | TESTS.md |
+| App | seen working: the running app driven in a browser, journeys replayed | APP.md |
