@@ -3,6 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { git } from "../../checkout.ts";
+import { blobs } from "../../diff.ts";
+import { exportShapes } from "../exports.ts";
+import { isCode } from "../imports.ts";
 import { mustGit } from "../../isolation/place.ts";
 import { gateEnv, tail } from "../../rh.ts";
 import { runProgram } from "../../sessions.ts";
@@ -37,6 +40,22 @@ const UNRESOLVED_IMPORT = [
 /** The module an unresolved-import error names: Jest's and Node's `Cannot find module 'x'`, Vite's `Failed to resolve import "x"` and `Failed to load url x`. */
 const MISSING_MODULE = [/Cannot find module ['"]([^'"]+)['"]/g, /Failed to resolve import ['"]([^'"]+)['"]/g, /Failed to load url (\S+)/g];
 
+/** The export an unresolved-import error names, in each of the forms UNRESOLVED_IMPORT recognizes. */
+const MISSING_EXPORT = [
+  /does not provide an export named ['"]([\w$]+)['"]/g,
+  /has no exported member ['"]([\w$]+)['"]/g,
+  /['"]([\w$]+)['"] is not exported by/g,
+  /\(0\s*,\s*[\w$]+\.([\w$]+)\) is not a function/g,
+  /__vi(?:te)?_(?:ssr_)?import_\d+__\.([\w$]+) is not a (?:function|constructor)/g,
+  /\b(?:_[\w$]+|[\w$]+_\d+)\.([\w$]+) is not a constructor/g,
+];
+
+/** What the change brings that the base lacks: the files it adds, and the names its changed code files newly export. */
+interface Added {
+  files: string[];
+  exports: Set<string>;
+}
+
 /** One failing test, or the whole file when `test` is absent, and the runner's lines about it. */
 interface TestFailure {
   test?: string;
@@ -69,7 +88,7 @@ export async function redGreen({ checkout, cfg, change }: StepContext): Promise<
   const snapshots = change.files.filter((f) => f.includes("__snapshots__/") && fs.existsSync(path.join(checkout, f)));
   const base = await inBaseTree(checkout, cfg, change.base, [...tests, ...snapshots], (tree) => runTests(command, tests, tree, cfg, change.base));
   const head = await runTests(command, tests, checkout, cfg, change.base);
-  const added = addedFiles(checkout, change.base, change.files);
+  const added = addedByChange(checkout, change.base, change.files);
   return tests.flatMap((file) => [...judgeBase(file, base, added), ...judgeHead(file, head)]);
 }
 
@@ -81,24 +100,31 @@ export function changedTests(checkout: string, cfg: Config, files: string[]): st
   return files.filter((f) => matches(f, globs) && !matches(f, e2e) && fs.existsSync(path.join(checkout, f)));
 }
 
-/** The changed files the base does not hold. */
-function addedFiles(checkout: string, base: string, files: string[]): string[] {
-  const onBase = new Set((git(checkout, ["ls-tree", "-r", "--name-only", base, "--", ...files]) ?? "").split("\n"));
-  return files.filter((f) => !onBase.has(f));
+function addedByChange(checkout: string, base: string, files: string[]): Added {
+  const atBase = blobs(checkout, files.map((f) => `${base}:${f}`));
+  const exports = new Set<string>();
+  files.forEach((file, i) => {
+    const now = path.join(checkout, file);
+    if (atBase[i] === null || !isCode(file) || !fs.existsSync(now)) return;
+    const was = exportShapes(atBase[i]!, file);
+    const is = exportShapes(fs.readFileSync(now, "utf8"), file);
+    for (const name of is?.keys() ?? []) if (name && !was?.has(name)) exports.add(name);
+  });
+  return { files: files.filter((_, i) => atBase[i] === null), exports };
 }
 
 /**
- * A test file fails on the base when it never reaches an assertion. A missing module the change adds is the one
- * exception: a test of a brand-new module cannot import it on the base, so that failure counts as red.
+ * A test file fails on the base when it never reaches an assertion. Code the change adds is the exception: a test
+ * of a brand-new module or export cannot import it on the base, so that failure counts as red.
  */
-function judgeBase(file: string, run: TestRun, added: string[]): Failure[] {
+function judgeBase(file: string, run: TestRun, added: Added): Failure[] {
   const r = run.files.get(file)!;
   if (r.status === "unreported") return [unreported(file, "on the base", run)];
   if (r.status === "pass") {
     const named = r.passed.length ? ` (${r.passed.join("; ")})` : "";
     return [{ rule: "redGreen", file, message: `passes without the change${named}`, fix: "this test passes without the change, so it proves nothing; assert the behavior the change adds" }];
   }
-  if (r.failures.length && r.failures.every((f) => missesAddedModule(f.lines, file, added))) return [];
+  if (r.failures.length && r.failures.every((f) => missesOnlyAdded(f.lines, file, added))) return [];
   if (r.failures.length && r.failures.every((f) => isUnresolvedImport(f.lines))) {
     return [
       {
@@ -133,19 +159,25 @@ function isUnresolvedImport(lines: string[]): boolean {
   return UNRESOLVED_IMPORT.some((p) => p.test(text));
 }
 
-/** Whether every module the failure names as missing is a file the change adds, by its path from the test or its tail. */
-function missesAddedModule(lines: string[], testFile: string, added: string[]): boolean {
+/**
+ * Whether the failure names something missing and all of it is code the change adds: each module a file it adds, by
+ * its path from the test or its tail, and each export a name a changed file newly exports.
+ */
+function missesOnlyAdded(lines: string[], testFile: string, added: Added): boolean {
   const text = lines.join("\n");
-  const named = MISSING_MODULE.flatMap((p) => [...text.matchAll(p)].map((m) => m[1]));
-  if (!named.length) return false;
+  const named = (patterns: RegExp[]) => patterns.flatMap((p) => [...text.matchAll(p)].map((m) => m[1]));
+  const modules = named(MISSING_MODULE);
+  const exports = named(MISSING_EXPORT);
+  if (!modules.length && !exports.length) return false;
   const stem = (f: string) => f.replace(/\.[cm]?[jt]sx?$/, "").replace(/\/index$/, "");
-  const stems = added.map(stem);
-  return named.every((spec) => {
+  const stems = added.files.map(stem);
+  const addedModule = (spec: string) => {
     const wanted = spec.startsWith(".") ? stem(path.posix.join(path.posix.dirname(testFile), spec)) : stem(spec.replace(/^[@~#]\//, ""));
     // A bare name with no slash is a package, never a file the change adds under some folder.
     const byTail = !spec.startsWith(".") && wanted.includes("/");
     return stems.some((s) => s === wanted || (byTail && (wanted.endsWith(`/${s}`) || s.endsWith(`/${wanted}`))));
-  });
+  };
+  return modules.every(addedModule) && exports.every((name) => added.exports.has(name));
 }
 
 function describeFailures(r: FileRun): string {

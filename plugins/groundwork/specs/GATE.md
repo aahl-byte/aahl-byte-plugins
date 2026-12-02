@@ -30,8 +30,9 @@ tags: [gate]
   base, holding the change's version of the file and its snapshots and linked to the checkout's
   `node_modules`, the file must fail, and then pass at head. A file that passes on the base fails the
   step, and so does one whose base run fails only on an import that does not resolve, since it never
-  reached an assertion. A module the change adds is the exception: a test of a brand-new file cannot
-  import it on the base, so that failure counts as red. Which files are tests is `gate.redGreen.tests` (`**/*.test.*` by default,
+  reached an assertion. Code the change adds is the exception: a test of a new file, or of a name a
+  changed file newly exports, cannot import it on the base, so a failure naming only such modules
+  and exports counts as red. Which files are tests is `gate.redGreen.tests` (`**/*.test.*` by default,
   never under an e2e folder), and `gate.redGreen.command` (by default `commands.testRelated`, then
   `commands.test`) gets them appended and must print Jest's or Vitest's default report; both runs take
   every file at once. Changes that cannot fail on the base skip it by tag, e.g. `"exempt": {

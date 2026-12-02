@@ -107,38 +107,29 @@ test("a test that fails with the change fails the step with the runner's output"
   assert.match(f.message, /^fails with the change:\nadds wrongly:[\s\S]*expected 4, received 3/);
 });
 
-test("a test that fails on the base only because an export or a module it did not add is missing proves nothing, while one with a real assertion beside it does", async () => {
-  const repo = repoWithBug();
-  fs.writeFileSync(path.join(repo, "double.mjs"), "export const double = (n) => n * 2;\n");
-  writeTest(repo, "double.test.mjs", 'import { double } from "./double.mjs";', { doubles: "equal(double(2), 4)" });
-  fs.mkdirSync(path.join(repo, "lib"));
-  fs.writeFileSync(path.join(repo, "math.mjs"), "export const add = (a, b) => a + b;\nexport const half = (n) => n / 2;\n");
-  writeTest(repo, "lib/half.test.mjs", 'import { half } from "../math.mjs";', { halves: "equal(half(4), 2)" });
-
-  writeTest(repo, "gone.test.mjs", 'import { gone } from "./gone.mjs";', { gone: "equal(gone, 1)" });
-  const r = await check(repo);
-  assert.deepEqual(r.files.sort(), ["double.mjs", "double.test.mjs", "gone.test.mjs", "lib/half.test.mjs", "math.mjs"]);
-  assert.deepEqual(failures(r).map((f) => [f.file, f.message.split("\n")[0]]), [
-    ["gone.test.mjs", "fails without the change only because an import does not resolve, so it never reached an assertion:"],
-    ["gone.test.mjs", "fails with the change:"],
-    ["lib/half.test.mjs", "fails without the change only because an import does not resolve, so it never reached an assertion:"],
-  ]);
-  assert.match(failures(r)[0].message, /Cannot find module/);
-  assert.match(failures(r)[2].message, /does not provide an export named 'half'/);
-  assert.match(failures(r)[0].fix, /test the new behavior through an existing entry point, or add a separate assertion/);
-
-  // A missing export called as compiled code calls it, beside an assertion through the existing add.
-  fs.rmSync(path.join(repo, "gone.test.mjs"));
-  writeTest(repo, "lib/half.test.mjs", 'import * as math from "../math.mjs";', { halves: "equal((0, math.half)(4), 2)", adds: "equal(math.add(1, 2), 3)" });
-  assert.deepEqual(failures(await check(repo)), []);
-});
-
-test("a test of a module the change adds counts its base failure on the missing module as red", async () => {
+test("a test of a module or an export the change adds counts its base failure on the missing code as red", async () => {
   const repo = repoWithBug();
   fs.mkdirSync(path.join(repo, "lib"));
   fs.writeFileSync(path.join(repo, "lib/doors.mjs"), "export const doors = () => 2;\n");
   writeTest(repo, "lib/doors.test.mjs", 'import { doors } from "./doors.mjs";', { counts: "equal(doors(), 2)" });
+  fs.writeFileSync(path.join(repo, "math.mjs"), "export const add = (a, b) => a - b;\nexport const half = (n) => n / 2;\n");
+  writeTest(repo, "half.test.mjs", 'import { half } from "./math.mjs";', { halves: "equal(half(4), 2)" });
+  writeTest(repo, "compiled.test.mjs", 'import * as math from "./math.mjs";', { halves: "equal((0, math.half)(4), 2)" });
   assert.deepEqual(failures(await check(repo)), []);
+});
+
+test("a test that fails on the base only because a module or an export the change did not add is missing proves nothing", async () => {
+  const repo = repoWithBug();
+  fs.writeFileSync(path.join(repo, "math.mjs"), "export const add = (a, b) => a - b;\nexport const half = (n) => n / 2;\n");
+  writeTest(repo, "gone.test.mjs", 'import { gone } from "./gone.mjs";', { gone: "equal(gone, 1)" });
+  writeTest(repo, "triple.test.mjs", 'import { triple } from "./math.mjs";', { triples: "equal(triple(1), 3)" });
+
+  const r = await check(repo);
+  const onBase = failures(r).filter((f) => f.message.startsWith("fails without the change only because an import does not resolve"));
+  assert.deepEqual(onBase.map((f) => f.file), ["gone.test.mjs", "triple.test.mjs"]);
+  assert.match(onBase[0].message, /Cannot find module/);
+  assert.match(onBase[1].message, /does not provide an export named 'triple'/);
+  assert.match(onBase[0].fix, /test the new behavior through an existing entry point, or add a separate assertion/);
 });
 
 test("a change tagged for exemption skips redGreen without running a test", async () => {

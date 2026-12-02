@@ -1,4 +1,5 @@
 // What a change holds against its base: the files it touches and the lines it adds.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "./checkout.ts";
@@ -76,4 +77,25 @@ export function parseAddedLines(diff: string): AddedLine[] {
     else if (line.startsWith(" ")) next++;
   }
   return out;
+}
+
+/** Each object's text, such as `main:lib/db.ts`, read in one git process; null for one git doesn't have. */
+export function blobs(checkout: string, objects: string[]): (string | null)[] {
+  if (!objects.length) return [];
+  const out = execFileSync("git", ["cat-file", "--batch"], { cwd: checkout, input: objects.join("\n") + "\n", maxBuffer: 256 * 1024 * 1024 });
+  const texts: (string | null)[] = [];
+  let at = 0;
+  for (let i = 0; i < objects.length; i++) {
+    const headerEnd = out.indexOf(10, at);
+    const header = out.toString("utf8", at, headerEnd).split(" ");
+    at = headerEnd + 1;
+    if (header[1] !== "blob") {
+      texts.push(null);
+      continue;
+    }
+    const size = Number(header[2]);
+    texts.push(out.toString("utf8", at, at + size));
+    at += size + 1;
+  }
+  return texts;
 }
