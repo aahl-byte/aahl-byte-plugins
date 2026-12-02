@@ -136,7 +136,8 @@ The App tools run each file with psql on the session's clone before the app firs
     "setup": ["node", "scripts/tutorials-walk/approve-notices.mjs"],
     "run": ["npx", "playwright", "test", "--config", "scripts/tutorials-walk/notice-pictures.config.ts"],
     "baseUrlEnv": "WALK_BASE_URL",
-    "onlyEnv": "CAPTURE_ONLY"
+    "onlyEnv": "CAPTURE_ONLY",
+    "flags": { "updateCommitted": { "env": { "CAPTURE_UPDATE_COMMITTED": "1" } } }
   }
 }
 ```
@@ -145,6 +146,7 @@ The App tools run each file with psql on the session's clone before the app firs
 - **`build`** runs before the app starts, and **`setup`** after it answers, for state the capture needs, such as approving every notice and marking it read. A step that fails ends the capture.
 - **`ready`** is the path polled until the app answers below 500 (`/` by default), for up to `readyTimeoutSec` (180).
 - **`onlyEnv`** takes the call's `only` items, comma-joined; **`env`** adds variables to every step.
+- **`flags`** are switches a call may turn on by name, such as `flags: ["updateCommitted"]`; each sets its `env` for that call only. The config names every variable and value, so an agent switches a flag on and sets nothing else.
 - With `db: "fresh"` or `db: "session"` the whole capture runs on that clone, the same way as Test and E2E.
 
 `e2e.startApp: true` has E2E start the app itself, from `app`, on the worktree's port before the spec and stop it after, for a repo whose Playwright config starts no server. E2E's `grep` runs only the tests whose title contains its text.

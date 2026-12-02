@@ -493,3 +493,12 @@ test("Todo_Notes and Todo_Logs return only the entries asked for, whole, and nam
   assert.deepEqual(all.get("todo/Todo_Logs").shape({ exit: 0, stdout: logs, stderr: "" }, { ids: [77] }).lines, ["  [77] 2026-12-02 13:58  ran the gate"]);
   await assert.rejects(buildSpec(all.get("todo/Todo_Logs"), { query: "x", ids: [1], last: 2 }, ctx), /ids or last, not both/);
 });
+
+test("a capture flag the config declares sets its variables for that call only; an undeclared flag is refused", async () => {
+  const tool = (await toolsByName()).get("dev/Capture");
+  const captures = { pics: { start: ["npx", "next", "start"], run: ["npx", "playwright", "test"], baseUrlEnv: "BASE", env: { A: "1" }, flags: { updateCommitted: { env: { CAPTURE_UPDATE_COMMITTED: "1" } } } } };
+  const config = { ...ctx.config, captures };
+  assert.deepEqual((await built(tool, { name: "pics", flags: ["updateCommitted"] }, { ...ctx, config })).env, { A: "1", CAPTURE_UPDATE_COMMITTED: "1" });
+  assert.deepEqual((await built(tool, { name: "pics" }, { ...ctx, config })).env, { A: "1" });
+  await assert.rejects(buildSpec(tool, { name: "pics", flags: ["anything"] }, { ...ctx, config }), /capture pics declares no flag anything; it declares updateCommitted/);
+});
