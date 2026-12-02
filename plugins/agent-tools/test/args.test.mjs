@@ -35,8 +35,9 @@ const capturePlan = (only, db) => {
     baseUrlEnv: "WALK_BASE_URL",
     onlyEnv: "CAPTURE_ONLY",
     only,
+    name: "capture",
   };
-  const runner = [path.join(PLUGIN_ROOT, "bin/capture.mjs")];
+  const runner = [path.join(PLUGIN_ROOT, "bin/with-app.mjs")];
   const onClone = db ? [`${P("groundwork")}/bin/groundwork.mjs`, "tests", "lease", "db", "--", process.execPath, ...runner] : runner;
   return { program: process.execPath, args: [`${P("groundwork")}/bin/groundwork.mjs`, "lock", "heavy", "--", process.execPath, ...onClone], stdin: JSON.stringify(plan) };
 };
@@ -176,6 +177,7 @@ const CASES = [
     { since: 30, source: "todo" },
     { program: "node", args: [`${P("groundwork")}/bin/groundwork.mjs`, "observe", "--read", "--json", "--since=30", "--source=todo"], cwd: WT },
   ],
+  ["plugin-scripts", "Groundwork_TestsProfile", { suite: "e2e" }, { program: "node", args: [`${P("groundwork")}/bin/groundwork.mjs`, "tests", "profile", "e2e"], cwd: WT }],
   ["plugin-scripts", "Groundwork_RulesList", {}, { program: "node", args: [`${P("groundwork")}/bin/groundwork.mjs`, "rules", "list", "--json"], cwd: WT }],
   ["plugin-scripts", "Groundwork_RuleProve", { id: "tsconfig-untouched" }, { program: "node", args: [`${P("groundwork")}/bin/groundwork.mjs`, "rules", "prove", "tsconfig-untouched", "--json"], cwd: WT }],
   ["plugin-scripts", "Groundwork_RatchetStatus", {}, { program: "node", args: [`${P("groundwork")}/bin/groundwork.mjs`, "ratchet", "--json"], cwd: WT }],
@@ -417,4 +419,18 @@ test("a capture takes the app config's build, start and readiness unless it name
   const plan = JSON.parse(spec.stdin);
   assert.deepEqual([plan.build, plan.start, plan.ready], [["npm", "run", "build"], ["npx", "next", "start", "-p", "3530"], "/api/health"]);
   assert.deepEqual(spec.env, { A: "1", B: "2" });
+});
+
+test("E2E filters by title as literal text, and starts the app itself when the project's Playwright config starts none", async () => {
+  const tool = (await toolsByName()).get("dev/E2E");
+  const grepped = await buildSpec(tool, { spec: "e2e/access.spec.ts", grep: "saves (draft)" }, ctx);
+  assert.ok(grepped.args.includes("--grep=saves \\(draft\\)"), grepped.args.join(" "));
+
+  const app = { start: ["npx", "next", "start", "-p", "{port}"], ready: "/api/auth/providers", env: { VERCEL_ENV: "preview" } };
+  const config = { ...ctx.config, app, e2e: { ...ctx.config.e2e, startApp: true, build: undefined } };
+  const spec = await buildSpec(tool, { spec: "e2e/access.spec.ts" }, { ...ctx, config });
+  assert.deepEqual([spec.program, spec.args], [process.execPath, [path.join(PLUGIN_ROOT, "bin/with-app.mjs")]]);
+  const plan = JSON.parse(spec.stdin);
+  assert.deepEqual([plan.port, plan.start, plan.ready, plan.run.slice(-2)], ["3530", ["npx", "next", "start", "-p", "3530"], "/api/auth/providers", ["--reporter=json", "e2e/access.spec.ts"]]);
+  assert.deepEqual([spec.env.VERCEL_ENV, spec.env.E2E_PORT], ["preview", "3530"]);
 });

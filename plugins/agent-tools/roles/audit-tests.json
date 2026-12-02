@@ -1,0 +1,9 @@
+{
+  "description": "Audits a test optimizer's changes cold, for tests that no longer prove what their titles claim: read tools, Test, single-spec E2E, git reads and the suite's profile. No file writes.",
+  "builtins": ["Read", "Grep", "Glob"],
+  "servers": {
+    "dev": ["Test", "Build", "E2E", "Git_Status", "Git_Diff", "Git_Log", "Git_Show", "Git_Blame"],
+    "plugin-scripts": ["Groundwork_TestsProfile"],
+    "request": ["RequestTool"]
+  }
+}

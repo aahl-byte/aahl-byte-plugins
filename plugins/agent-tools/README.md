@@ -31,6 +31,8 @@ On first use the launcher installs the MCP SDK and zod from the pinned lockfile 
 | `verify` | Read, Grep, Glob | Test, Check, Build, the git reads, E2E, Todo_Get, Todo_List, RequestTool, the Playwright browser tools |
 | `cleanup` | Read, Edit, Write, Grep, Glob | Test, Check, Build, E2E, the git reads, Groundwork_DoorsCheck, Groundwork_CleanupReport, RequestTool |
 | `ops` | Read, Grep, Glob | every todo tool, every jira tool, every wt-session tool, RequestTool |
+| `optimize` | Read, Edit, Write, Grep, Glob | Test, Check, Build, E2E, the git reads, Groundwork_TestsProfile, Groundwork_RulesList, RequestTool |
+| `audit-tests` | Read, Grep, Glob | Test, Build, E2E, the git reads, Groundwork_TestsProfile, RequestTool |
 | `devpipe-look` | Read | RequestTool |
 | `devpipe-read` | Read, Grep, Glob, Skill | the git reads, Todo_Get, Todo_List, Specs_Tree, Devpipe_Spinoff, RequestTool |
 | `devpipe-investigate` | Read, Grep, Glob, Skill | devpipe-read's, plus Db_Query, Db_Schema and the LocalDb tools |
@@ -126,6 +128,8 @@ App_Open builds the app, starts it on the worktree's `e2e.port` on the session's
 - **`ready`** is the path polled until the app answers below 500 (`/` by default), for up to `readyTimeoutSec` (180).
 - **`onlyEnv`** takes the call's `only` items, comma-joined; **`env`** adds variables to every step.
 - With `db: "fresh"` or `db: "session"` the whole capture runs on that clone, the same way as Test and E2E.
+
+`e2e.startApp: true` has E2E start the app itself, from `app`, on the worktree's port before the spec and stop it after, for a repo whose Playwright config starts no server. E2E's `grep` runs only the tests whose title contains its text.
 
 `{worktree}` is the worktree folder's name, `{cwd}` its path, and in a capture `{port}` its port. Test adds `--reporter=json` to the vitest command; E2E adds `--reporter=json`, the project and the spec, and sets `portEnv` to the port. Build runs `build` as written.
 

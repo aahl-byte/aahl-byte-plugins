@@ -15,7 +15,7 @@ function fakePlaywrightPlugin() {
 }
 
 test("the presets are cleanup, dev, ops and verify", () => {
-  assert.deepEqual(roleNames(), ["cleanup", "dev", "devpipe-build", "devpipe-investigate", "devpipe-look", "devpipe-read", "devpipe-write", "ops", "verify"]);
+  assert.deepEqual(roleNames(), ["audit-tests", "cleanup", "dev", "devpipe-build", "devpipe-investigate", "devpipe-look", "devpipe-read", "devpipe-write", "ops", "optimize", "verify"]);
 });
 
 test("cleanup gets dev's file tools, Test, Check, Build, E2E, git reads, RequestTool, and the doors check and cleanup report", async () => {

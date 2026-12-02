@@ -1,0 +1,9 @@
+{
+  "description": "Makes one change to a test suite so it runs faster without proving less, in groundwork's test optimizer: file tools, Test, Check, Build, single-spec E2E, git reads and the suite's profile.",
+  "builtins": ["Read", "Edit", "Write", "Grep", "Glob"],
+  "servers": {
+    "dev": ["Test", "Check", "Build", "E2E", "Git_Status", "Git_Diff", "Git_Log", "Git_Show", "Git_Blame"],
+    "plugin-scripts": ["Groundwork_TestsProfile", "Groundwork_RulesList"],
+    "request": ["RequestTool"]
+  }
+}

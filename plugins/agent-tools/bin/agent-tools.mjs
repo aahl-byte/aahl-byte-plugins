@@ -18,6 +18,9 @@ const HELP = `agent-tools: headless claude sessions with typed tools and no shel
       Runs claude -p in <dir> with only the role's built-in tools and MCP tools.
       Everything after -- goes to claude as-is: the prompt, --output-format, --max-budget-usd.
       --dry-run prints the command instead of running it.
+  agent-tools call <server> <tool> --cwd <dir>
+      Calls one tool with its JSON input on stdin, as a session's call would, and prints what it returns.
+      Exits 0 when the tool succeeded and 1 when it reported an error. For programs, such as a runner harness.
   agent-tools roles          each role and the tools it grants
   agent-tools tools          each server's tools, with why
 
@@ -83,6 +86,20 @@ async function run(argv) {
   return r.status ?? 1;
 }
 
+async function call(argv) {
+  const [server, name, flag, dir] = argv;
+  if (!server || !name || flag !== "--cwd" || !dir) throw new Error("usage: agent-tools call <server> <tool> --cwd <dir>, with the input as JSON on stdin");
+  ensureDeps();
+  const { loadServer, toolContext } = await import("../lib/server.mjs");
+  const { callTool } = await import("../lib/call.mjs");
+  const tool = (await loadServer(server)).find((t) => t.name === name);
+  if (!tool) throw new Error(`${server} has no tool ${name}`);
+  const stdin = fs.readFileSync(0, "utf8").trim();
+  const { text, isError } = await callTool(tool, stdin ? JSON.parse(stdin) : {}, toolContext({ server, cwd: path.resolve(dir) }));
+  process.stdout.write(`${text}\n`);
+  return isError ? 1 : 0;
+}
+
 async function roles() {
   const { loadRole, roleNames } = await import("../lib/roles.mjs");
   for (const name of roleNames()) {
@@ -107,6 +124,7 @@ async function tools() {
 const [cmd, ...rest] = process.argv.slice(2);
 try {
   if (cmd === "run") process.exitCode = await run(rest);
+  else if (cmd === "call") process.exitCode = await call(rest);
   else if (cmd === "roles") process.exitCode = (ensureDeps(), await roles());
   else if (cmd === "tools") process.exitCode = (ensureDeps(), await tools());
   else {

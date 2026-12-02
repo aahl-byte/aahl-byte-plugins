@@ -59,9 +59,9 @@ export function listing(tool) {
   };
 }
 
-export async function serve({ server, cwd, only, env = process.env }) {
-  const tools = pickTools(server, await loadServer(server), only);
-  const ctx = {
+/** What every tool call on `server` in `cwd` reads: the project config, the env, the ledger and a program runner. */
+export function toolContext({ server, cwd, env = process.env }) {
+  return {
     cwd,
     config: loadProjectConfig(cwd, env),
     env,
@@ -71,6 +71,11 @@ export async function serve({ server, cwd, only, env = process.env }) {
     run: (spec) => runSpec({ cwd, ...spec }),
     pluginDir,
   };
+}
+
+export async function serve({ server, cwd, only, env = process.env }) {
+  const tools = pickTools(server, await loadServer(server), only);
+  const ctx = toolContext({ server, cwd, env });
   const mcp = new Server({ name: `agent-tools-${server}`, version: "0.1.0" }, { capabilities: { tools: {} } });
   mcp.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: tools.map(listing) }));
   mcp.setRequestHandler(CallToolRequestSchema, async (req) => {

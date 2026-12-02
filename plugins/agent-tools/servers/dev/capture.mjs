@@ -48,8 +48,9 @@ export default defineTool({
       baseUrlEnv: need(c, "baseUrlEnv"),
       onlyEnv: c.onlyEnv,
       only,
+      name: "capture",
     };
-    const spec = { program: process.execPath, args: [path.join(PLUGIN_ROOT, "bin/capture.mjs")], stdin: JSON.stringify(plan), env, timeoutMs: 60 * 60 * 1000 };
+    const spec = { program: process.execPath, args: [path.join(PLUGIN_ROOT, "bin/with-app.mjs")], stdin: JSON.stringify(plan), env, timeoutMs: 60 * 60 * 1000 };
     // A capture builds and runs the app, so it waits its turn behind other repos' heavy work; it leases a clone only
     // once it holds the lock.
     const onClone = await withDb(spec, db, ctx);

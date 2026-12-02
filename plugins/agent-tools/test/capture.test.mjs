@@ -20,7 +20,7 @@ async function freePort() {
 const answers = (port) => fetch(`http://127.0.0.1:${port}/`).then(() => true, () => false);
 
 function capture(plan) {
-  return spawnSync(process.execPath, [path.join(PLUGIN_ROOT, "bin/capture.mjs")], { input: JSON.stringify(plan), encoding: "utf8" });
+  return spawnSync(process.execPath, [path.join(PLUGIN_ROOT, "bin/with-app.mjs")], { input: JSON.stringify(plan), encoding: "utf8" });
 }
 
 test("a capture starts the app, runs setup and the capture against its base URL with the items to capture, and stops the app", async () => {
@@ -44,9 +44,9 @@ test("a capture starts the app, runs setup and the capture against its base URL 
 
 test("a failed capture still stops the app and exits with the capture's code, and an app that dies first is reported with its output", async () => {
   const port = await freePort();
-  const failed = capture({ port, start: [process.execPath, "-e", APP, port], run: [process.execPath, "-e", "process.exit(4)"], baseUrlEnv: "BASE" });
+  const failed = capture({ port, start: [process.execPath, "-e", APP, port], run: [process.execPath, "-e", "process.exit(4)"], baseUrlEnv: "BASE", name: "capture" });
   assert.equal(failed.status, 4);
-  assert.match(failed.stderr, /capture exited 4/);
+  assert.match(failed.stderr, /with-app: capture exited 4/);
   assert.equal(await answers(port), false);
 
   const dead = capture({ port, start: [process.execPath, "-e", "console.log('no database'); process.exit(2)"], run: ["true"], baseUrlEnv: "BASE" });
