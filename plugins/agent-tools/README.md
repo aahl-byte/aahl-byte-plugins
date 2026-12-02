@@ -35,7 +35,7 @@ On first use the launcher installs the MCP SDK and zod from the pinned lockfile 
 | `devpipe-read` | Read, Grep, Glob, Skill | the git reads, Todo_Get, Todo_List, Specs_Tree, Devpipe_Spinoff, RequestTool |
 | `devpipe-investigate` | Read, Grep, Glob, Skill | devpipe-read's, plus Db_Query, Db_Schema and the LocalDb tools |
 | `devpipe-write` | Read, Write, Edit, Grep, Glob, Skill | devpipe-read's, plus Db_Query, Db_Schema, LocalDb_Read, Devpipe_Scout, Devpipe_Check and Capture |
-| `devpipe-build` | Read, Write, Edit, Grep, Glob, Skill | devpipe-investigate's, plus Devpipe_Scout, Devpipe_Check, Test, Check, Build, E2E and DbRequest_Lint |
+| `devpipe-build` | Read, Write, Edit, Grep, Glob, Skill | devpipe-investigate's, plus Devpipe_Scout, Devpipe_Check, Test, Check, Build, E2E, DbRequest_Lint and the App tools |
 
 The git reads are Git_Status, Git_Diff, Git_Log, Git_Show and Git_Blame. Git_Status with `mainCheckout` reads the repo's main checkout, so a worktree session can confirm it left that untouched; Git_Diff with `base` and `head` reads another branch against a base. `cleanup` is the role groundwork's cleanup harness gives each cleaner session: one triaged item, no shell, and the doors flag checker and cleanup report as typed tools.
 
@@ -90,6 +90,21 @@ Clones come from the repo's `tests.db` pool in groundwork's config, and each car
 
 Test, E2E and Capture take `db: "session"` to run on the session's clone, so they see what LocalDb_Write set up, or `db: "fresh"` to run under `groundwork tests lease db --`, which leases a clone, runs the command with its env and releases it after. For E2E and Capture the app gets the same env.
 
+### The running app
+
+`app` says how the worktree's app runs, for the App tools and as every capture's default:
+
+```json
+"app": {
+  "build": ["npm", "run", "build"],
+  "start": ["npx", "next", "start", "-H", "127.0.0.1", "-p", "{port}"],
+  "ready": "/",
+  "env": { "VERCEL_ENV": "preview" }
+}
+```
+
+App_Open builds the app, starts it on the worktree's `e2e.port` on the session's own database clone (unless `"db": false`), waits for `ready` to answer below 500, and opens a headless browser fenced to it through `groundwork app`. The app and browser stay up across calls until App_Close, or until the session ends: a supervisor stops the app's process group when the server that started it exits, however it exits. App_Snapshot returns the page's accessibility tree with refs, which App_Click and App_Fill take; App_Press, App_Goto (a path on the app, never another origin), App_Console, App_Requests and App_Screenshot (a file path to Read) do what they say, and App_Run replays a journey from groundwork's `app.journeys` folder by name. playwright-cli's `run-code` is not a tool. Opening the app takes no lock.
+
 `captures` names the project's picture captures, which the Capture tool runs. Each starts the app on the worktree's `e2e.port`, waits for it to answer, runs the capture against it and stops it, so no agent starts or kills a server. A capture holds groundwork's machine-wide `heavy` lock, so it waits its turn behind other repos' suites and builds:
 
 ```json
@@ -106,7 +121,7 @@ Test, E2E and Capture take `db: "session"` to run on the session's clone, so the
 }
 ```
 
-- **`start`** and **`run`** are required, and so is **`baseUrlEnv`**, the variable that hands the capture `http://127.0.0.1:<port>`.
+- **`run`** and **`baseUrlEnv`**, the variable that hands the capture `http://127.0.0.1:<port>`, are required; **`build`**, **`start`**, **`ready`** and **`readyTimeoutSec`** default to `app`'s, and **`env`** adds to it.
 - **`build`** runs before the app starts, and **`setup`** after it answers, for state the capture needs, such as approving every notice and marking it read. A step that fails ends the capture.
 - **`ready`** is the path polled until the app answers below 500 (`/` by default), for up to `readyTimeoutSec` (180).
 - **`onlyEnv`** takes the call's `only` items, comma-joined; **`env`** adds variables to every step.

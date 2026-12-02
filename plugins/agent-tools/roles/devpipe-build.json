@@ -1,5 +1,5 @@
 {
-  "description": "Changes a todo's code test-first in its worktree: devpipe-write's tools plus Test, Check, Build, single-spec E2E, its own database clone the migration linter and devpipe's own checks.",
+  "description": "Changes a todo's code test-first in its worktree: devpipe-write's tools plus Test, Check, Build, single-spec E2E, its own database clone, the running app in a browser the migration linter and devpipe's own checks.",
   "builtins": [
     "Read",
     "Write",
@@ -21,7 +21,18 @@
       "Git_Blame",
       "LocalDb_Read",
       "LocalDb_Write",
-      "LocalDb_Reset"
+      "LocalDb_Reset",
+      "App_Open",
+      "App_Close",
+      "App_Snapshot",
+      "App_Screenshot",
+      "App_Click",
+      "App_Fill",
+      "App_Press",
+      "App_Goto",
+      "App_Console",
+      "App_Requests",
+      "App_Run"
     ],
     "todo": [
       "Todo_Get",

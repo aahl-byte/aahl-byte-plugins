@@ -28,8 +28,10 @@ export default defineTool({
   meta,
   async command({ name, only, db }, ctx) {
     const captures = need(ctx.config, "captures");
-    const c = captures[name];
-    if (!c) throw new Error(`no capture ${name}; the project config names ${Object.keys(captures).join(", ")}`);
+    if (!captures[name]) throw new Error(`no capture ${name}; the project config names ${Object.keys(captures).join(", ")}`);
+    // A capture runs the same app the App tools do, so it takes app's build, start and readiness unless it names its own.
+    const { build, start, ready, readyTimeoutSec, env: appEnv } = ctx.config.app ?? {};
+    const c = { build, start, ready, readyTimeoutSec, ...captures[name], env: { ...(appEnv ?? {}), ...(captures[name].env ?? {}) } };
     const env = c.env ?? {};
     if (Object.values(env).some((v) => typeof v !== "string")) throw new Error(`captures.${name}.env must map variable names to strings`);
     if (only?.length && !c.onlyEnv) throw new Error(`capture ${name} has no onlyEnv, so it always captures everything`);

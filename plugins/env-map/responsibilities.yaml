@@ -31,3 +31,4 @@ check-devpipe-work: Hold a QA checklist, handoff page or onboarding file to devp
 capture-pictures: Capture a project's pictures from its app on the worktree's own port, starting and stopping the app.
 query-local-db: Run read-only SQL on the session's own database clone.
 write-local-db: Change the session's own throwaway database clone with SQL.
+drive-app: Start the worktree's app for a session, open a browser fenced to it, act in it and read what happened.

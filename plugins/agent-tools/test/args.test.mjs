@@ -46,6 +46,15 @@ const CASES = [
   ["dev", "Test", { files: ["src/lib/a.test.ts"] }, { program: "npx", args: ["vitest", "run", "--reporter=json", "--outputFile=/tmp/T/vitest.json", "src/lib/a.test.ts"] }],
   ["dev", "Test", { files: ["src/lib/a.ts"], related: true }, { program: "npx", args: ["vitest", "related", "--run", "--reporter=json", "--outputFile=/tmp/T/vitest.json", "src/lib/a.ts"] }],
   ["dev", "Check", {}, { program: "npm", args: ["run", "check"] }],
+  ["dev", "App_Snapshot", {}, { program: process.execPath, args: [`${P("groundwork")}/bin/groundwork.mjs`, "app", "probe", "snapshot"] }],
+  ["dev", "App_Screenshot", { fullPage: true }, { args: [`${P("groundwork")}/bin/groundwork.mjs`, "app", "probe", "screenshot", "--full-page"] }],
+  ["dev", "App_Click", { ref: "e27" }, { args: [`${P("groundwork")}/bin/groundwork.mjs`, "app", "probe", "click", "e27"] }],
+  ["dev", "App_Fill", { ref: "e4", text: "-5 units" }, { args: [`${P("groundwork")}/bin/groundwork.mjs`, "app", "probe", "fill", "e4", "--", "-5 units"] }],
+  ["dev", "App_Press", { key: "Shift+Tab" }, { args: [`${P("groundwork")}/bin/groundwork.mjs`, "app", "probe", "press", "Shift+Tab"] }],
+  ["dev", "App_Goto", { path: "/history?status=open" }, { args: [`${P("groundwork")}/bin/groundwork.mjs`, "app", "probe", "goto", "/history?status=open"] }],
+  ["dev", "App_Console", {}, { args: [`${P("groundwork")}/bin/groundwork.mjs`, "app", "probe", "console"] }],
+  ["dev", "App_Requests", {}, { args: [`${P("groundwork")}/bin/groundwork.mjs`, "app", "probe", "requests"] }],
+  ["dev", "App_Run", { journey: "history-filter", params: { status: "open" } }, { args: [`${P("groundwork")}/bin/groundwork.mjs`, "app", "run", "probe", "history-filter", "--param=status=open"] }],
   ["dev", "Test", { files: ["src/lib/a.test.ts"], db: "session" }, { program: "npx", env: { DATABASE_URL: "postgres://u:p@127.0.0.1:5999/clone" } }],
   [
     "dev",
@@ -223,10 +232,13 @@ async function toolsByName() {
   return all;
 }
 
+/** Tools whose command starts the app, which test/app.test.mjs covers against a real one. */
+const STARTS_A_PROCESS = new Set(["dev/App_Open", "dev/App_Close"]);
+
 test("every tool on every server has an argument-building case", async () => {
   const covered = new Set(CASES.map(([s, t]) => `${s}/${t}`));
   const all = await toolsByName();
-  const missing = [...all.keys()].filter((k) => !covered.has(k) && !all.get(k).handle);
+  const missing = [...all.keys()].filter((k) => !covered.has(k) && !all.get(k).handle && !STARTS_A_PROCESS.has(k));
   assert.deepEqual(missing, []);
 });
 
@@ -387,4 +399,22 @@ test("Capture refuses a capture the config doesn't name, and items when the capt
   await assert.rejects(buildSpec(tool, { name: "notice-pictures", only: ["a,b"] }, ctx), /comma/);
   const noOnly = { ...ctx, config: { ...ctx.config, captures: { all: { ...CAPTURES["notice-pictures"], onlyEnv: undefined } } } };
   await assert.rejects(buildSpec(tool, { name: "all", only: ["x"] }, noOnly), /has no onlyEnv/);
+});
+
+test("the App tools refuse another origin, a ref that isn't one, and a journey path", async () => {
+  const all = await toolsByName();
+  await assert.rejects(buildSpec(all.get("dev/App_Goto"), { path: "//evil.example/x" }, ctx), /path on the app/);
+  await assert.rejects(buildSpec(all.get("dev/App_Goto"), { path: "https://evil.example" }, ctx), /path on the app/);
+  await assert.rejects(buildSpec(all.get("dev/App_Click"), { ref: "button.submit" }, ctx), /ref from App_Snapshot/);
+  await assert.rejects(buildSpec(all.get("dev/App_Run"), { journey: "../../tmp/x.js" }, ctx), /journey's name/);
+});
+
+test("a capture takes the app config's build, start and readiness unless it names its own", async () => {
+  const tool = (await toolsByName()).get("dev/Capture");
+  const app = { build: ["npm", "run", "build"], start: ["npx", "next", "start", "-p", "{port}"], ready: "/api/health", env: { A: "1" } };
+  const config = { ...ctx.config, app, captures: { pics: { run: ["npx", "playwright", "test"], baseUrlEnv: "BASE", env: { B: "2" } } } };
+  const spec = await buildSpec(tool, { name: "pics" }, { ...ctx, config });
+  const plan = JSON.parse(spec.stdin);
+  assert.deepEqual([plan.build, plan.start, plan.ready], [["npm", "run", "build"], ["npx", "next", "start", "-p", "3530"], "/api/health"]);
+  assert.deepEqual(spec.env, { A: "1", B: "2" });
 });
