@@ -47,43 +47,16 @@ export function changedRules(worktree: string): string[] {
 
 /**
  * Copies each changed category file into the store, unless another class has installed into one of them since this
- * class staged it: then it copies nothing and names those files. `ours` holds what this class installed before, so a
- * fix round can replace its own install.
+ * class staged it: then it copies nothing and names those files.
  */
-export function installRules(repo: string, worktree: string, ours: Map<string, string>): Installed {
+export function installRules(repo: string, worktree: string): Installed {
   const changed = changedRules(worktree);
   const store = rulesDir(repo);
-  const conflicts = changed.filter((f) => {
-    const live = read(path.join(store, f));
-    return live !== read(path.join(worktree, STAGED_FROM, f)) && live !== (ours.get(f) ?? null);
-  });
+  const conflicts = changed.filter((f) => read(path.join(store, f)) !== read(path.join(worktree, STAGED_FROM, f)));
   if (conflicts.length) return { installed: [], conflicts };
   fs.mkdirSync(store, { recursive: true });
-  for (const f of changed) {
-    const text = fs.readFileSync(path.join(worktree, STAGED_RULES, f), "utf8");
-    fs.writeFileSync(path.join(store, f), text);
-    ours.set(f, text);
-  }
+  for (const f of changed) fs.copyFileSync(path.join(worktree, STAGED_RULES, f), path.join(store, f));
   return { installed: changed, conflicts: [] };
-}
-
-/**
- * Puts back what the store held before this class installed, for each file it installed that no other class has
- * installed over since. Returns the files put back.
- */
-export function uninstallRules(repo: string, worktree: string, ours: Map<string, string>): string[] {
-  const store = rulesDir(repo);
-  const restored: string[] = [];
-  for (const [f, text] of ours) {
-    const live = path.join(store, f);
-    if (read(live) !== text) continue;
-    const before = read(path.join(worktree, STAGED_FROM, f));
-    if (before === null) fs.rmSync(live, { force: true });
-    else fs.writeFileSync(live, before);
-    ours.delete(f);
-    restored.push(f);
-  }
-  return restored;
 }
 
 /** The class's rule edits as a diff, for a reviewer: they live in the store, outside the PR. */

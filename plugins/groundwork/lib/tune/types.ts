@@ -78,9 +78,10 @@ export interface TuneLine extends RunLine {
   /** each review of the class's PR, one per fix round */
   reviews?: Review[];
   merge?: Merged;
-  /** the PR was closed unmerged, and these rule files taken back out of the store */
+  /** the category files held in the store's rules-pending/ until the class's PR merges */
+  held?: string[];
+  /** the PR was closed unmerged, and its held rules dropped */
   closed?: boolean;
-  uninstalled?: string[];
 }
 
 /** A tune round's cache.json: each job's value, and each class's line by class id. */

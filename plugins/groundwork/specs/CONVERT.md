@@ -39,9 +39,15 @@ or `rules-conflict`; a class with a PR, or any other outcome, is settled.
 | `jobs/tune/build.ts` | a session from `briefs/tune-build.md`, on the `dev` role, in the class's own worktree | the rule, tool, door or type, with the real violation as a fixture; a new rule joins the staged category file it belongs to |
 | `jobs/tune/prove.ts` | `groundwork rules prove --dir <staged>` per rule | whether each violation fails and the sanctioned code passes |
 | `jobs/shared/gate.ts` | the repo's gate | pass or fail, with the output's tail |
-| `jobs/tune/rules.ts` | code, once the gate passes | each changed category file copied into the store, so the rule is live; when another class installed into the same file since staging, nothing is copied and the class ends `rules-conflict` |
-| `jobs/tune/describe.ts`, `jobs/shared/ship.ts` | code | the PR into the base branch for the class's changes to the repo, naming the misses it came from; a class that changed only rules ends `rules-installed`, with no PR |
+| `jobs/tune/rules.ts` | code, once the gate passes, for a class that changed only rules | each changed category file copied into the store, so the rule is live, and the class ends `rules-installed` with no PR; when another class installed into the same file since staging, nothing is copied and the class ends `rules-conflict` |
+| `jobs/tune/describe.ts`, `jobs/shared/ship.ts` | code | the PR into the base branch for the class's changes to the repo, naming the misses it came from |
+| `lib/rules/pending.ts` | code, once the PR opens | the class's changed category files held in the store's `rules-pending/<branch>/` until the PR merges, since a rule may run code only the PR adds |
 | `jobs/shared/review.ts`, `jobs/shared/merge.ts` | a reviewer session, then code (specs/REVIEW.md) | the PR's review as kind `tune.<fix kind>`, fix rounds for a `changes` verdict, then the PR merged, closed or left as the kind's mode says |
+
+Held rules go live when the harness merges the PR, or, for a PR a person merges, at the start of
+the next tune round or on `groundwork rules pending`. Either installs each file as held, or merged
+with `git merge-file` when another class installed into it since; a file that won't merge stays
+held and is named. A closed PR's held rules are dropped.
 
 A class's misses count as used, and are not offered again, once its rules are installed or while
 its PR is open or merged.

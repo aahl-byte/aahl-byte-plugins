@@ -34,6 +34,7 @@ function world({
   review = () => APPROVE,
   proveExit = () => 0,
   gateExit = () => 0,
+  prState = () => "OPEN",
   status = " M src/app.ts\n",
   more = "",
 }: {
@@ -43,6 +44,7 @@ function world({
   review?: (s: SessionSpec, n: number) => ReviewAnswer;
   proveExit?: (rule: string) => number;
   gateExit?: (n: number) => number;
+  prState?: (pr: string) => string;
   status?: string;
   /** more top-level config entries, each followed by a comma */
   more?: string;
@@ -67,6 +69,7 @@ function world({
     if (program === "npm") return gateExit(++gates) ? fail("[tsc] failed") : ok("check: pass");
     if (program === "gh" && args[1] === "create") return ok("https://github.com/o/r/pull/12\n");
     if (program === "gh" && ["comment", "close", "checks", "merge"].includes(args[1])) return ok();
+    if (program === "gh" && args[1] === "view") return ok(`${prState(args[2])}\n`);
     throw new Error(`unexpected ${program} ${args.join(" ")}`);
   };
   const session: FakeSession = (s, n) => {
@@ -325,13 +328,14 @@ test("a changes verdict sends the findings to a fresh builder, pushes the fix on
   assert.deepEqual([r.lines[0].outcome, (r.lines[0] as TuneLine).reviews?.map((x) => x.verdict)], ["merged", ["changes", "approve"]]);
 });
 
-test("a rejected PR in merge mode is closed, its rules come back out of the store, and its misses are offered again", async () => {
+test("a rejected PR in merge mode is closed, its held rules are dropped, and its misses are offered again", async () => {
   const reject: ReviewAnswer = { ...CHANGES, verdict: "reject", summary: "the rule flags every tsconfig edit" };
   const w = world({ more: `"review": { "modes": { "tune": "merge" } },`, review: () => reject });
   const r = await runTune({ repo: w.repo, only: ["tsconfig-rewrite"] }, w.io);
   const line = r.lines[0] as TuneLine;
-  assert.deepEqual([line.outcome, line.closed, line.uninstalled, line.installed], ["review-rejected", true, ["files.mjs"], ["files.mjs"]]);
+  assert.deepEqual([line.outcome, line.closed, line.held, line.installed], ["review-rejected", true, ["files.mjs"], undefined]);
   assert.ok(!fs.existsSync(path.join(w.store, "rules/files.mjs")));
+  assert.ok(!fs.existsSync(path.join(w.store, "rules-pending/tune-tsconfig-rewrite")));
   const close = w.calls.find((c) => c.program === "gh" && c.args[1] === "close") as Call;
   assert.match(close.args.at(-1)!, /^Closing unmerged: the rule flags every tsconfig edit/);
 
@@ -347,4 +351,22 @@ test("in advise mode a PR still asking for changes after the fix rounds stays op
   assert.deepEqual([r.lines[0].outcome, (r.lines[0] as TuneLine).closed], ["review-unresolved", undefined]);
   assert.ok(!w.calls.some((c) => c.program === "gh" && ["close", "merge"].includes(c.args[1])));
   assert.equal(w.sessions.filter((s) => s.kind === "build").length, 1);
+});
+
+test("a class with a PR holds its rules until the PR merges: a merge-mode merge installs them, and a later round installs a person's merge", async () => {
+  const merged = world({ more: `"review": { "modes": { "tune": "merge" } },` });
+  const m = (await runTune({ repo: merged.repo, only: ["tsconfig-rewrite"] }, merged.io)).lines[0] as TuneLine;
+  assert.deepEqual([m.outcome, m.held, m.installed], ["merged", ["files.mjs"], ["files.mjs"]]);
+  assert.ok(fs.existsSync(path.join(merged.store, "rules/files.mjs")));
+  assert.ok(!fs.existsSync(path.join(merged.store, "rules-pending/tune-tsconfig-rewrite")));
+
+  let state = "OPEN";
+  const advised = world({ prState: () => state });
+  const a = (await runTune({ repo: advised.repo, round: "round-1", only: ["tsconfig-rewrite"] }, advised.io)).lines[0] as TuneLine;
+  assert.deepEqual([a.outcome, a.held], ["approved", ["files.mjs"]]);
+  assert.ok(!fs.existsSync(path.join(advised.store, "rules/files.mjs")), "no rule goes live before its PR merges");
+  assert.ok(fs.existsSync(path.join(advised.store, "rules-pending/tune-tsconfig-rewrite/rules/files.mjs")));
+  state = "MERGED";
+  await runTune({ repo: advised.repo, round: "round-1", only: ["tsconfig-rewrite"] }, advised.io);
+  assert.ok(fs.existsSync(path.join(advised.store, "rules/files.mjs")));
 });

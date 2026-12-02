@@ -8,12 +8,15 @@ import { readConfig } from "../config.ts";
 import { describeProof, prove, type Proof } from "./prove.ts";
 import { baselinedIds, describeRatchet, lowerBaselines, ratchetStatus, startBaseline } from "./ratchet.ts";
 import { enforcer, loadRules, ruleById, type Registry } from "./registry.ts";
+import { ghPrState, pendingDir, syncHeldRules } from "./pending.ts";
 import type { Config } from "../types.ts";
 
 const RULES_HELP = `groundwork rules: the repo's rules, each beside its enforcer
 
   groundwork rules list [--json]              every rule by category: why, kind, enforcer, fix, and whether it has a baseline
   groundwork rules prove <id>|--all [--json]  run rules against their fixtures; exit 1 unless each violation fails and each sanctioned sample passes
+  groundwork rules pending [--json]           rules tune holds until their PR merges: installs a merged PR's, drops a closed
+                                              PR's, lists the rest; exit 1 when a merged PR's rules won't merge into the store
 
   --dir <folder>  read category files from this folder instead of the store, such as a tune worktree's staged rules
 
@@ -41,12 +44,26 @@ export async function rulesCommand(argv: string[]): Promise<number> {
   try {
     if (sub === "list") return list(ctx);
     if (sub === "prove") return await proveRules(ctx, values.all === true ? ctx.registry.rules.map((r) => r.id) : rest);
+    if (sub === "pending") return await pendingRules(ctx);
   } catch (e) {
     console.error(`groundwork rules ${sub}: ${(e as Error).message}`);
     return 1;
   }
   console.error(`groundwork rules: unknown command ${sub}\n\n${RULES_HELP}`);
   return 2;
+}
+
+/** Syncs the held rules with their PRs and prints what happened to each. */
+async function pendingRules({ checkout, json }: Ctx): Promise<number> {
+  const synced = await syncHeldRules(checkout, ghPrState(checkout));
+  if (json) console.log(JSON.stringify(synced, null, 2));
+  else if (!synced.length) console.log("no rules held for a PR");
+  else for (const s of synced) console.log(`${s.did.padEnd(9)} ${s.files.join(", ")}  ${s.pr}`);
+  const conflicts = synced.filter((s) => s.did === "conflict");
+  if (conflicts.length && !json) {
+    console.error(`\nA merged PR's rules changed in the store since they were built and won't merge. Merge each file by hand into the store's rules/ from ${pendingDir(checkout)}/<branch>/rules/, then delete that branch's folder.`);
+  }
+  return conflicts.length ? 1 : 0;
 }
 
 export async function ratchetCommand(argv: string[]): Promise<number> {

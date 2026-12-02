@@ -8,7 +8,8 @@ import { line } from "../jobs/tune/plan.ts";
 import { build } from "../jobs/tune/build.ts";
 import { prove } from "../jobs/tune/prove.ts";
 import { describe } from "../jobs/tune/describe.ts";
-import { changedRules, installRules, rulesDiff, stageRules, uninstallRules } from "../jobs/tune/rules.ts";
+import { STAGED_FROM, changedRules, installRules, rulesDiff, stageRules } from "../jobs/tune/rules.ts";
+import { heldRules, holdRules, releaseRules, syncHeldRules } from "../lib/rules/pending.ts";
 import { rulesDir } from "../lib/rules/registry.ts";
 import type { MistakeClass, BuildAnswer, TuneLine } from "../lib/tune/types.ts";
 import { CLASSES, EXAMPLES, fail, fakeRh, ok, tmpDir } from "./helpers.ts";
@@ -99,7 +100,7 @@ test("describe writes a conventional subject and a body naming the class, its fi
   assert.match(c.body, /^- converting `tsconfig-rewrite`[\s\S]*- proving: proved on 3f2a9c1\n- drawing on 2 observations/);
 });
 
-test("two classes staged from one store: the first installs, the second finds a conflict and installs nothing, and uninstall puts the store back", async () => {
+test("two classes staged from one store: the first installs, and the second finds a conflict and installs nothing", async () => {
   const w = await fakeRh({ harness: "tune" });
   const store = rulesDir(w.repo);
   fs.mkdirSync(store, { recursive: true });
@@ -111,14 +112,47 @@ test("two classes staged from one store: the first installs, the second finds a 
   }
   assert.deepEqual(changedRules(a), ["files.mjs"]);
   assert.match(rulesDiff(a), /-export default \[\];\n\+export default \[\{ id:/);
-
-  const oursA = new Map<string, string>();
-  assert.deepEqual(installRules(w.repo, a, oursA), { installed: ["files.mjs"], conflicts: [] });
-  assert.deepEqual(installRules(w.repo, b, new Map()), { installed: [], conflicts: ["files.mjs"] });
+  assert.deepEqual(installRules(w.repo, a), { installed: ["files.mjs"], conflicts: [] });
+  assert.deepEqual(installRules(w.repo, b), { installed: [], conflicts: ["files.mjs"] });
   assert.match(fs.readFileSync(path.join(store, "files.mjs"), "utf8"), new RegExp(path.basename(a)));
+});
 
-  fs.writeFileSync(path.join(a, ".groundwork/rules/files.mjs"), "export default [{ id: \"fixed\" }];\n");
-  assert.deepEqual(installRules(w.repo, a, oursA).conflicts, [], "a fix round replaces the class's own install");
-  assert.deepEqual(uninstallRules(w.repo, a, oursA), ["files.mjs"]);
-  assert.equal(fs.readFileSync(path.join(store, "files.mjs"), "utf8"), "export default [];\n");
+const CATEGORY = ["export const rules = [", "  { id: \"one\" },", "", "", "", "  { id: \"two\" },", "];", ""].join("\n");
+
+/** A store holding CATEGORY in copy.mjs, and a worktree staged from it whose copy has `edit` applied. */
+async function heldWorld(edit: (text: string) => string) {
+  const w = await fakeRh({ harness: "tune" });
+  fs.mkdirSync(rulesDir(w.repo), { recursive: true });
+  fs.writeFileSync(path.join(rulesDir(w.repo), "copy.mjs"), CATEGORY);
+  const wt = tmpDir();
+  const staged = stageRules(w.repo, wt);
+  fs.writeFileSync(path.join(staged, "copy.mjs"), edit(CATEGORY));
+  const hold = (branch: string) => holdRules(w.repo, { branch, pr: `https://x/pull/${branch}`, cls: branch, files: changedRules(wt), stagedDir: staged, fromDir: path.join(wt, STAGED_FROM) });
+  return { ...w, wt, hold, live: () => fs.readFileSync(path.join(rulesDir(w.repo), "copy.mjs"), "utf8") };
+}
+
+test("held rules stay out of the store until their PR merges, then install, merging with what landed since", async () => {
+  const w = await heldWorld((t) => t.replace('{ id: "one" },', '{ id: "one" },\n  { id: "mine" },'));
+  assert.deepEqual(w.hold("tune-a"), ["copy.mjs"]);
+  assert.equal(w.live(), CATEGORY);
+  fs.writeFileSync(path.join(rulesDir(w.repo), "copy.mjs"), CATEGORY.replace('{ id: "two" },', '{ id: "two" },\n  { id: "theirs" },'));
+
+  const states: Record<string, string> = { "https://x/pull/tune-a": "OPEN" };
+  assert.deepEqual((await syncHeldRules(w.repo, async (pr) => states[pr])).map((s) => s.did), ["waiting"]);
+  states["https://x/pull/tune-a"] = "MERGED";
+  assert.deepEqual(await syncHeldRules(w.repo, async (pr) => states[pr]), [{ branch: "tune-a", pr: "https://x/pull/tune-a", did: "installed", files: ["copy.mjs"] }]);
+  assert.match(w.live(), /"mine"[\s\S]*"theirs"/);
+  assert.deepEqual(heldRules(w.repo), []);
+});
+
+test("held rules that won't merge stay held and are named, and a closed PR's are dropped", async () => {
+  const w = await heldWorld((t) => t.replace('{ id: "one" }', '{ id: "mine" }'));
+  w.hold("tune-a");
+  fs.writeFileSync(path.join(rulesDir(w.repo), "copy.mjs"), CATEGORY.replace('{ id: "one" }', '{ id: "theirs" }'));
+  assert.deepEqual(releaseRules(w.repo, "tune-a"), { installed: [], conflicts: ["copy.mjs"] });
+  assert.deepEqual(heldRules(w.repo)[0].held.conflicts, ["copy.mjs"]);
+  assert.match(w.live(), /"theirs"/);
+
+  assert.deepEqual((await syncHeldRules(w.repo, async () => "CLOSED")).map((s) => s.did), ["dropped"]);
+  assert.deepEqual(heldRules(w.repo), []);
 });

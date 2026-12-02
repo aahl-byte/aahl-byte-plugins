@@ -45,11 +45,11 @@ whether the evaluator runs and whether its PASS merges.
 ## Fix rounds
 
 In tune, a `changes` verdict goes to a fresh builder with the findings, in the class's worktree.
-The fix is proven and gated as the first build was, its rules are installed again, and it is pushed
+The fix is proven and gated as the first build was, its rules are held again, and it is pushed
 onto the open PR for another review. `review.fixRounds` (2 by default) is how many fix rounds a PR
-gets before it is unresolved. A tune PR closed in `merge` mode also takes the class's rules back out
-of the store, unless another class has installed over them since, and its misses are offered to
-the next round again.
+gets before it is unresolved. A tune PR's rules stay out of the store until it merges
+(specs/CONVERT.md); a tune PR closed in `merge` mode drops them, and its misses are offered to the
+next round again.
 
 ## Merging
 

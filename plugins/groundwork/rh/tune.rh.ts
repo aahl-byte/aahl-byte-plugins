@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The tune runner harness: turns each mistake class seen twice into a fix proven on the real violation.
 import { harnessCli } from "../lib/harness/cli.ts";
+import path from "node:path";
 import { MINUTE, eachLimit, hasChanges, lane, pickIds } from "../lib/rh.ts";
 import { readConfig } from "../lib/config.ts";
 import { tuneSummary } from "../lib/tune/summary.ts";
@@ -14,7 +15,8 @@ import { line } from "../jobs/tune/plan.ts";
 import { build } from "../jobs/tune/build.ts";
 import { prove } from "../jobs/tune/prove.ts";
 import { describe } from "../jobs/tune/describe.ts";
-import { changedRules, installRules, rulesDiff, stageRules, uninstallRules } from "../jobs/tune/rules.ts";
+import { STAGED_FROM, STAGED_RULES, changedRules, installRules, rulesDiff, stageRules } from "../jobs/tune/rules.ts";
+import { dropRules, holdRules, releaseRules, syncHeldRules } from "../lib/rules/pending.ts";
 import type { Ended, Harness, HarnessOptions, Io, ReviewMode, Rh, RoundParams, RunLine, Wt } from "../lib/types.ts";
 import type { MistakeClass, Observation, TuneCache, TuneLine } from "../lib/tune/types.ts";
 
@@ -35,6 +37,11 @@ const settled = (done: TuneLine | undefined): boolean => Boolean(done && (done.p
 export async function tune(rh: Rh, { prBase, only }: RoundParams): Promise<RunLine[]> {
   const { repo } = rh;
   const cache = rh.loadCache<TuneCache>({ items: {} });
+
+  // Rules held for a PR go live once it merges, and are dropped once it closes, whoever merged or closed it.
+  for (const s of await syncHeldRules(repo, (pr) => prState(rh, pr))) {
+    if (s.did !== "waiting") rh.log(`rules held for ${s.pr}: ${s.did} ${s.files.join(", ")}`);
+  }
 
   const sinceDays = rh.cfg.observe?.sinceDays ?? 30;
   cache.pending ??= await collect(rh, { repo, sinceDays });
@@ -70,21 +77,24 @@ async function tuneClass(rh: Rh, { cls, pending, prBase }: { cls: MistakeClass; 
   const log = line(cls);
   return rh.inWorktree(`tune-${cls.id}`, log, async (wt) => {
     const staged = stageRules(repo, wt.path);
-    const ours = new Map<string, string>();
     let attempt = 0;
     const builder = { cls, pending, wt, staged, log, nextAttempt: () => ++attempt };
 
     const unbuilt = await buildUntilGreen(rh, { ...builder, failure: null });
     if (unbuilt) return unbuilt;
 
-    // Proven rules go live before the PR, which carries only the repo's own changes.
-    const rules = installRules(repo, wt.path, ours);
-    if (rules.conflicts.length) return { outcome: "rules-conflict", keep: true, error: `another class installed ${rules.conflicts.join(", ")} first` };
-    log.installed = rules.installed;
-    if (!(await hasChanges(rh.io, wt.path))) return { outcome: "rules-installed" };
+    // A class that changed only rules has no PR to wait for, so its proven rules go live now.
+    if (!(await hasChanges(rh.io, wt.path))) {
+      const rules = installRules(repo, wt.path);
+      if (rules.conflicts.length) return { outcome: "rules-conflict", keep: true, error: `another class installed ${rules.conflicts.join(", ")} first` };
+      log.installed = rules.installed;
+      return { outcome: "rules-installed" };
+    }
 
     log.change = describe(cls, log.build!.answer!);
     log.pr = await ship(rh, { wt, prBase, change: log.change });
+    // Its rules may run code only the PR adds, so they wait in the store's rules-pending/ until the PR merges.
+    log.held = holdClassRules(rh, wt, cls, log.pr);
 
     const kind = `tune.${cls.fix.kind}`;
     const mode = reviewMode(rh.cfg, kind);
@@ -96,21 +106,22 @@ async function tuneClass(rh: Rh, { cls, pending, prBase }: { cls: MistakeClass; 
       log.reviews.push(r);
       await commentOnPr(rh, { pr: log.pr, cwd: wt.path, body: reviewComment(r, round) });
       if (r.verdict === "approve") break;
-      const unmerged = { mode, wt, log, ours };
+      const unmerged = { mode, wt, log };
       if (r.verdict === "reject") return closeOrLeave(rh, { ...unmerged, outcome: "review-rejected", why: unresolvedWhy(r) });
       if (r.verdict === "invalid" || round > fixRounds(rh.cfg)) return closeOrLeave(rh, { ...unmerged, outcome: "review-unresolved", why: unresolvedWhy(r) });
 
       const unfixed = await buildUntilGreen(rh, { ...builder, failure: reviewFailure(r) });
       if (unfixed) return closeOrLeave(rh, { ...unmerged, outcome: "review-unresolved", why: `the fix round ended ${unfixed.outcome}` });
-      const fixedRules = installRules(repo, wt.path, ours);
-      if (fixedRules.conflicts.length) return closeOrLeave(rh, { ...unmerged, outcome: "rules-conflict", why: `another class installed ${fixedRules.conflicts.join(", ")} first` });
-      log.installed = [...new Set([...log.installed, ...fixedRules.installed])];
+      log.held = holdClassRules(rh, wt, cls, log.pr);
       if (await hasChanges(rh.io, wt.path)) await pushFix(rh, { wt, subject: `fix(${cls.id}): address review ${round}`.slice(0, 100), bullets: log.build!.answer!.changes });
     }
 
     if (mode === "advise") return { outcome: "approved" };
     log.merge = await mergeWhenGreen(rh, { pr: log.pr, cwd: wt.path });
     if (!log.merge.ok) return { outcome: "merge-failed", keep: true, error: log.merge.error };
+    const released = releaseRules(repo, wt.branch);
+    log.installed = released.installed;
+    if (released.conflicts.length) return { outcome: "merged-rules-held", error: `${released.conflicts.join(", ")} changed in the store and won't merge; see groundwork rules pending` };
     return { outcome: "merged" };
   });
 }
@@ -160,17 +171,24 @@ function reviewContext(wt: Wt, log: TuneLine): string[] {
   ];
 }
 
-/** In merge mode, closes an unapproved PR with the reason and takes its rules back out of the store; otherwise leaves both for a person. */
-async function closeOrLeave(
-  rh: Rh,
-  { mode, wt, log, ours, outcome, why }: { mode: ReviewMode; wt: Wt; log: TuneLine; ours: Map<string, string>; outcome: string; why: string }
-): Promise<Ended> {
+/** In merge mode, closes an unapproved PR with the reason and drops its held rules; otherwise leaves both for a person. */
+async function closeOrLeave(rh: Rh, { mode, wt, log, outcome, why }: { mode: ReviewMode; wt: Wt; log: TuneLine; outcome: string; why: string }): Promise<Ended> {
   if (mode === "merge") {
     await closePr(rh, { pr: log.pr!, cwd: wt.path, why: `Closing unmerged: ${why}` });
     log.closed = true;
-    log.uninstalled = uninstallRules(rh.repo, wt.path, ours);
+    dropRules(rh.repo, wt.branch);
   }
   return { outcome, keep: true, error: why };
+}
+
+/** Holds the class's changed rules for its PR, replacing an earlier hold, and returns the files held. */
+const holdClassRules = (rh: Rh, wt: Wt, cls: MistakeClass, pr: string): string[] =>
+  holdRules(rh.repo, { branch: wt.branch, pr, cls: cls.id, files: changedRules(wt.path), stagedDir: path.join(wt.path, STAGED_RULES), fromDir: path.join(wt.path, STAGED_FROM) });
+
+/** A PR's state from gh, or null when gh can't say. */
+async function prState(rh: Rh, pr: string): Promise<string | null> {
+  const r = await rh.io.run("gh", ["pr", "view", pr, "--json", "state", "-q", ".state"], { cwd: rh.repo, timeoutMs: MINUTE });
+  return r.exit === 0 ? r.stdout.trim() : null;
 }
 
 /** The config from the working tree; the base from --base, then worktrees.base, then gate.base. */

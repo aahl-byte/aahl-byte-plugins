@@ -19,6 +19,9 @@ tags: [rules, ratchet]
   `files.mjs`. Each file exports a `rules` list, so the file names alone show what the repo
   checks, and related rules share helpers. An entry missing a field its kind needs, or reusing an
   id, does not load; `rules list` and the gate's rules step name it.
+- **Rules that come with a tune PR wait** in the store's `rules-pending/<branch>/` until the PR
+  merges, since a rule may run a script or import code only the PR adds; the gate never reads them.
+  `groundwork rules pending` installs a merged PR's, drops a closed PR's and lists the rest.
 - **A rule** is one entry: its id, why, layer, kind, what it reads, its fix, and fixtures: the
   real violation that must fail and sanctioned code that must pass. `examples/rules/` has each kind.
   A sample is one file's `{file, text}`, several files of one change as `{files: [{file, text}]}`
