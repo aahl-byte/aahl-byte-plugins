@@ -4,9 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { git } from "../../checkout.ts";
 import type { AddedLine } from "../../diff.ts";
-import { latestAt, suiteNames } from "../../tests/suites.ts";
+import { filesCommand, latestAt, runSuite, suiteNames, type SuiteRecord } from "../../tests/suites.ts";
 import { readTimeline, type Span } from "../../tests/timeline.ts";
-import type { SuiteName } from "../../types.ts";
+import type { Config, SuiteName } from "../../types.ts";
 import type { Failure } from "../check.ts";
 import { fileMatcher, testGlobs } from "../test-files.ts";
 import type { StepContext, StepOutcome } from "./index.ts";
@@ -16,7 +16,7 @@ const COSTLIEST = 5;
 /** A test span with the suite whose run timed it. */
 type Timed = Span & { suite: SuiteName };
 
-export async function testTime({ checkout, cfg, change }: StepContext): Promise<StepOutcome> {
+export async function testTime({ checkout, cfg, change, opts }: StepContext): Promise<StepOutcome> {
   const budgetSec = cfg.tests?.changeBudgetSec;
   if (budgetSec === undefined) return { skipped: "no tests.changeBudgetSec" };
   const isTest = fileMatcher(testGlobs(cfg));
@@ -24,26 +24,25 @@ export async function testTime({ checkout, cfg, change }: StepContext): Promise<
   if (!files.length) return { skipped: "no changed test file" };
 
   const head = git(checkout, ["rev-parse", "--short", "HEAD"]) ?? "";
-  const runs = suiteNames(cfg).map((suite) => ({ suite, record: latestAt(checkout, suite, head) }));
-  const timed: Timed[] = runs.flatMap(({ suite, record }) =>
-    record ? readTimeline(path.join(record.runDir, "timeline.jsonl")).filter((s) => s.cat === "test" || s.cat === "step").map((s) => ({ ...s, suite })) : [],
-  );
-  const tests = timed.filter((s) => s.cat === "test" && s.file && files.some((f) => samePath(s.file!, f)));
+  // Each test file belongs to one suite: the e2e suite's folder, or the unit suite for the rest. A file whose suite
+  // isn't configured is run by nothing, so it costs nothing.
+  const configured = suiteNames(cfg);
+  const owner = (f: string): SuiteName => (inSpecDir(cfg, f) ? "e2e" : "test");
+  const bySuite = new Map<SuiteName, string[]>();
+  for (const f of files) if (configured.includes(owner(f))) bySuite.set(owner(f), [...(bySuite.get(owner(f)) ?? []), f]);
 
-  // A changed test file no run at head timed is unmeasured when a suite has not run at head; when every suite has,
-  // no suite runs it, so it costs nothing.
-  const notRun = runs.filter((r) => !r.record).map((r) => r.suite);
-  const untimed = files.filter((f) => !tests.some((t) => samePath(t.file!, f)));
-  if (untimed.length && notRun.length) {
-    return [
-      {
-        rule: "testTime",
-        file: untimed[0],
-        message: `unmeasured: no ${notRun.join(" or ")} run at ${head} timed ${untimed.join(", ")}, so the change's test time is unknown`,
-        fix: `run groundwork tests run ${notRun.join(" ")} at this commit, then check again`,
-      },
-    ];
+  const timed: Timed[] = [];
+  const unmeasured: Failure[] = [];
+  for (const [suite, own] of bySuite) {
+    const spans = await timeFiles({ checkout, cfg, suite, files: own, head, output: opts.output ?? "stderr" });
+    if ("unmeasured" in spans) {
+      unmeasured.push({ rule: "testTime", file: own[0], message: `unmeasured: ${spans.unmeasured}`, fix: spans.fix });
+      continue;
+    }
+    timed.push(...spans.map((s) => ({ ...s, suite })));
   }
+  if (unmeasured.length) return unmeasured;
+  const tests = timed.filter((s) => s.cat === "test" && s.file && files.some((f) => samePath(s.file!, f)));
 
   const isNew = (file: string) => !gitHas(checkout, change.base, file);
   const own = tests.filter((t) => isNew(t.file!) || touched(t, tests, change.added));
@@ -67,6 +66,28 @@ export async function testTime({ checkout, cfg, change }: StepContext): Promise<
     },
   ];
 }
+
+/**
+ * The spans of the suite's run of these files: a fresh partial run when the suite has a command for single files, so
+ * the times are the working tree's; else the latest run at HEAD, which holds only for files committed as they are.
+ */
+async function timeFiles({ checkout, cfg, suite, files, head, output }: { checkout: string; cfg: Config; suite: SuiteName; files: string[]; head: string; output: "stdout" | "stderr" }): Promise<Span[] | { unmeasured: string; fix: string }> {
+  const fixCommand = `set tests.suites.${suite}.files to the command that runs only the test files appended to it`;
+  let record: SuiteRecord | undefined;
+  if (filesCommand(cfg, suite)) record = await runSuite(checkout, cfg, suite, undefined, output, { files });
+  else {
+    const dirty = (git(checkout, ["status", "--porcelain", "--", ...files]) ?? "").trim();
+    if (dirty) return { unmeasured: `${files.join(", ")} changed since the last commit, and the ${suite} suite has no command to time single files`, fix: fixCommand };
+    record = latestAt(checkout, suite, head);
+    if (!record) return { unmeasured: `no ${suite} run at ${head} timed ${files.join(", ")}`, fix: `${fixCommand}, or run groundwork tests run ${suite} at this commit` };
+  }
+  const spans = readTimeline(path.join(record.runDir, "timeline.jsonl")).filter((s) => s.cat === "test" || s.cat === "step");
+  const untimed = files.filter((f) => !spans.some((s) => s.cat === "test" && s.file && samePath(s.file, f)));
+  if (untimed.length) return { unmeasured: `the ${suite} run at ${head} timed no test in ${untimed.join(", ")}`, fix: `check the ${suite} runner loads groundwork's timeline reporter (.groundwork/timing/), and that ${untimed.join(", ")} hold tests it runs` };
+  return spans;
+}
+
+const inSpecDir = (cfg: Config, file: string) => file.startsWith(`${(cfg.e2e?.specDir ?? "e2e").replace(/\/$/, "")}/`);
 
 /** Whether git holds `file` at `rev`. */
 function gitHas(checkout: string, rev: string, file: string): boolean {

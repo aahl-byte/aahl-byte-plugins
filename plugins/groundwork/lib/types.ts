@@ -133,7 +133,8 @@ export interface TestsConfig {
   /** the test optimizer: testPaths are files beyond the test globs that count as tests, such as a jest setup file */
   optimizer?: { testPaths?: string[] };
   /** heavy: the suite saturates the machine, so it runs holding the machine-wide "heavy" lock */
-  suites?: Partial<Record<SuiteName, { junit: string; budgetSec?: number; hardBudgetSec?: number; heavy?: boolean }>>;
+  /** files: the command that runs only the test files appended to it, for timing a change's own tests */
+  suites?: Partial<Record<SuiteName, { junit: string; budgetSec?: number; hardBudgetSec?: number; heavy?: boolean; files?: string[] }>>;
   /** unshared: entries of `out` each checkout keeps as its own rather than linking from the cache, ["cache"] by default */
   build?: { command: string[]; out: string; inputs: string[]; env?: Record<string, string>; unshared?: string[] };
   db?: {

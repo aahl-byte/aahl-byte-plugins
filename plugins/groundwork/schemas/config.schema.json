@@ -133,6 +133,11 @@
                 "heavy": {
                   "type": "boolean",
                   "description": "the suite saturates the machine, so tests run holds the machine-wide heavy lock while it runs"
+                },
+                "files": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "description": "the command that runs only the test files appended to it, for the testTime step; the unit suite's own command by default"
                 }
               }
             },
@@ -158,6 +163,11 @@
                 "heavy": {
                   "type": "boolean",
                   "description": "the suite saturates the machine, so tests run holds the machine-wide heavy lock while it runs"
+                },
+                "files": {
+                  "type": "array",
+                  "items": { "type": "string" },
+                  "description": "the command that runs only the test files appended to it, for the testTime step; the unit suite's own command by default"
                 }
               }
             }

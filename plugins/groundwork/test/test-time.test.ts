@@ -64,14 +64,30 @@ test("a change pays for the tests it adds and the tests whose bodies it edits, a
   assert.deepEqual(failures(await check(r, roomy)), []);
 });
 
-test("a changed test no run at head timed is unmeasured, not passed, and with no allowance the step skips", async () => {
+test("a changed test no run can time is unmeasured, not passed, and with no allowance the step skips", async () => {
   const r = repo(CFG);
   fs.writeFileSync(path.join(r, "e2e/b.spec.ts"), "test('new', async () => {});\n");
+  const [dirty] = failures(await check(r, CFG));
+  assert.match(dirty.message, /^unmeasured: e2e\/b\.spec\.ts changed since the last commit, and the e2e suite has no command to time single files/);
+  git(r, "add", "-A");
+  git(r, "commit", "-q", "-m", "b");
   const [f] = failures(await check(r, CFG));
   assert.match(f.message, /^unmeasured: no e2e run at [0-9a-f]+ timed e2e\/b\.spec\.ts/);
-  assert.equal(f.fix, "run groundwork tests run e2e at this commit, then check again");
+  assert.equal(f.fix, "set tests.suites.e2e.files to the command that runs only the test files appended to it, or run groundwork tests run e2e at this commit");
 
   const off: Config = { ...CFG, tests: { suites: CFG.tests!.suites } };
   linkProject(r, off);
   assert.deepEqual((await check(r, off)).steps[0].skipped, "no tests.changeBudgetSec");
+});
+
+test("a changed unit test is timed by running only it through the unit suite's command, with no e2e run needed", async () => {
+  // The runner writes a JUnit report and one test span per file it is given, 12s each.
+  const runner = [process.execPath, "-e", `const fs=require("fs");const files=process.argv.slice(1);fs.mkdirSync("out",{recursive:true});fs.writeFileSync("out/unit.xml","<testsuites>"+files.map(f=>'<testcase name="t" file="'+f+'"/>').join("")+"</testsuites>");for(const f of files)fs.appendFileSync(process.env.GROUNDWORK_TIMELINE,JSON.stringify({name:"maps",cat:"test",start:0,end:12000,file:f})+"\\n");`];
+  const cfg: Config = { commands: { test: runner, e2e: ["true"] }, tests: { changeBudgetSec: 10, suites: { test: { junit: "out/unit.xml" }, e2e: { junit: "out/e2e.xml" } } } };
+  const r = repo(cfg);
+  fs.mkdirSync(path.join(r, "lib"));
+  fs.writeFileSync(path.join(r, "lib/map.test.ts"), "test('maps', () => {});\n");
+  const [f] = failures(await check(r, cfg));
+  assert.match(f.message, /^the change's own 1 test runs took 12\.0s of slot time/);
+  assert.match(f.message, /maps \(lib\/map\.test\.ts\)/);
 });

@@ -64,11 +64,15 @@ tags: [gate]
   extensions, index files and the root tsconfig's `baseUrl` and `paths`.
 - **testTime** holds each change to the test time its own tests take: the new test files, and each
   test whose body the change edits (an added line between its line and the next test's, or its title
-  in an added line when the runner records no line). It sums their spans' slot time in each suite's
-  latest run at head and fails above `tests.changeBudgetSec`, naming the costliest five with the
-  fast-tests section that would make each cheaper, read from where its own steps spent the time:
-  page loads, hooks and fixtures, or waiting. A changed test no run at head timed is unmeasured,
-  which fails until `tests run` has run at that commit. Without `tests.changeBudgetSec` it skips.
+  in an added line when the runner records no line). Each test file belongs to one suite: the e2e
+  suite's folder, or the unit suite for the rest. The step times the files itself, running only them
+  through the suite's `tests.suites.<suite>.files` command (the unit suite's own command by default),
+  as a partial run that is never held to the suite's budgets. A suite with no such command uses its
+  latest run at HEAD, which holds only for files committed as they are; otherwise the files are
+  unmeasured, which fails. It sums the changed tests' slot time and fails above
+  `tests.changeBudgetSec`, naming the costliest five with the fast-tests section that would make
+  each cheaper, read from where its own steps spent the time: page loads, hooks and fixtures, or
+  waiting. Without `tests.changeBudgetSec` it skips.
 - **specOwner** reads each spec's frontmatter `sources:` globs (`gate.specOwner.specs`,
   `specs/**/*.md` by default) and fails when the most specific spec owning a changed file didn't
   change with it; a spec whose glob is broader never has to change, and a file no spec owns passes.

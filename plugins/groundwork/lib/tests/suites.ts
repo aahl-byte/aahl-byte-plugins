@@ -40,6 +40,8 @@ export interface SuiteRecord {
   failed?: FailedTest[];
   /** time the run waited for the heavy lock, left out of wallMs */
   lockWaitMs?: number;
+  /** the test files a partial run was given; a partial run times them and is never held to the suite's budgets */
+  files?: string[];
   /** the run's folder: its timeline.jsonl and a copy of its JUnit report */
   runDir: string;
   /** spans the runner's timeline reporter wrote for tests; 0 means the run is unprofiled */
@@ -85,11 +87,13 @@ export async function runSuite(
   suite: SuiteName,
   now: () => Date = () => new Date(),
   output: "stdout" | "stderr" = "stdout",
+  { files }: { files?: string[] } = {},
 ): Promise<SuiteRecord> {
-  const command = cfg.commands?.[suite];
+  const command = files ? filesCommand(cfg, suite) : cfg.commands?.[suite];
   const junit = cfg.tests?.suites?.[suite]?.junit;
-  if (!command?.length) throw new Error(`commands.${suite} is not set; name the command that runs the ${suite} suite`);
-  const argv = cfg.tests?.suites?.[suite]?.heavy ? underLock(HEAVY, command) : command;
+  if (!command?.length) throw new Error(files ? `tests.suites.${suite}.files is not set; name the command that runs only the test files appended to it` : `commands.${suite} is not set; name the command that runs the ${suite} suite`);
+  const full = files ? [...command, ...files] : command;
+  const argv = cfg.tests?.suites?.[suite]?.heavy ? underLock(HEAVY, full) : full;
   if (!junit) throw new Error(`tests.suites.${suite}.junit is not set; name the JUnit report the suite writes`);
 
   const report = path.join(checkout, junit);
@@ -129,6 +133,7 @@ export async function runSuite(
     failures: cases ? cases.filter((c) => c.failed).length : null,
     slowest: cases ? [...cases].sort((a, b) => b.ms - a.ms).slice(0, SLOWEST).map(({ name, file, ms }) => ({ name, file, ms })) : [],
     failed: cases ? cases.filter((c) => c.failed).map(({ name, file, message }) => ({ name, file, message })) : [],
+    ...(files ? { files } : {}),
     ...(lockWaitMs ? { lockWaitMs } : {}),
     runDir,
     timedTests: readTimeline(timeline).filter((s) => s.cat === "test").length,
@@ -138,16 +143,25 @@ export async function runSuite(
 }
 
 /** Each suite's latest run, from the records every checkout of the repo shares. */
+/** Each suite's latest full run; a partial run of a few files says nothing about the suite. */
 export function latestRecords(checkout: string, cfg: Config): Partial<Record<SuiteName, SuiteRecord>> {
   const out: Partial<Record<SuiteName, SuiteRecord>> = {};
   for (const suite of suiteNames(cfg)) {
-    const lines = readRecords(checkout, suite);
+    const lines = readRecords(checkout, suite).filter((r) => !r.files);
     if (lines.length) out[suite] = lines[lines.length - 1];
   }
   return out;
 }
 
-/** The suite's latest run at `commit`, or undefined when none ran there. */
+/**
+ * The command that runs only the test files appended to it: tests.suites.<suite>.files, else for the unit suite its
+ * own command, since Jest and Vitest take file paths; undefined when the suite has neither.
+ */
+export function filesCommand(cfg: Config, suite: SuiteName): string[] | undefined {
+  return cfg.tests?.suites?.[suite]?.files ?? (suite === "test" ? cfg.commands?.test : undefined);
+}
+
+/** The suite's latest run at `commit`, full or partial, or undefined when none ran there. */
 export function latestAt(checkout: string, suite: SuiteName, commit: string): SuiteRecord | undefined {
   return readRecords(checkout, suite).findLast((r) => r.commit === commit);
 }
