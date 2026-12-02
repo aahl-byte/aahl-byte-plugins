@@ -107,7 +107,7 @@ Test, E2E and Capture take `db: "session"` to run on the session's clone, so the
 
 App_Open builds the app, starts it on the worktree's `e2e.port` on the session's own database clone (unless `"db": false`), waits for `ready` to answer below 500, and opens a headless browser fenced to it through `groundwork app`. The app and browser stay up across calls until App_Close, or until the session ends: a supervisor stops the app's process group when the server that started it exits, however it exits. App_Snapshot returns the page's accessibility tree with refs, which App_Click and App_Fill take; App_Press, App_Goto (a path on the app, never another origin), App_Console, App_Requests and App_Screenshot (a file path to Read) do what they say, and App_Run replays a journey from groundwork's `app.journeys` folder by name. playwright-cli's `run-code` is not a tool. Opening the app takes no lock.
 
-`captures` names the project's picture captures, which the Capture tool runs. Each starts the app on the worktree's `e2e.port`, waits for it to answer, runs the capture against it and stops it, so no agent starts or kills a server. A capture holds groundwork's machine-wide `heavy` lock, so it waits its turn behind other repos' suites and builds:
+`captures` names the project's picture captures, which the Capture tool runs. Each starts the app on the worktree's `e2e.port`, waits for it to answer, runs the capture against it and stops it, so no agent starts or kills a server. A capture holds groundwork's machine-wide `heavy` lock shared, as Test and E2E do, so it runs beside other builds and test runs and waits out a full heavy suite:
 
 ```json
 "captures": {

@@ -16,6 +16,7 @@ export function fakeCtx({ cwd = "/repo/.claude/worktrees/probe", config = exampl
     server: "test",
     tmp: (name) => `/tmp/T/${name}`,
     run: run ?? (async () => ({ exit: 0, stdout: "3530\n", stderr: "" })),
+    pluginDir: (name) => `/plugins/${name}`,
   };
 }
 

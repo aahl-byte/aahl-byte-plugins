@@ -39,7 +39,7 @@ const capturePlan = (only, db) => {
   };
   const runner = [path.join(PLUGIN_ROOT, "bin/with-app.mjs")];
   const onClone = db ? [`${P("groundwork")}/bin/groundwork.mjs`, "tests", "lease", "db", "--", process.execPath, ...runner] : runner;
-  return { program: process.execPath, args: [`${P("groundwork")}/bin/groundwork.mjs`, "lock", "heavy", "--", process.execPath, ...onClone], stdin: JSON.stringify(plan) };
+  return { program: db ? process.execPath : process.execPath, args: onClone, stdin: JSON.stringify(plan) };
 };
 
 // [server, tool, input, expected spec fields]
@@ -225,6 +225,12 @@ const CASES = [
 /** The session clone the pool hands out, and a run that answers groundwork's lease with it and the port command with 3530. */
 const CLONE = { identity: "pool-7", url: "postgres://u:p@127.0.0.1:5999/clone", env: { DATABASE_URL: "postgres://u:p@127.0.0.1:5999/clone" } };
 const fakeRun = async ({ args = [] }) => ({ exit: 0, stdout: args.includes("lease") ? JSON.stringify(CLONE) : "3530\n", stderr: "" });
+/** The command a spec runs inside groundwork's shared heavy lock, or the spec itself when it takes no lock. */
+const LOCK = [`${P("groundwork")}/bin/groundwork.mjs`, "lock", "heavy", "--shared", "--"];
+const inner = (spec) =>
+  spec.program === process.execPath && LOCK.every((a, i) => spec.args[i] === a) ? { ...spec, program: spec.args[LOCK.length], args: spec.args.slice(LOCK.length + 1) } : spec;
+const built = async (tool, input, c) => inner(await buildSpec(tool, input, c));
+
 const ctx = { ...fakeCtx({ cwd: WT, env: { DEVPIPE_HOME: DEVPIPE }, config: { ...exampleConfig, captures: CAPTURES }, run: fakeRun }), pluginDir: P };
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "/bin/sh", "/bin/bash"]);
 
@@ -248,7 +254,7 @@ for (const [server, name, input, expected] of CASES) {
   test(`${server} ${name} builds ${JSON.stringify(expected.args)}`, async () => {
     const tool = (await toolsByName()).get(`${server}/${name}`);
     assert.ok(tool, `${server}/${name} exists`);
-    const spec = await buildSpec(tool, input, ctx);
+    const spec = await built(tool, input, ctx);
     for (const [key, value] of Object.entries(expected)) assert.deepEqual(spec[key], value, key);
     assert.equal(spec.shell, undefined, "no shell option");
   });
@@ -292,11 +298,11 @@ const jestCtx = { ...fakeCtx({ cwd: WT, config: jestConfig }), pluginDir: P };
 test("Test on Jest writes Jest's JSON report and runs the files named, or the tests related to them", async () => {
   const tool = (await toolsByName()).get("dev/Test");
   const report = ["--json", "--outputFile=/tmp/T/jest.json", "--testLocationInResults"];
-  const run = await buildSpec(tool, { files: ["src/lib/a.test.ts"] }, jestCtx);
+  const run = await built(tool, { files: ["src/lib/a.test.ts"] }, jestCtx);
   assert.deepEqual([run.program, run.args], ["npx", ["jest", "--ci", ...report, "--runTestsByPath", "src/lib/a.test.ts"]]);
-  const all = await buildSpec(tool, {}, jestCtx);
+  const all = await built(tool, {}, jestCtx);
   assert.deepEqual(all.args, ["jest", "--ci", ...report]);
-  const related = await buildSpec(tool, { files: ["src/lib/a.ts"], related: true }, jestCtx);
+  const related = await built(tool, { files: ["src/lib/a.ts"], related: true }, jestCtx);
   assert.deepEqual(related.args, ["jest", "--ci", "--findRelatedTests", ...report, "src/lib/a.ts"]);
 });
 
@@ -415,7 +421,7 @@ test("a capture takes the app config's build, start and readiness unless it name
   const tool = (await toolsByName()).get("dev/Capture");
   const app = { build: ["npm", "run", "build"], start: ["npx", "next", "start", "-p", "{port}"], ready: "/api/health", env: { A: "1" } };
   const config = { ...ctx.config, app, captures: { pics: { run: ["npx", "playwright", "test"], baseUrlEnv: "BASE", env: { B: "2" } } } };
-  const spec = await buildSpec(tool, { name: "pics" }, { ...ctx, config });
+  const spec = await built(tool, { name: "pics" }, { ...ctx, config });
   const plan = JSON.parse(spec.stdin);
   assert.deepEqual([plan.build, plan.start, plan.ready], [["npm", "run", "build"], ["npx", "next", "start", "-p", "3530"], "/api/health"]);
   assert.deepEqual(spec.env, { A: "1", B: "2" });
@@ -423,14 +429,22 @@ test("a capture takes the app config's build, start and readiness unless it name
 
 test("E2E filters by title as literal text, and starts the app itself when the project's Playwright config starts none", async () => {
   const tool = (await toolsByName()).get("dev/E2E");
-  const grepped = await buildSpec(tool, { spec: "e2e/access.spec.ts", grep: "saves (draft)" }, ctx);
+  const grepped = await built(tool, { spec: "e2e/access.spec.ts", grep: "saves (draft)" }, ctx);
   assert.ok(grepped.args.includes("--grep=saves \\(draft\\)"), grepped.args.join(" "));
 
   const app = { start: ["npx", "next", "start", "-p", "{port}"], ready: "/api/auth/providers", env: { VERCEL_ENV: "preview" } };
   const config = { ...ctx.config, app, e2e: { ...ctx.config.e2e, startApp: true, build: undefined } };
-  const spec = await buildSpec(tool, { spec: "e2e/access.spec.ts" }, { ...ctx, config });
+  const spec = await built(tool, { spec: "e2e/access.spec.ts" }, { ...ctx, config });
   assert.deepEqual([spec.program, spec.args], [process.execPath, [path.join(PLUGIN_ROOT, "bin/with-app.mjs")]]);
   const plan = JSON.parse(spec.stdin);
   assert.deepEqual([plan.port, plan.start, plan.ready, plan.run.slice(-2)], ["3530", ["npx", "next", "start", "-p", "3530"], "/api/auth/providers", ["--reporter=json", "e2e/access.spec.ts"]]);
   assert.deepEqual([spec.env.VERCEL_ENV, spec.env.E2E_PORT], ["preview", "3530"]);
+});
+
+test("Test, E2E and Capture run holding groundwork's heavy lock shared, outside any database lease", async () => {
+  const all = await toolsByName();
+  for (const [name, input] of [["Test", { files: ["src/lib/a.test.ts"], db: "fresh" }], ["E2E", { spec: "e2e/access.spec.ts" }], ["Capture", { name: "notice-pictures" }]]) {
+    const spec = await buildSpec(all.get(`dev/${name}`), input, ctx);
+    assert.deepEqual([spec.program, spec.args.slice(0, LOCK.length)], [process.execPath, LOCK], name);
+  }
 });

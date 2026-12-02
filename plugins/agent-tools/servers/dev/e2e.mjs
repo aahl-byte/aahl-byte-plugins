@@ -5,7 +5,7 @@ import { arg, defineTool, text, within } from "../../lib/tool.mjs";
 import { fill, need } from "../../lib/config.mjs";
 import { commandReport, lines, playwrightReport } from "../../lib/shape.mjs";
 import { buildReport } from "../../lib/build.mjs";
-import { withDb } from "../../lib/lease.mjs";
+import { sharingHeavy, withDb } from "../../lib/lease.mjs";
 import { worktreePort } from "../../lib/port.mjs";
 import { PLUGIN_ROOT } from "../../lib/plugins.mjs";
 
@@ -67,7 +67,7 @@ export default defineTool({
     const specEnv = { ...env, [e2e.portEnv ?? "E2E_PORT"]: port, PLAYWRIGHT_JSON_OUTPUT_NAME: ctx.tmp("playwright.json") };
     // A repo whose Playwright config starts no server has E2E start the app itself, and stop it after the spec.
     const run = e2e.startApp ? withApp(ctx, port, playwright, specEnv) : { program, args: playwright.slice(1), env: specEnv, timeoutMs: 40 * 60 * 1000 };
-    return withDb(run, db, ctx);
+    return sharingHeavy(await withDb(run, db, ctx), ctx);
   },
   shape(result, _input, ctx) {
     if (result.step === "build") return buildReport("E2E: build", result);

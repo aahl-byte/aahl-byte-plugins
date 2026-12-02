@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { z } from "zod";
 import { arg, defineTool, within } from "../../lib/tool.mjs";
 import { need } from "../../lib/config.mjs";
-import { withDb } from "../../lib/lease.mjs";
+import { sharingHeavy, withDb } from "../../lib/lease.mjs";
 import { commandReport, jestReport, lines, vitestReport } from "../../lib/shape.mjs";
 
 export const meta = {
@@ -56,7 +56,7 @@ export default defineTool({
       args: [...args, ...runner.reportArgs(ctx.tmp(`${runner.name}.json`)), ...runner.fileArgs(files, related)],
       timeoutMs: 15 * 60 * 1000,
     };
-    return withDb(spec, db, ctx);
+    return sharingHeavy(await withDb(spec, db, ctx), ctx);
   },
   shape(result, _input, ctx) {
     const runner = runnerOf(ctx.config);

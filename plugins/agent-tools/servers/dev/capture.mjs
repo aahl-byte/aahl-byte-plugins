@@ -2,7 +2,7 @@ import path from "node:path";
 import { z } from "zod";
 import { arg, defineTool } from "../../lib/tool.mjs";
 import { fill, need } from "../../lib/config.mjs";
-import { withDb } from "../../lib/lease.mjs";
+import { sharingHeavy, withDb } from "../../lib/lease.mjs";
 import { worktreePort } from "../../lib/port.mjs";
 import { PLUGIN_ROOT } from "../../lib/plugins.mjs";
 
@@ -51,9 +51,7 @@ export default defineTool({
       name: "capture",
     };
     const spec = { program: process.execPath, args: [path.join(PLUGIN_ROOT, "bin/with-app.mjs")], stdin: JSON.stringify(plan), env, timeoutMs: 60 * 60 * 1000 };
-    // A capture builds and runs the app, so it waits its turn behind other repos' heavy work; it leases a clone only
-    // once it holds the lock.
-    const onClone = await withDb(spec, db, ctx);
-    return { ...onClone, program: process.execPath, args: [`${ctx.pluginDir("groundwork")}/bin/groundwork.mjs`, "lock", "heavy", "--", onClone.program, ...onClone.args] };
+    // A capture builds and runs the app, so it shares the machine with other builds and runs and waits out a full suite.
+    return sharingHeavy(await withDb(spec, db, ctx), ctx);
   },
 });

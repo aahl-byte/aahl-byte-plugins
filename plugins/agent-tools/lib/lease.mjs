@@ -31,6 +31,14 @@ export async function resetSessionClone(ctx) {
   return sessionClone(ctx);
 }
 
+/**
+ * The spec run holding groundwork's machine-wide heavy lock shared: beside other builds and test runs, never on top
+ * of a full heavy suite. Outermost, so a run waiting its turn holds no database clone.
+ */
+export function sharingHeavy(spec, ctx) {
+  return { ...spec, program: process.execPath, args: [groundworkBin(ctx), "lock", "heavy", "--shared", "--", spec.program, ...spec.args] };
+}
+
 /** Runs `spec` on a fresh clone of its own, on the session's clone, or with no database when `db` is unset. */
 export async function withDb(spec, db, ctx) {
   if (db === "fresh") return onLeasedClone(spec, ctx);
