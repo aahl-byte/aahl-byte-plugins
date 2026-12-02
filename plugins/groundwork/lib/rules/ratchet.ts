@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { git } from "../checkout.ts";
 import { linesOf, repoFiles } from "../diff.ts";
-import { matchesAny, violations, type Scope, type Violation } from "./evaluate.ts";
+import { matchesAny, violations, type Scope, type Violation, missingScript } from "./evaluate.ts";
 import { baselinesDir, ruleById, type Registry, type Rule } from "./registry.ts";
 import { storePath } from "../store.ts";
 import type { Config } from "../types.ts";
@@ -62,7 +62,8 @@ export function fingerprint(v: Pick<Violation, "rule" | "code">): string {
  */
 export async function ratchetStatus(checkout: string, cfg: Config, registry: Registry, base?: string): Promise<RatchetStatus> {
   const baselines = readBaselines(checkout, cfg);
-  const rules = registry.rules.filter((r) => baselines.has(r.id));
+  // A command rule whose script this checkout lacks is not in force here, so nothing of it is counted.
+  const rules = registry.rules.filter((r) => baselines.has(r.id) && !missingScript(r, checkout));
   const scope = repoScope(checkout, rules);
   const atBase = base ? await countsAt(checkout, base, rules) : new Map<string, Record<string, number>>();
   const out: RuleStatus[] = [];
@@ -125,7 +126,8 @@ function unpackTree(checkout: string, commit: string): string {
 /** Lowers each baselined rule's counts to what the repo holds now; a count never rises and a gone fingerprint drops out. */
 export async function lowerBaselines(checkout: string, cfg: Config, registry: Registry): Promise<RatchetStatus> {
   const baselines = readBaselines(checkout, cfg);
-  const rules = registry.rules.filter((r) => baselines.has(r.id));
+  // A rule not in force here counts nothing, which would empty its baseline, so it keeps the one it has.
+  const rules = registry.rules.filter((r) => baselines.has(r.id) && !missingScript(r, checkout));
   const scope = repoScope(checkout, rules);
   for (const rule of rules) {
     const old = baselines.get(rule.id)!;
@@ -145,6 +147,8 @@ export async function startBaseline(checkout: string, cfg: Config, registry: Reg
   const rule = ruleById(registry, id);
   if (rule.kind === "unchanged") throw new Error(`${id} is an unchanged rule; it compares a change with its base, so there is nothing in the repo to count`);
   if (readBaselines(checkout, cfg).has(id)) throw new Error(`${id} already has a baseline; groundwork ratchet --update lowers it`);
+  const missing = missingScript(rule, checkout);
+  if (missing) throw new Error(`${id} runs ${missing}, which this checkout lacks; start its baseline in a checkout that holds it`);
   const current = countByFingerprint(await violations(rule, repoScope(checkout, [rule])));
   writeBaseline(checkout, cfg, rule, Object.fromEntries(current));
   return { rule: id, category: rule.category, baseline: total(Object.fromEntries(current)), current: total(Object.fromEntries(current)), over: [] };

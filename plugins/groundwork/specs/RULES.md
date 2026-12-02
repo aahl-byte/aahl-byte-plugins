@@ -33,7 +33,7 @@ tags: [rules, ratchet]
   | `added-lines` | `files` globs, less `exclude` | an added line matches `match` |
   | `unchanged` | `paths` | the change touches one of them |
   | `paths` | `forbid`, less `allow` | the change adds or modifies a matching file |
-  | `command` | `run`, given the files `files` lets through | an output line matches `finding`, whose groups name the file, line and message; a nonzero exit with no finding is itself a violation |
+  | `command` | `run`, given the files `files` lets through | an output line matches `finding`, whose groups name the file, line and message; a nonzero exit with no finding is itself a violation. A script `run` names that the checkout lacks, such as one a branch cut before the rule's PR merged doesn't hold, puts the rule out of force there: the gate and the ratchet skip it, and the rules step says so |
 
 - **The id is the rule's identity.** Proving, ratcheting and listing all find a rule by id, never
   by file, so a rule can move between categories without changing anything else.

@@ -65,3 +65,17 @@ test("a change of only specs has nothing to own, and gate.specOwner.specs names 
   touch(repo, "components/Nav.tsx");
   assert.equal((await check(repo, { gate: { specOwner: { specs: ["docs/**/*.md"] } } })).ok, true);
 });
+
+test("no spec owns a test, an e2e spec or prose for agents, unless gate.specOwner.exclude says otherwise", async () => {
+  const repo = repoWithSpecs();
+  for (const f of ["components/form/Field.test.tsx", "e2e/form.spec.ts", "lib/CLAUDE.md"]) {
+    fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
+    fs.writeFileSync(path.join(repo, f), "x\n");
+  }
+  assert.deepEqual((await check(repo)).steps[0].skipped, "no changed file a spec could own");
+  const owned = await check(repo, { gate: { specOwner: { exclude: [] } } });
+  assert.deepEqual(owned.steps[0].failures?.map((f) => f.message), [
+    "specs/FORMS.md owns components/form/Field.test.tsx, which changed, and the spec did not",
+    "specs/ARCHITECTURE.md owns lib/CLAUDE.md, which changed, and the spec did not",
+  ]);
+});

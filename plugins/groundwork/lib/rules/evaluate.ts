@@ -32,6 +32,18 @@ const COMMAND_TIMEOUT_MS = 10 * 60_000;
 
 export const matchesAny = (file: string, globs: string[] = []): boolean => globs.some((g) => path.matchesGlob(file, g));
 
+/** An argv element that names a file in the repo: a relative path ending in a script extension, or holding a slash. */
+const REPO_FILE = /^(?!-)(?!\/)(?=[^\s]*(\/|\.(?:[cm]?[jt]sx?|sh|py|rb)$))[^\s=]+$/;
+
+/**
+ * The repo file a command rule runs that this checkout lacks, or null. A rule's script can reach the rule store before
+ * a branch holds it, as when the rule's PR merged after the branch was cut, and there the rule is not in force.
+ */
+export function missingScript(rule: Rule, checkout: string): string | null {
+  if (rule.kind !== "command") return null;
+  return rule.run.find((a) => REPO_FILE.test(a) && !fs.existsSync(path.join(checkout, a))) ?? null;
+}
+
 /** Every place `rule` is broken in `scope`. A command rule that fails without a finding is itself a violation. */
 export async function violations(rule: Rule, scope: Scope): Promise<Violation[]> {
   switch (rule.kind) {

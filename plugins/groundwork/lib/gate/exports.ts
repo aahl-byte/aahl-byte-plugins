@@ -165,3 +165,34 @@ const text = (source: string, node: TSESTree.Node) => source.slice(node.range[0]
 
 /** A type's text with spacing and separator style dropped, so reformatting it changes nothing. */
 const squash = (type: string) => type.replace(/\s+/g, "").replace(/;/g, ",").replace(/,([}\]>)])/g, "$1");
+
+/** Statements that exist only for the type checker: imports, type and interface declarations, and type-only exports. */
+function typeOnlyStatement(node: TSESTree.ProgramStatement): boolean {
+  switch (node.type) {
+    case "ImportDeclaration":
+    case "TSInterfaceDeclaration":
+    case "TSTypeAliasDeclaration":
+      return true;
+    case "ExportNamedDeclaration":
+      if (node.exportKind === "type") return true;
+      return node.declaration !== null && node.declaration !== undefined && ["TSInterfaceDeclaration", "TSTypeAliasDeclaration"].includes(node.declaration.type);
+    case "ExportAllDeclaration":
+      return node.exportKind === "type";
+    default:
+      return false;
+  }
+}
+
+/**
+ * Whether a module holds only types: every statement is an import, a type alias, an interface or a type-only export,
+ * so nothing of it runs and no runtime test can prove it. False when the source does not parse.
+ */
+export function isTypeOnly(source: string, file: string): boolean {
+  let program: TSESTree.Program;
+  try {
+    program = parse(source, { range: true, jsx: !/\.[cm]?ts$/.test(file) }) as TSESTree.Program;
+  } catch {
+    return false;
+  }
+  return program.body.length > 0 && program.body.every(typeOnlyStatement);
+}

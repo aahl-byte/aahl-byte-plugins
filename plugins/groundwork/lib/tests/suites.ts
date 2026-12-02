@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { git } from "../checkout.ts";
 import { storePath } from "../store.ts";
+import { tail } from "../rh.ts";
 import { sampleCpu } from "./cpu.ts";
 import { TIMELINE_ENV, readTimeline, recordSpan } from "./timeline.ts";
 import type { Config, SuiteName } from "../types.ts";
@@ -20,6 +21,11 @@ export interface TestTime {
 }
 
 /** One run of one suite, as a line in the project store's timings/<suite>.jsonl. */
+/** How much of a run's output is kept, and how many of its last lines a record holds. */
+const OUTPUT_KEPT = 64 * 1024;
+const OUTPUT_LINES = 20;
+const ANSI = /\u001b\[[0-9;?]*[A-Za-z]/g;
+
 export interface SuiteRecord {
   ts: string;
   suite: SuiteName;
@@ -46,21 +52,33 @@ export interface SuiteRecord {
   runDir: string;
   /** spans the runner's timeline reporter wrote for tests; 0 means the run is unprofiled */
   timedTests: number;
+  /** the last lines the run printed, which say where a run that ran no test stopped */
+  outputTail?: string;
 }
 
 /**
- * What a run came to: failed, unmeasured (no JUnit report), over its hard line, unprofiled (no timeline of its
- * tests), over its soft line, or passed. Only a soft-line run counts as passing among the rest.
+ * What a run came to: did not run (it failed before any test ran, so its setup did), failed, unmeasured (no JUnit
+ * report), over its hard line, unprofiled (no timeline of its tests), over its soft line, or passed. Only a soft-line
+ * run counts as passing among the rest.
  */
-export type Verdict = "pass" | "failed" | "unmeasured" | "over-hard-budget" | "unprofiled" | "over-soft-budget";
+export type Verdict = "pass" | "did-not-run" | "failed" | "unmeasured" | "over-hard-budget" | "unprofiled" | "over-soft-budget";
 
 export function verdict(r: SuiteRecord): Verdict {
+  if (r.exit !== 0 && !r.tests) return "did-not-run";
   if (r.exit !== 0 || (r.failures ?? 0) > 0) return "failed";
   if (r.tests === null) return "unmeasured";
   if (r.wallMs > (r.hardBudgetMs ?? r.budgetMs)) return "over-hard-budget";
   if (!r.timedTests) return "unprofiled";
   if (overSoftBudget(r)) return "over-soft-budget";
   return "pass";
+}
+
+/** What a run that blocks the gate asks for: its setup fixed, its time brought back inside its hard line, or its failing tests fixed. */
+export function suiteFix(r: SuiteRecord): string {
+  const v = verdict(r);
+  if (v === "did-not-run") return `fix the ${r.suite} run's setup, which stopped it before any test ran; its last lines say where`;
+  if (v === "over-hard-budget") return "bring the suite back inside its hard line; groundwork tests profile shows where the time went";
+  return `fix the failing ${r.suite} tests`;
 }
 
 /** A run that fails a gate: anything but a pass or a run over only its soft line. */
@@ -107,8 +125,17 @@ export async function runSuite(
 
   const started = Date.now();
   const stopSampling = sampleCpu();
+  // The output passes through to the terminal, and its last lines are kept for a run that stops before its tests.
+  const sink = output === "stdout" ? process.stdout : process.stderr;
+  let kept = "";
+  const keep = (chunk: Buffer) => {
+    sink.write(chunk);
+    kept = (kept + chunk.toString("utf8")).slice(-OUTPUT_KEPT);
+  };
   const exit = await new Promise<number>((resolve) => {
-    const child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: output === "stdout" ? "inherit" : ["inherit", 2, 2], env });
+    const child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: ["inherit", "pipe", "pipe"], env });
+    child.stdout.on("data", keep);
+    child.stderr.on("data", keep);
     child.on("error", () => resolve(127));
     child.on("close", (code) => resolve(code ?? 1));
   });
@@ -139,6 +166,7 @@ export async function runSuite(
     ...(lockWaitMs ? { lockWaitMs } : {}),
     runDir,
     timedTests: readTimeline(timeline).filter((s) => s.cat === "test").length,
+    outputTail: tail(kept.replace(ANSI, ""), OUTPUT_LINES),
   };
   appendRecord(checkout, record);
   return record;
@@ -184,6 +212,7 @@ const recordsFile = (checkout: string, suite: SuiteName) => storePath(checkout, 
 
 interface TestCase extends TestTime {
   failed: boolean;
+  skipped: boolean;
   message: string;
 }
 
@@ -194,7 +223,7 @@ export interface FailedTest {
   message: string;
 }
 
-/** Every <testcase> in a JUnit report: its name, file, time and whether it failed or errored. */
+/** Every <testcase> in a JUnit report: its name, file, time, whether it failed or errored, and whether it was skipped. */
 export function parseJunit(xml: string): TestCase[] {
   const cases: TestCase[] = [];
   const re = /<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g;
@@ -206,6 +235,7 @@ export function parseJunit(xml: string): TestCase[] {
       file: attrs.file ?? null,
       ms: Math.round(Number(attrs.time ?? 0) * 1000),
       failed: /<(failure|error)\b/.test(body),
+      skipped: /<skipped\b/.test(body),
       message: failureMessage(body),
     });
   }
@@ -236,6 +266,7 @@ export function describe(r: SuiteRecord): string {
   const lines = r.hardBudgetMs ? `${secs(r.budgetMs)} soft, ${secs(r.hardBudgetMs)} hard` : secs(r.budgetMs);
   const head = `${r.suite}: ${v}, ${secs(r.wallMs)} of ${lines}, ${r.tests ?? "?"} tests${r.failures ? `, ${r.failures} failed` : ""} (${r.branch ?? "?"} ${r.commit ?? ""})`.trimEnd();
   const unprofiled = r.timedTests === 0 ? `\n  fix: the run left no test spans in its timeline; add groundwork's timeline reporter (.groundwork/timing/) to the ${r.suite} runner's config` : "";
+  if (v === "did-not-run") return `${head}\n  the run exited ${r.exit} before any test ran, so its setup failed: the build, the server or the database lease; its last lines:\n${(r.outputTail ?? "(none kept)").split("\n").map((l) => `    ${l}`).join("\n")}`;
   if (v === "unmeasured") return `${head}\n  fix: the run wrote no JUnit report; configure the runner's junit reporter to write tests.suites.${r.suite}.junit`;
   if (v !== "over-hard-budget" && v !== "over-soft-budget") return `${head}\n  profile: groundwork tests profile ${r.suite}${unprofiled}`;
   const slow = r.slowest.map((t) => `  ${secs(t.ms).padStart(7)}  ${t.name}${t.file ? ` (${path.basename(t.file)})` : ""}`);

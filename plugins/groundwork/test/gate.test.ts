@@ -187,3 +187,19 @@ test("the e2e step runs nothing for a change that reaches no screen, and only th
   const [f] = failuresOf(await check(repo, cfg, ["e2e"]), "e2e");
   assert.match(f.message, /ran e2e\/history\.spec\.ts$/);
 });
+
+test("a command rule whose script this checkout lacks is not in force here: the rules step names it and passes", async () => {
+  const repo = gatedRepo({});
+  fs.writeFileSync(
+    path.join(rulesDir(repo), "copy.mjs"),
+    `export const rules = [{ id: "ui-copy-short", why: "w", layer: "check", kind: "command", run: ["node", "scripts/lint-copy.mjs"], finding: /^(?<file>[^:]+):(?<line>\\d+)\\s+(?<message>.+)$/, fix: "shorten it", fixtures: { fails: [{ file: "a.tsx", text: "x" }], passes: [{ file: "a.tsx", text: "y" }] } }];\n`
+  );
+  fs.writeFileSync(path.join(repo, "page.tsx"), "export const p = 1;\n");
+  const before = await check(repo, {}, ["rules"]);
+  assert.equal(before.ok, true);
+  assert.equal(before.steps[0].skipped, "not in force here: ui-copy-short runs scripts/lint-copy.mjs, which this checkout lacks");
+
+  fs.mkdirSync(path.join(repo, "scripts"));
+  fs.writeFileSync(path.join(repo, "scripts/lint-copy.mjs"), "console.log('page.tsx:1 copy: too long'); process.exit(1);\n");
+  assert.deepEqual(failuresOf(await check(repo, {}, ["rules"]), "rules").map((f) => f.message), ["copy: too long"], "once the checkout holds it, the rule runs");
+});

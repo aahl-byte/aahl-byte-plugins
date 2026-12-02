@@ -19,7 +19,8 @@ tags: [gate]
   `gate.steps` it runs rules and the ratchet, the test-cost guards when `tests` is on, each of
   typecheck, lint and testRelated the config has a command for, and doors when doors are on. Every
   failure names its fix.
-- **Steps.** `rules` runs each rule without a baseline on the change's added lines and files;
+- **Steps.** `rules` runs each rule without a baseline on the change's added lines and files; a
+  command rule whose script the checkout lacks is not in force there, and the step names it;
   `ratchet` counts each baselined rule across the repo (RULES.md); `testCost` runs the test-cost guards
   (TESTS.md). `typecheck` and `build` run the repo's command whole. `lint` and `testRelated` are given
   the changed files that `gate.files.<step>` globs let through, and pass as skipped when none are.
@@ -50,7 +51,10 @@ tags: [gate]
   covers nothing. A pattern's `*` stands for one URL segment, `**` for any number, and `[param]`
   segments match literally, as in `{"/sr/[sr_id]/**": ["e2e/rosm-sr-*.spec.ts"],
   "/dashboard/v3/**": ["e2e/rosm-dashboard-*.spec.ts"]}`. `gate.relatedTest.tests` globs name the
-  test files for both steps (`*.test.*`, `*.spec.*` and `__tests__/` by default). A failure names
+  test files for both steps (`*.test.*`, `*.spec.*` and `__tests__/` by default). It asks no test of
+  a file no runtime test can prove: a test runner's config (`jest`, `vitest` or `playwright.config.*`),
+  a `.d.ts`, or a module of types alone, whose every statement is an import, a type alias, an interface
+  or a type-only export; typecheck proves those. A failure names
   the test to add beside the file and the nearest unmapped routes, or the mapping whose globs find
   no spec.
 - **callers** compares each changed code file's exports at the base (`git show <base>:<file>`) with
@@ -74,13 +78,18 @@ tags: [gate]
   through the suite's `tests.suites.<suite>.files` command (the unit suite's own command by default),
   as a partial run that is never held to the suite's budgets. A suite with no such command uses its
   latest run at HEAD, which holds only for files committed as they are; otherwise the files are
-  unmeasured, which fails. It sums the changed tests' slot time and fails above
+  unmeasured, which fails. A file no test runs in costs nothing: a file under a test folder that the
+  unit runner's own config leaves out, such as a helper, and a file a passing run's JUnit report
+  shows no test run in, such as a spec whose tests skip. It sums the changed tests' slot time and fails above
   `tests.changeBudgetSec`, naming the costliest five with the fast-tests section that would make
   each cheaper, read from where its own steps spent the time: page loads, hooks and fixtures, or
   waiting. Without `tests.changeBudgetSec` it skips.
 - **specOwner** reads each spec's frontmatter `sources:` globs (`gate.specOwner.specs`,
   `specs/**/*.md` by default) and fails when the most specific spec owning a changed file didn't
   change with it; a spec whose glob is broader never has to change, and a file no spec owns passes.
+  No spec owns the files `gate.specOwner.exclude` names: by default the test files, the e2e specs, and
+  `CLAUDE.md`, `AGENTS.md` and `README.md` at any depth, since changing them alters no behavior a spec
+  describes.
 - **Tags.** `--tags` names what kind of change this is, such as `refactor`, `foundation` or
   `test-only`, and `gate.exempt` maps each tag to the steps it skips; a skipped step passes and
   says `exempt: <tag>`. The steps computed from the change itself live one per file in

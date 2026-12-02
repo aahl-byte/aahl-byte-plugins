@@ -119,7 +119,9 @@ and end in epoch milliseconds, and the worker, project, file and kind it belongs
   was CPU-bound or waiting, and how much room more workers have.
 
 A run whose runner wrote no test spans is unprofiled, and `tests run` fails it like a run with no
-JUnit report.
+JUnit report. A run that exits nonzero before any test runs did not run: its setup failed, such as the
+build, the server or the database lease, so the gate asks for the setup to be fixed and shows the run's
+last 20 lines, which the record keeps as `outputTail`.
 
 ## Guards
 

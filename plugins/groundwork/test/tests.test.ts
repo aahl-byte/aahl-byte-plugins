@@ -8,7 +8,7 @@ import { dotenv, lease, verifyLease } from "../lib/tests/db.ts";
 import { addedLines, parseAddedLines } from "../lib/diff.ts";
 import { checkGuards } from "../lib/tests/guards.ts";
 import { describeProfile, profile } from "../lib/tests/profile.ts";
-import { blocks, latestRecords, parseJunit, runSuite, verdict } from "../lib/tests/suites.ts";
+import { blocks, describe, latestRecords, parseJunit, runSuite, suiteFix, verdict } from "../lib/tests/suites.ts";
 import { type Span, readTimeline } from "../lib/tests/timeline.ts";
 import type { Config } from "../lib/types.ts";
 import { ledgerFile } from "../lib/observe/ledger.ts";
@@ -45,12 +45,13 @@ const XML = `<testsuites>
   </testsuite>
 </testsuites>`;
 
-test("a JUnit report gives each test's name, file, time and whether it failed", () => {
+test("a JUnit report gives each test's name, file, time, and whether it failed or was skipped", () => {
   assert.deepEqual(parseJunit(XML), [
-    { name: "review.spec.ts > approve all & send", file: "e2e/review.spec.ts", ms: 2500, failed: false, message: "" },
-    { name: "review.spec.ts > loads", file: null, ms: 400, failed: false, message: "" },
-    { name: "status.test.ts > maps words", file: null, ms: 10, failed: true, message: "x" },
+    { name: "review.spec.ts > approve all & send", file: "e2e/review.spec.ts", ms: 2500, failed: false, skipped: false, message: "" },
+    { name: "review.spec.ts > loads", file: null, ms: 400, failed: false, skipped: false, message: "" },
+    { name: "status.test.ts > maps words", file: null, ms: 10, failed: true, skipped: false, message: "x" },
   ]);
+  assert.equal(parseJunit('<testcase name="s" file="e2e/s.spec.ts"><skipped/></testcase>')[0].skipped, true);
 });
 
 test("a run is recorded with its wall time and slowest tests; over the soft line passes, and over the hard line, failed or unmeasured does not", async () => {
@@ -71,6 +72,17 @@ test("a run is recorded with its wall time and slowest tests; over the soft line
   assert.equal(verdict({ ...r, wallMs: 61_000, hardBudgetMs: undefined }), "over-hard-budget", "a record from before the hard line held its suite to its one budget");
   assert.equal(verdict(await runSuite(repo, cfg, "e2e")), "unmeasured");
   assert.equal(verdict(await runSuite(repo, { ...cfg, commands: { test: suiteCommand("out/junit.xml", XML) } }, "test")), "failed");
+});
+
+test("a run that fails before any test runs did not run: its setup is named, with the run's last lines", async () => {
+  const repo = gitRepo();
+  const setupFails = [process.execPath, "-e", "console.log('building'); console.error('Error: DATABASE_URL is required'); process.exit(1)"];
+  const cfg: Config = { commands: { e2e: setupFails }, tests: { suites: { e2e: { junit: "out/e2e.xml" } } } };
+  const r = await runSuite(repo, cfg, "e2e", undefined, "stderr");
+  assert.deepEqual([verdict(r), blocks(r)], ["did-not-run", true]);
+  assert.match(describe(r), /the run exited 1 before any test ran, so its setup failed: the build, the server or the database lease; its last lines:\n    building\n    Error: DATABASE_URL is required/);
+  assert.equal(suiteFix(r), "fix the e2e run's setup, which stopped it before any test ran; its last lines say where");
+  assert.equal(verdict({ ...r, tests: 4, failures: 1 }), "failed", "a run whose tests ran and failed is a failure");
 });
 
 test("the CLI passes a suite over its soft line and records it for the optimizer, and fails one over its hard line", () => {

@@ -91,3 +91,18 @@ test("a changed unit test is timed by running only it through the unit suite's c
   assert.match(f.message, /^the change's own 1 test runs took 12\.0s of slot time/);
   assert.match(f.message, /maps \(lib\/map\.test\.ts\)/);
 });
+
+test("a file no test ran in costs nothing: a helper the unit runner's config leaves out, and a spec a passing run skipped", async () => {
+  // The e2e runner times a.spec.ts and reports skip.spec.ts's only test as skipped.
+  const e2e = [process.execPath, "-e", `const fs=require("fs");fs.mkdirSync("out",{recursive:true});fs.writeFileSync("out/e2e.xml",'<testsuites><testcase name="t" file="e2e/a.spec.ts"/><testcase name="s" file="e2e/skip.spec.ts"><skipped/></testcase></testsuites>');fs.appendFileSync(process.env.GROUNDWORK_TIMELINE,JSON.stringify({name:"t",cat:"test",start:0,end:1000,file:"e2e/a.spec.ts"})+"\\n");`];
+  const cfg: Config = { commands: { e2e: ["true"], test: ["true"] }, tests: { changeBudgetSec: 10, suites: { e2e: { junit: "out/e2e.xml", files: e2e }, test: { junit: "out/unit.xml" } } } };
+  const r = repo(cfg);
+  fs.writeFileSync(path.join(r, "package.json"), JSON.stringify({ devDependencies: { jest: "29" }, scripts: { test: "jest" } }));
+  fs.writeFileSync(path.join(r, "jest.config.js"), "module.exports = { testMatch: ['**/*.test.ts'] };\n");
+  fs.mkdirSync(path.join(r, "__tests__/db"), { recursive: true });
+  fs.writeFileSync(path.join(r, "__tests__/db/probe-env.ts"), "export const probe = 1;\n");
+  fs.writeFileSync(path.join(r, "e2e/skip.spec.ts"), "test.skip('s', async () => {});\n");
+  fs.appendFileSync(path.join(r, "e2e/a.spec.ts"), "test('new', async () => {});\n");
+  const rep = await check(r, cfg);
+  assert.deepEqual([rep.steps[0].ok, rep.steps[0].skipped, failures(rep)], [true, undefined, []], JSON.stringify(rep.steps[0]));
+});

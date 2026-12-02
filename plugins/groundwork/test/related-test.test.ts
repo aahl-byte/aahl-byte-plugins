@@ -109,3 +109,16 @@ test("route patterns match whole segments: * one, ** any number including none, 
   assert.ok(!routeMatches("/sr/[sr_id]/info", "/sr/*"));
   assert.ok(!routeMatches("/sr/[sr_id]/info", "/sr/[id]/info"));
 });
+
+test("no runtime test is asked for a runner's config or a module of types alone; a module with one value still needs one", async () => {
+  const repo = nextRepo({});
+  write(repo, {
+    "jest.config.ts": "export default { testMatch: ['**/*.test.ts'] };\n",
+    "lib/types/attention.ts": 'import type { Row } from "../row";\nexport interface Attention { id: string }\nexport type Level = "low" | "high";\nexport type { Row };\n',
+  });
+  const r = await check(repo, {});
+  assert.deepEqual([r.ok, r.steps[0].skipped], [true, "no runtime test proves jest.config.ts, lib/types/attention.ts: runner configs and type-only modules are proven by running the tests and by typecheck"]);
+
+  write(repo, { "lib/types/attention.ts": 'export interface Attention { id: string }\nexport const LEVELS = ["low", "high"];\n' });
+  assert.deepEqual(failures(await check(repo, {})).map((f) => f.file), ["lib/types/attention.ts"]);
+});

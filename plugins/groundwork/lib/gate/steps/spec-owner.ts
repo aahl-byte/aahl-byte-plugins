@@ -2,10 +2,22 @@
 import fs from "node:fs";
 import path from "node:path";
 import { repoFiles } from "../../diff.ts";
+import { testGlobs } from "../test-files.ts";
+import type { Config } from "../../types.ts";
 import type { Failure } from "../check.ts";
 import type { StepContext, StepOutcome } from "./index.ts";
 
 const DEFAULT_SPECS = ["specs/**/*.md"];
+/** Prose for agents and readers, which describes no behavior a spec owns. */
+const PROSE = ["**/CLAUDE.md", "**/AGENTS.md", "**/README.md"];
+
+/**
+ * The files no spec owns: gate.specOwner.exclude, else tests, the e2e specs and prose for agents and readers, since
+ * changing them alters no behavior a spec describes.
+ */
+export function unowned(cfg: Config): string[] {
+  return cfg.gate?.specOwner?.exclude ?? [...testGlobs(cfg), `${(cfg.e2e?.specDir ?? "e2e").replace(/\/$/, "")}/**`, ...PROSE];
+}
 
 /** A spec file and the globs its frontmatter `sources:` lists. */
 interface Spec {
@@ -18,7 +30,8 @@ export async function specOwner({ checkout, cfg, change }: StepContext): Promise
   const isSpec = (f: string) => specGlobs.some((g) => path.matchesGlob(f, g));
   const specs = repoFiles(checkout).filter(isSpec).map((file) => ({ file, sources: sourcesOf(path.join(checkout, file)) }));
   const changed = new Set(change.files);
-  const code = change.files.filter((f) => !isSpec(f));
+  const exclude = unowned(cfg);
+  const code = change.files.filter((f) => !isSpec(f) && !exclude.some((g) => path.matchesGlob(f, g)));
   if (!code.length) return { skipped: "no changed file a spec could own" };
 
   // A spec that owns several changed files fails once, naming them all.

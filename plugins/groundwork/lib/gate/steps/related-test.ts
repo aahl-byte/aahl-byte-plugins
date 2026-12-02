@@ -5,11 +5,14 @@ import path from "node:path";
 import type { Failure } from "../check.ts";
 import { changeGraph, importersOf, isCode } from "../imports.ts";
 import { fileMatcher, testGlobs } from "../test-files.ts";
+import { isTypeOnly } from "../exports.ts";
 import type { ChangeStep } from "./index.ts";
 import type { Change } from "../../diff.ts";
 import type { Config } from "../../types.ts";
 
 const DEFAULT_SOURCES = ["**"];
+/** The test runners' own configs, which only running the tests proves. */
+const RUNNER_CONFIGS = ["**/{jest,vitest,playwright}.config.{ts,mts,cts,js,mjs,cjs}", "**/*.d.ts"];
 const DEFAULT_DEPTH = 2;
 /** How many of a file's routes a failure names. */
 const ROUTES_NAMED = 3;
@@ -32,8 +35,12 @@ export const relatedTest: ChangeStep = async ({ checkout, cfg, change }) => {
   const settings = cfg.gate?.relatedTest ?? {};
   const isTest = fileMatcher(testGlobs(cfg));
   const isSource = fileMatcher(settings.sources ?? DEFAULT_SOURCES);
-  const sources = change.files.filter((f) => isCode(f) && isSource(f) && !isTest(f) && fs.existsSync(path.join(checkout, f)));
-  if (!sources.length) return { skipped: "no changed source file" };
+  const isRunnerConfig = fileMatcher(RUNNER_CONFIGS);
+  const code = change.files.filter((f) => isCode(f) && isSource(f) && !isTest(f) && fs.existsSync(path.join(checkout, f)));
+  // No runtime test can prove a runner's config or a module of types alone; running the tests and typecheck do.
+  const unprovable = code.filter((f) => isRunnerConfig(f) || isTypeOnly(fs.readFileSync(path.join(checkout, f), "utf8"), f));
+  const sources = code.filter((f) => !unprovable.includes(f));
+  if (!sources.length) return { skipped: unprovable.length ? `no runtime test proves ${unprovable.join(", ")}: runner configs and type-only modules are proven by running the tests and by typecheck` : "no changed source file" };
   const graph = changeGraph(checkout, change);
   const depth = settings.depth ?? DEFAULT_DEPTH;
   const mappingsOf = routeMappings(settings.routes ?? {}, [...graph.files]);

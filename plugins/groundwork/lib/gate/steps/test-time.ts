@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { git } from "../../checkout.ts";
 import type { AddedLine } from "../../diff.ts";
-import { filesCommand, latestAt, runSuite, suiteNames, type SuiteRecord } from "../../tests/suites.ts";
+import { filesCommand, latestAt, parseJunit, runSuite, suiteNames, type SuiteRecord } from "../../tests/suites.ts";
+import { unitRunnerRuns } from "../../adopt/assess.ts";
 import { readTimeline, type Span } from "../../tests/timeline.ts";
 import type { Config, SuiteName } from "../../types.ts";
 import type { Failure } from "../check.ts";
@@ -28,8 +29,11 @@ export async function testTime({ checkout, cfg, change, opts }: StepContext): Pr
   // isn't configured is run by nothing, so it costs nothing.
   const configured = suiteNames(cfg);
   const owner = (f: string): SuiteName => (inSpecDir(cfg, f) ? "e2e" : "test");
+  // A file under a test folder that the unit runner's own config leaves out, such as a helper, runs no test.
+  const unitRuns = unitRunnerRuns(checkout);
+  const runs = (f: string) => owner(f) !== "test" || !unitRuns || unitRuns(f);
   const bySuite = new Map<SuiteName, string[]>();
-  for (const f of files) if (configured.includes(owner(f))) bySuite.set(owner(f), [...(bySuite.get(owner(f)) ?? []), f]);
+  for (const f of files.filter(runs)) if (configured.includes(owner(f))) bySuite.set(owner(f), [...(bySuite.get(owner(f)) ?? []), f]);
 
   const timed: Timed[] = [];
   const unmeasured: Failure[] = [];
@@ -82,9 +86,24 @@ async function timeFiles({ checkout, cfg, suite, files, head, output }: { checko
     if (!record) return { unmeasured: `no ${suite} run at ${head} timed ${files.join(", ")}`, fix: `${fixCommand}, or run groundwork tests run ${suite} at this commit` };
   }
   const spans = readTimeline(path.join(record.runDir, "timeline.jsonl")).filter((s) => s.cat === "test" || s.cat === "step");
-  const untimed = files.filter((f) => !spans.some((s) => s.cat === "test" && s.file && samePath(s.file, f)));
+  // A file the passing run's JUnit report shows no test run in, as for a spec its tests skip, costs nothing.
+  const ranNothing = ranNoTest(record, cfg, suite);
+  const untimed = files.filter((f) => !spans.some((s) => s.cat === "test" && s.file && samePath(s.file, f)) && !ranNothing(f));
   if (untimed.length) return { unmeasured: `the ${suite} run at ${head} timed no test in ${untimed.join(", ")}`, fix: `check the ${suite} runner loads groundwork's timeline reporter (.groundwork/timing/), and that ${untimed.join(", ")} hold tests it runs` };
   return spans;
+}
+
+/**
+ * Whether a passing run ran no test in a file, read from its JUnit report; never, when the run failed or its report
+ * names no files, since then nothing shows the file ran nothing.
+ */
+function ranNoTest(record: SuiteRecord, cfg: Config, suite: SuiteName): (file: string) => boolean {
+  const junit = cfg.tests?.suites?.[suite]?.junit;
+  const copy = junit ? path.join(record.runDir, path.basename(junit)) : "";
+  if (record.exit !== 0 || !copy || !fs.existsSync(copy)) return () => false;
+  const cases = parseJunit(fs.readFileSync(copy, "utf8"));
+  if (!cases.some((c) => c.file)) return () => false;
+  return (file) => !cases.some((c) => c.file && samePath(c.file, file) && !c.skipped);
 }
 
 const inSpecDir = (cfg: Config, file: string) => file.startsWith(`${(cfg.e2e?.specDir ?? "e2e").replace(/\/$/, "")}/`);

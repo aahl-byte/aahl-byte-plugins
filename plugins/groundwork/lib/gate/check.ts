@@ -5,12 +5,12 @@ import { git } from "../checkout.ts";
 import { readChange, type Change } from "../diff.ts";
 import { CHANGE_STEPS, type StepOutcome } from "./steps/index.ts";
 import { gateEnv, PLUGIN, tail } from "../rh.ts";
-import { violations } from "../rules/evaluate.ts";
+import { missingScript, violations } from "../rules/evaluate.ts";
 import { baselinedIds, ratchetStatus } from "../rules/ratchet.ts";
 import { loadRules, type Registry } from "../rules/registry.ts";
 import { runProgram } from "../sessions.ts";
 import { checkGuards } from "../tests/guards.ts";
-import { blocks, describe, filesCommand, overSoftBudget, runSuite, verdict } from "../tests/suites.ts";
+import { blocks, describe, filesCommand, overSoftBudget, runSuite, suiteFix, verdict } from "../tests/suites.ts";
 import { specsReached } from "./steps/related-test.ts";
 import { observeOverBudget } from "../tests/observe.ts";
 import { HEAVY, underLock } from "../lock.ts";
@@ -142,10 +142,18 @@ async function ruleStep(step: GateStep, checkout: string, cfg: Config, change: C
   const baselined = baselinedIds(checkout, cfg);
   const scope = { checkout, root: checkout, files: change.files, lines: change.added, wholeFiles: false };
   const found: Failure[] = [];
+  const notInForce: string[] = [];
   for (const rule of registry.rules.filter((r) => !baselined.has(r.id))) {
+    const missing = missingScript(rule, checkout);
+    if (missing) {
+      notInForce.push(`${rule.id} runs ${missing}, which this checkout lacks`);
+      continue;
+    }
     for (const v of await violations(rule, scope)) found.push({ rule: v.rule, file: v.file, line: v.line, message: v.message, fix: rule.fix });
   }
-  return [...problems, ...found];
+  const failures = [...problems, ...found];
+  if (!failures.length && notInForce.length) return { skipped: `not in force here: ${notInForce.join("; ")}` };
+  return failures;
 }
 
 async function ratchetFailures(checkout: string, cfg: Config, registry: Registry, base: string): Promise<StepOutcome> {
@@ -208,8 +216,7 @@ async function suiteStep(suite: SuiteName, checkout: string, cfg: Config, opts: 
   if (v === "over-hard-budget") observeOverBudget(checkout, record, "hard");
   else if (overSoftBudget(record)) observeOverBudget(checkout, record, "soft");
   if (!blocks(record)) return [];
-  const fix = v === "over-hard-budget" ? "bring the suite back inside its hard line; groundwork tests profile shows where the time went" : `fix the failing ${suite} tests`;
-  return [{ rule: suite === "test" ? "tests-test" : "tests-e2e", ...(record.slowest[0]?.file ? { file: record.slowest[0].file } : {}), message: describe(record), fix }];
+  return [{ rule: suite === "test" ? "tests-test" : "tests-e2e", ...(record.slowest[0]?.file ? { file: record.slowest[0].file } : {}), message: describe(record), fix: suiteFix(record) }];
 }
 
 /**
@@ -222,7 +229,7 @@ async function e2eStep(checkout: string, cfg: Config, change: Change, opts: Chec
   if (cfg.tests?.suites?.e2e && filesCommand(cfg, "e2e")) {
     const record = await runSuite(checkout, cfg, "e2e", undefined, opts.output ?? "stdout", { files: specs });
     if (!blocks(record)) return [];
-    return [{ rule: "tests-e2e", ...(record.failed?.[0]?.file ? { file: record.failed[0].file } : {}), message: `${specs.length} spec${specs.length === 1 ? "" : "s"} the change reaches: ${describe(record)}`, fix: "fix the failing e2e tests" }];
+    return [{ rule: "tests-e2e", ...(record.failed?.[0]?.file ? { file: record.failed[0].file } : {}), message: `${specs.length} spec${specs.length === 1 ? "" : "s"} the change reaches: ${describe(record)}`, fix: suiteFix(record) }];
   }
   const argv = cfg.commands?.e2e;
   if (!argv?.length) return [{ rule: "e2e", message: "gate.steps names e2e but commands.e2e is not set", fix: "add commands.e2e, or tests.suites.e2e.files for a command that runs the specs appended to it" }];
