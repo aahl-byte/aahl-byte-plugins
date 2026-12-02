@@ -190,6 +190,7 @@ async function prepare(opts: HarnessOptions, io: Io) {
 export const harness: Harness<OptimizeParams> = {
   name: "optimize",
   command: "groundwork tests optimize",
+  background: true,
   usage: "make a suite faster on a test-only branch, each change proven, measured and audited",
   list: { flag: "--candidates", does: "try only these candidate ids, in the round's own order" },
   args: "<suite>",

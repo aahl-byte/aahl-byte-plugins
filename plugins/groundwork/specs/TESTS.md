@@ -98,7 +98,10 @@ it ends, and exits with the command's code.
 
 The `heavy` lock is taken alone by a full run of a suite whose `tests.suites.<suite>.heavy` is true, by
 `check --pre-push` for the whole gate, and by `tests run --exclusive`, the optimizer's measured runs,
-which add `--polite` since they are background work. Check's CPU-heavy steps, other suite runs, builds
+which add `--polite` since they are background work. groundwork's own improvement loops (tune, cleanup,
+the optimizer, the fleet round and review) are background harnesses: they run with `GROUNDWORK_POLITE=1`,
+so every exclusive take beneath them, a heavy suite or a pre-push gate inside their gate included, is
+polite, and a ticket's gate or E2E never queues behind them. Check's CPU-heavy steps, other suite runs, builds
 on a cache miss, and agent-tools' Test, E2E and Capture hold it shared.
 
 ## Timelines

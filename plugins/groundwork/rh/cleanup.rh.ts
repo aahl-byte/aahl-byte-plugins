@@ -110,6 +110,7 @@ export const harness: Harness = {
   name: "cleanup",
   usage: "report, triage, and one fresh cleaner and evaluator per real item",
   list: { flag: "--items", does: "clean only these triaged-real ids, in this order" },
+  background: true,
   prepare,
   run: cleanup,
 };

@@ -70,6 +70,7 @@ these exports; each changes only with a note in this section.
 | `AskSpec.addDirs`, `AskSpec.accept` | `lib/types.ts` | folders a session may use beside its cwd and the round folder; an `accept` that may be async, so a check that runs a program goes through `io` and its timeouts |
 | `Asked.session`, `Asked.attempts` | `lib/types.ts` | the session that gave the answer and every session the ask ran, each a `SessionSummary` with its cost, time, token `usage` and `log` path |
 | `rh.inNamedWorktree(name, log, fn)` | the `rh` a round is given | an item in the worktree called `name`, made when missing and never removed, so a later round or stage resumes it; `wt gc` collects it once merged or idle |
+| `Harness.background` | `lib/types.ts` | marks a harness as background work: it runs with `GROUNDWORK_POLITE=1`, so every exclusive lock beneath it yields to other work; leave it off for ticket work that must keep its priority |
 | `Harness.briefs` | `lib/types.ts` | a folder of the harness's own briefs; a session's `meta.brief` is looked up there first, then in groundwork's `briefs/` |
 | `runCheck`, `CheckReport`, `CHECK_VERSION` | `lib/gate/check.ts` | the gate in process, with the report above |
 | `projectKey`, `projectDir`, `storePath` | `lib/store.ts` | the project store |

@@ -85,6 +85,7 @@ export const harness: Harness = {
   name: "tune",
   usage: "turn each mistake class seen twice into a fix proven on the real violation",
   list: { flag: "--classes", does: "build only these classes, in this order" },
+  background: true,
   prepare,
   run: tune,
 };

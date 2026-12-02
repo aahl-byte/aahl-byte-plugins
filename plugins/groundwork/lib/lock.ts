@@ -138,9 +138,14 @@ function hold(file: string, mode: LockMode): { held: Promise<Hold>; child: Child
  * Runs `command` holding the named lock in `mode` and returns its exit code. A process already holding enough of it
  * runs the command straight away; one holding it shared can't take it exclusively. A busy lock prints who holds it,
  * lists this process as a waiter, and blocks; the wait goes on the run's timeline, when there is one. A polite
- * exclusive taker skips the turnstile, so it waits for a gap and never holds up shared takers behind it.
+ * exclusive taker, asked for or under a background harness's GROUNDWORK_POLITE, skips the turnstile, so it waits for a
+ * gap and never holds up shared takers behind it.
  */
-export async function runLocked(name: string, command: string[], { waitMsg, shared = false, polite = false }: { waitMsg?: string; shared?: boolean; polite?: boolean } = {}): Promise<number> {
+/** Set by a background harness, such as tune or cleanup: every exclusive take beneath it is polite. */
+export const POLITE_ENV = "GROUNDWORK_POLITE";
+
+export async function runLocked(name: string, command: string[], { waitMsg, shared = false, polite: politeAsked = false }: { waitMsg?: string; shared?: boolean; polite?: boolean } = {}): Promise<number> {
+  const polite = politeAsked || process.env[POLITE_ENV] === "1";
   if (!NAME.test(name)) throw new Error(`a lock name is lowercase letters, digits and dashes, not ${name}`);
   if (!command.length) throw new Error("name the command to run after --");
   const mode: LockMode = shared ? "shared" : "exclusive";

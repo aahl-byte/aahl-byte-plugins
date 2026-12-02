@@ -76,6 +76,7 @@ export const harness: Harness<ReviewParams> = {
   list: { flag: "--prs", does: "more PRs to review, as numbers or URLs" },
   args: "<pr> [<pr> ...]",
   flags: { kind: { type: "string", does: "the kind of change, whose review mode applies, such as optimize (default: pr)" } },
+  background: true,
   prepare,
   run: reviewPrs,
   exitCode: (lines) => (lines.every((l) => l.outcome === "approved" || l.outcome === "merged") ? 0 : 1),

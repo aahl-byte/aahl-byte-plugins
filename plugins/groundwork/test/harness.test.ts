@@ -145,3 +145,18 @@ test("the help names the shared flags and the harness's own list flag", () => {
   assert.match(help, /--round .*resumes from its cache\.json/);
   assert.match(help, /--items {4}only these/);
 });
+
+test("a background harness runs with GROUNDWORK_POLITE set, so its exclusive locks yield, and puts the env back after; another doesn't set it", async () => {
+  const w = world();
+  const seen: (string | undefined)[] = [];
+  const looking: Harness["run"] = async () => (seen.push(process.env.GROUNDWORK_POLITE), []);
+  await runHarness(w.harness(looking, { background: true }), { repo: w.repo }, w.io);
+  await runHarness(w.harness(looking), { repo: w.repo }, w.io);
+  assert.deepEqual([...seen, process.env.GROUNDWORK_POLITE], ["1", undefined, undefined]);
+  const { harness: tune } = await import("../rh/tune.rh.ts");
+  const { harness: cleanup } = await import("../rh/cleanup.rh.ts");
+  const { harness: optimize } = await import("../rh/optimize.rh.ts");
+  const { harness: fleet } = await import("../rh/fleet.rh.ts");
+  const { harness: review } = await import("../rh/review.rh.ts");
+  assert.deepEqual([tune, cleanup, optimize, fleet, review].map((h) => h.background), [true, true, true, true, true]);
+});

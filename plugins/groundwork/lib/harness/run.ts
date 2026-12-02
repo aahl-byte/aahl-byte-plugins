@@ -6,6 +6,7 @@ import { inNamedWorktree, inWorktree } from "./worktree.ts";
 import { worktrees } from "../rh.ts";
 import { storePath } from "../store.ts";
 import { runProgram, runSession } from "../sessions.ts";
+import { POLITE_ENV } from "../lock.ts";
 import type { Config, Harness, HarnessOptions, Io, Records, Rh, RoundParams, RunLine } from "../types.ts";
 
 /** The real world: programs, sessions, the clock and the log. Tests pass their own. */
@@ -93,6 +94,14 @@ export async function runHarness<P extends RoundParams>(def: Harness<P>, opts: H
   const round = opts.round ?? nextRound(root);
   const rec = roundRecords(root, round);
   const rh = makeRh({ io, cfg, rec, repo: opts.repo, round, base, keep: Boolean(opts.keep), briefs: def.briefs ? [def.briefs] : [] });
-  const lines = await def.run(rh, params as unknown as P);
-  return { roundDir: rec.dir, lines };
+  // Background work yields the machine: every exclusive lock its gates, suites and sessions take waits for a gap.
+  const was = process.env[POLITE_ENV];
+  if (def.background) process.env[POLITE_ENV] = "1";
+  try {
+    const lines = await def.run(rh, params as unknown as P);
+    return { roundDir: rec.dir, lines };
+  } finally {
+    if (was === undefined) delete process.env[POLITE_ENV];
+    else process.env[POLITE_ENV] = was;
+  }
 }

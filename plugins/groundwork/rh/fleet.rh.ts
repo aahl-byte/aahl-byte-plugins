@@ -140,6 +140,7 @@ export const harness: Harness<FleetParams> = {
   command: "groundwork fleet tune",
   usage: "class every repo's misses with an owner, and route each class to its repo, the pipeline or groundwork",
   list: { flag: "--classes", does: "route only these classes, in this order" },
+  background: true,
   prepare,
   run: fleet,
 };

@@ -425,6 +425,8 @@ export interface Harness<P extends RoundParams = RoundParams> {
   args?: string;
   /** a folder of the harness's own briefs, searched before groundwork's */
   briefs?: string;
+  /** background work, such as groundwork's own improvement loops: every exclusive take of a lock beneath it is polite */
+  background?: boolean;
   prepare(opts: HarnessOptions, io: Io): Promise<P & { cfg: Config; base: string }>;
   /** Runs the round and returns the latest line of every item. */
   run(rh: Rh, params: P): Promise<RunLine[]>;
