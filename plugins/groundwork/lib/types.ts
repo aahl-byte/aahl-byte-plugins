@@ -127,7 +127,8 @@ export interface TestsConfig {
   budgetSec?: number;
   /** heavy: the suite saturates the machine, so it runs holding the machine-wide "heavy" lock */
   suites?: Partial<Record<SuiteName, { junit: string; budgetSec?: number; heavy?: boolean }>>;
-  build?: { command: string[]; out: string; inputs: string[]; env?: Record<string, string> };
+  /** unshared: entries of `out` each checkout keeps as its own rather than linking from the cache, ["cache"] by default */
+  build?: { command: string[]; out: string; inputs: string[]; env?: Record<string, string>; unshared?: string[] };
   db?: {
     /** prints the lease as one JSON object; {pid} and {prepareKey} are filled in */
     acquire: string[];

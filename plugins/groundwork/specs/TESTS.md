@@ -53,10 +53,20 @@ JUnit report. Records go to the project store's `timings/<suite>.jsonl`, so ever
 worktree's runs land in one place: when, the branch and commit, wall time, test and failure counts,
 and the ten slowest tests.
 
-`tests build` hashes the tracked and changed files under `inputs`. A hit links `out` to the cached
-build in the main checkout's `.groundwork/cache/builds/` (git-ignored), which stays in the repo's tree so a built server
-still finds the repo's `node_modules` by walking up; a miss runs the command once and moves
-its output there. The database pool's `acquire` prints JSON; `env` maps its fields into the names
+`tests build` hashes the tracked and changed files under `inputs`. A hit links the cached build in
+the main checkout's `.groundwork/cache/builds/` (git-ignored) into `out`, which stays in the repo's
+tree so a built server still finds the repo's `node_modules` by walking up; a miss runs the command
+once and moves its output there.
+
+- **`out` is a real folder of links,** one per entry of the cached build, never a link to the build
+  itself. A build run straight in the checkout, such as `next build`, empties `out` by removing those
+  links, so it can't reach the cached files another checkout links.
+- **`tests.build.unshared`** names the entries each checkout keeps as its own, `["cache"]` by
+  default: Next's build cache stays per checkout and is never cached.
+- **A cached build proves it is whole** with a `.groundwork-build.json` naming its fingerprint and
+  entries, written once the build is in place. A hit whose sentinel is missing or wrong, or that lost
+  an entry, is renamed `<fingerprint>.corrupt-<UTC time>` and built again; the newest two set aside
+  are kept for a look. The database pool's `acquire` prints JSON; `env` maps its fields into the names
 the repo reads, and `prepareInputs` hashes into `{prepareKey}` so a prepared base is rebuilt only
 when what it reads changes.
 

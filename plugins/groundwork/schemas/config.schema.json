@@ -168,9 +168,14 @@
               "additionalProperties": {
                 "type": "string"
               }
+            },
+            "unshared": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "entries of `out` each checkout keeps as its own rather than linking from the cache; [\"cache\"] by default, Next's build cache"
             }
           },
-          "description": "One build per fingerprint of `inputs`, cached in the main checkout and linked at `out`."
+          "description": "One build per fingerprint of `inputs`, cached in the main checkout; `out` is a folder of links to the cached build's entries."
         },
         "db": {
           "type": "object",

@@ -128,7 +128,8 @@ test("the build is made once per fingerprint and linked into every checkout afte
 
   const first = ensureBuild(repo, build);
   assert.equal(first.hit, false);
-  assert.ok(fs.lstatSync(path.join(repo, "dist")).isSymbolicLink());
+  assert.ok(fs.lstatSync(path.join(repo, "dist")).isDirectory(), "out is a real folder");
+  assert.ok(fs.lstatSync(path.join(repo, "dist/out.txt")).isSymbolicLink(), "of links to the cached entries");
   const second = ensureBuild(repo, build);
   assert.deepEqual([second.hit, second.dir], [true, first.dir]);
   assert.equal(fs.readFileSync(path.join(repo, "builds.log"), "utf8"), "x");
@@ -136,6 +137,39 @@ test("the build is made once per fingerprint and linked into every checkout afte
   write(repo, "src/a.ts", "export const a = 2;");
   assert.notEqual(fingerprint(repo, ["src"], command), first.fingerprint);
   assert.equal(ensureBuild(repo, build).hit, false);
+});
+
+test("a build run straight in a linked checkout empties its own links and never the cached build, and each checkout keeps its cache folder", () => {
+  const repo = gitRepo();
+  write(repo, "src/a.ts", "export const a = 1;");
+  const command = [process.execPath, "-e", `const fs=require("fs");fs.mkdirSync("dist/server",{recursive:true});fs.mkdirSync("dist/cache",{recursive:true});fs.writeFileSync("dist/BUILD_ID","1");fs.writeFileSync("dist/server/page.js","p");fs.writeFileSync("dist/cache/w.pack","own")`];
+  const build = { command, out: "dist", inputs: ["src"] };
+  const { dir } = ensureBuild(repo, build);
+  assert.deepEqual(fs.readdirSync(dir).sort(), [".groundwork-build.json", "BUILD_ID", "server"], "the checkout's cache folder is not shared");
+  assert.equal(fs.readFileSync(path.join(repo, "dist/cache/w.pack"), "utf8"), "own");
+
+  // What next build does first: delete every entry of distDir but cache, without following links.
+  for (const e of fs.readdirSync(path.join(repo, "dist"), { withFileTypes: true })) if (e.name !== "cache") fs.unlinkSync(path.join(repo, "dist", e.name));
+  assert.deepEqual(fs.readdirSync(dir).sort(), [".groundwork-build.json", "BUILD_ID", "server"]);
+  assert.equal(ensureBuild(repo, build).hit, true);
+});
+
+test("a cached build that lost an entry, or never said it was whole, is set aside and built again", () => {
+  const repo = gitRepo();
+  write(repo, "src/a.ts", "export const a = 1;");
+  const command = [process.execPath, "-e", `const fs=require("fs");fs.mkdirSync("dist");fs.writeFileSync("dist/BUILD_ID","1");fs.appendFileSync("builds.log","x")`];
+  const build = { command, out: "dist", inputs: ["src"] };
+  const { dir } = ensureBuild(repo, build);
+  fs.rmSync(path.join(dir, "BUILD_ID"));
+  const lines: string[] = [];
+  const again = ensureBuild(repo, build, (l) => lines.push(l));
+  assert.equal(again.hit, false);
+  assert.match(lines[0], /the cached build lost BUILD_ID; moved it to .*\.corrupt-\d{8}T\d{6}Z and building again/);
+  assert.ok(fs.existsSync(path.join(dir, "BUILD_ID")));
+
+  fs.rmSync(path.join(dir, ".groundwork-build.json"));
+  assert.equal(ensureBuild(repo, build).hit, false, "a build cached before the sentinel existed is not trusted");
+  assert.equal(fs.readFileSync(path.join(repo, "builds.log"), "utf8"), "xxx");
 });
 
 test("a build moves into a cache on another filesystem by copying it", () => {
