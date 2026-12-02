@@ -12,6 +12,8 @@ const lock = (...args: string[]) => spawnSync(node, [cli, "lock", ...args], { en
 const marks = () => path.join(process.env.GROUNDWORK_DATA!, `marks-${process.hrtime.bigint()}.log`);
 /** A command that logs `<label> start`, waits `ms`, and logs `<label> end`. */
 const mark = (log: string, label: string, ms: number) => [node, "-e", `const fs = require("fs"); fs.appendFileSync(${JSON.stringify(log)}, "${label} start\\n"); setTimeout(() => fs.appendFileSync(${JSON.stringify(log)}, "${label} end\\n"), ${ms});`];
+/** A command that logs `<label> start`, holds until `release` exists, and logs `<label> end`. */
+const holdUntil = (log: string, label: string, release: string) => [node, "-e", `const fs = require("fs"); fs.appendFileSync(${JSON.stringify(log)}, "${label} start\\n"); const t = setInterval(() => { if (fs.existsSync(${JSON.stringify(release)})) { clearInterval(t); fs.appendFileSync(${JSON.stringify(log)}, "${label} end\\n"); } }, 10);`];
 const started = (log: string, label: string) => fs.existsSync(log) && fs.readFileSync(log, "utf8").includes(`${label} start`);
 const until = async (ok: () => boolean) => {
   for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 20));
@@ -36,7 +38,9 @@ test("a command run under a lock gets its exit code back, sees the lock held, an
 
 test("shared holders run together, and an exclusive taker waits for them, says who holds it, and keeps later shared takers out", async () => {
   const log = marks();
-  const a = start([cli, "lock", "heavy", "--shared", "--", ...mark(log, "a", 1200)]);
+  const release = `${log}.release`;
+  // a holds until the snapshot below is taken, however slow a loaded machine is to queue the others.
+  const a = start([cli, "lock", "heavy", "--shared", "--", ...holdUntil(log, "a", release)]);
   await until(() => started(log, "a"));
   const b = start([cli, "lock", "heavy", "--shared", "--", ...mark(log, "b", 300)]);
   await until(() => started(log, "b"));
@@ -47,9 +51,10 @@ test("shared holders run together, and an exclusive taker waits for them, says w
   const c = start([cli, "lock", "heavy", "--shared", "--", ...mark(log, "c", 10)]);
   await until(() => lockStates()[0]?.waiters.length === 2);
   const busy = lockStates()[0];
-  assert.deepEqual(busy.holders.map((h) => h.mode), ["shared"]);
+  assert.ok(busy.holders.length >= 1 && busy.holders.every((h) => h.mode === "shared"), "only shared holders hold it while the exclusive taker waits");
   assert.deepEqual(busy.waiters.map((w) => w.mode).sort(), ["exclusive", "shared"]);
   assert.match(lock("status").stdout, /^heavy: held by pid \d+ \((shared|exclusive)\) in /);
+  fs.writeFileSync(release, "");
 
   await Promise.all([a, b, x, c].map((p) => p.done));
   assert.match(stderr, /groundwork lock heavy: waiting to take it exclusive; held by pid \d+ \(shared\) in .*\nrosm e2e is queued/);

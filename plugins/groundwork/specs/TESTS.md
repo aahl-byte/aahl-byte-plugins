@@ -63,9 +63,14 @@ once and moves its output there.
   links, so it can't reach the cached files another checkout links.
 - **`tests.build.unshared`** names the entries each checkout keeps as its own, `["cache"]` by
   default: Next's build cache stays per checkout and is never cached.
-- **A cached build proves it is whole** with a `.groundwork-build.json` naming its fingerprint and
-  entries, written once the build is in place. A hit whose sentinel is missing or wrong, or that lost
-  an entry, is renamed `<fingerprint>.corrupt-<UTC time>` and built again; the newest two set aside
+- **A build's links that lead out of it are repointed** when it is cached. Next links each hashed
+  external, such as `node_modules/pg-<hash>`, relative to the checkout that built it, and a cached
+  server resolves it from the cache. Each such link leads to the same path in the main checkout, or
+  stays on the building checkout's path when the main checkout lacks it. A link within the build
+  becomes relative.
+- **A cached build proves it is whole** with a `.groundwork-build.json` naming its fingerprint,
+  entries and outward links, written once the build is in place. A hit whose sentinel is missing or
+  wrong, or that lost an entry, or whose outward link leads nowhere, is renamed `<fingerprint>.corrupt-<UTC time>` and built again; the newest two set aside
   are kept for a look. The database pool's `acquire` prints JSON; `env` maps its fields into the names
 the repo reads, and `prepareInputs` hashes into `{prepareKey}` so a prepared base is rebuilt only
 when what it reads changes.
@@ -186,7 +191,9 @@ SQL; `tests.db.options` says how the repo's acquire command takes each, such as
 `"ttl": ["--ttl", "{ttl}"]`, and a lease asking for one the config can't pass is refused.
 `tests.db.setup` makes the branch's schema part of every clone: groundwork runs it in the checkout
 before each lease that names no `--setup`, and passes the folder it prints, such as the branch's
-schema scripts in apply order, as the lease's setup. A command that prints nothing adds no setup;
+schema scripts in apply order, as the lease's setup. The same folder seeds what every clone's app
+needs to be usable, such as the e2e test user's settings, after any script that resets that data,
+so App, Capture and E2E sessions all sign in to a working account. A command that prints nothing adds no setup;
 one that fails fails the lease. Every lease takes it, whoever asks: the gate, `tests run`, `tests
 lease db` and agent-tools' database tools. A walk or a long session that makes many
 requests to a running app holds one lease by passing the pid of the process that lives as long as it.

@@ -56,6 +56,8 @@ const SENTINEL = ".groundwork-build.json";
 interface Sentinel {
   fingerprint: string;
   entries: string[];
+  /** the build's links that lead out of it, such as Next's hashed externals in node_modules, each checked on a hit */
+  links: string[];
 }
 
 /** Links `out` to the build for the current fingerprint, building it first when the cache lacks it or holds it broken. */
@@ -65,7 +67,8 @@ export function ensureBuild(checkout: string, build: BuildConfig, log: (line: st
 
 function buildOrLink(checkout: string, build: BuildConfig, log: (line: string) => void): BuildResult {
   const fp = fingerprint(checkout, build.inputs, build.command);
-  const cache = path.join(mainCheckout(checkout), BUILD_CACHE);
+  const main = mainCheckout(checkout);
+  const cache = path.join(main, BUILD_CACHE);
   const dir = path.join(cache, fp);
   const out = path.join(checkout, build.out);
   const unshared = build.unshared ?? DEFAULT_UNSHARED;
@@ -95,7 +98,8 @@ function buildOrLink(checkout: string, build: BuildConfig, log: (line: string) =
   fs.mkdirSync(staged);
   const entries = fs.readdirSync(out).filter((e) => !unshared.includes(e));
   for (const entry of entries) moveDir(path.join(out, entry), path.join(staged, entry));
-  fs.writeFileSync(path.join(staged, SENTINEL), JSON.stringify({ fingerprint: fp, entries } satisfies Sentinel));
+  const links = rerootLinks({ staged, dir, out, checkout, main });
+  fs.writeFileSync(path.join(staged, SENTINEL), JSON.stringify({ fingerprint: fp, entries, links } satisfies Sentinel));
   try {
     fs.renameSync(staged, dir);
   } catch {
@@ -125,8 +129,44 @@ function brokenBuild(dir: string, fp: string): string | null {
     return `has no ${SENTINEL}, so nothing says it is whole`;
   }
   if (sentinel.fingerprint !== fp) return `says it is ${sentinel.fingerprint}`;
+  if (!sentinel.links) return "was cached before groundwork pointed its outward links at the main checkout";
   const missing = sentinel.entries.filter((e) => !fs.existsSync(path.join(dir, e)));
-  return missing.length ? `lost ${missing.join(", ")}` : null;
+  if (missing.length) return `lost ${missing.join(", ")}`;
+  const dangling = sentinel.links.filter((l) => !fs.existsSync(path.join(dir, l)));
+  return dangling.length ? `has links that lead nowhere: ${dangling.join(", ")}` : null;
+}
+
+const inside = (p: string, dir: string): boolean => p === dir || p.startsWith(dir + path.sep);
+
+/**
+ * Repoints each link in a fresh build that led out of `out`, now moved to `staged`, so it resolves from the cache at
+ * `dir`: a link into the building checkout leads to the same path in the main checkout, where the cached build is
+ * served from and its server resolves externals, or to the building checkout's path when the main checkout lacks it.
+ * A link that stays inside the build becomes relative. Returns the outward links' paths within the build.
+ */
+function rerootLinks({ staged, dir, out, checkout, main }: { staged: string; dir: string; out: string; checkout: string; main: string }): string[] {
+  const outward: string[] = [];
+  for (const e of fs.readdirSync(staged, { recursive: true, withFileTypes: true })) {
+    if (!e.isSymbolicLink()) continue;
+    const at = path.join(e.parentPath, e.name);
+    const rel = path.relative(staged, at);
+    const built = path.join(out, rel);
+    const target = path.resolve(path.dirname(built), fs.readlinkSync(at));
+    let to: string;
+    if (inside(target, out)) {
+      to = path.relative(path.dirname(built), target);
+    } else if (inside(target, checkout)) {
+      const inMain = path.join(main, path.relative(checkout, target));
+      to = fs.existsSync(inMain) ? path.relative(path.dirname(path.join(dir, rel)), inMain) : target;
+      outward.push(rel);
+    } else {
+      outward.push(rel);
+      continue;
+    }
+    fs.unlinkSync(at);
+    fs.symlinkSync(to, at);
+  }
+  return outward;
 }
 
 /** Moves a folder, copying it when the store sits on another filesystem than the checkout. */

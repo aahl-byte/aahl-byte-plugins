@@ -207,6 +207,39 @@ test("a cached build that lost an entry, or never said it was whole, is set asid
   assert.equal(fs.readFileSync(path.join(repo, "builds.log"), "utf8"), "xxx");
 });
 
+test("a cached build's links to the building checkout's externals lead to the main checkout's, so a server served from any checkout loads them", () => {
+  const repo = gitRepo();
+  write(repo, "src/a.ts", "export const a = 1;");
+  write(repo, "node_modules/pg/index.js", "module.exports = { name: 'pg from main' };");
+  execFileSync("git", ["add", "src"], { cwd: repo });
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "src"], { cwd: repo });
+  const wt = path.join(tmpDir(), "wt");
+  execFileSync("git", ["worktree", "add", "-q", wt], { cwd: repo });
+  write(wt, "node_modules/pg/index.js", "module.exports = { name: 'pg from the worktree' };");
+  // As next build writes them: a hashed external linked relative to its own checkout, and a link inside the build.
+  const command = [
+    process.execPath,
+    "-e",
+    `const fs=require("fs");fs.mkdirSync("dist/node_modules",{recursive:true});fs.symlinkSync("../../node_modules/pg","dist/node_modules/pg-587764f7");fs.writeFileSync("dist/server.js","console.log(require('pg-587764f7').name)");fs.symlinkSync(require("path").resolve("dist/server.js"),"dist/start.js")`,
+  ];
+  const build = { command, out: "dist", inputs: ["src"] };
+
+  const { dir, hit } = ensureBuild(wt, build);
+  assert.equal(hit, false);
+  assert.equal(fs.readlinkSync(path.join(dir, "start.js")), "server.js", "a link inside the build becomes relative");
+  assert.equal(path.resolve(path.join(dir, "node_modules"), fs.readlinkSync(path.join(dir, "node_modules/pg-587764f7"))), path.join(repo, "node_modules/pg"));
+  assert.equal(ensureBuild(repo, build).hit, true);
+  for (const checkout of [wt, repo]) {
+    assert.equal(execFileSync(process.execPath, ["dist/server.js"], { cwd: checkout, encoding: "utf8" }).trim(), "pg from main");
+  }
+
+  fs.rmSync(path.join(repo, "node_modules/pg"), { recursive: true });
+  const lines: string[] = [];
+  assert.equal(ensureBuild(wt, build, (l) => lines.push(l)).hit, false);
+  assert.match(lines[0], /has links that lead nowhere: node_modules\/pg-587764f7/);
+  assert.equal(execFileSync(process.execPath, ["dist/server.js"], { cwd: wt, encoding: "utf8" }).trim(), "pg from the worktree", "with no copy in the main checkout, the link keeps the building checkout's");
+});
+
 test("a build moves into a cache on another filesystem by copying it", () => {
   const from = tmpDir();
   write(from, "out/server/page.js", "x");
