@@ -11,8 +11,8 @@ const ENV_MAP = path.join(PLUGIN_ROOT, "..", "env-map");
 const layers = JSON.parse(fs.readFileSync(path.join(ENV_MAP, "config.json"), "utf8")).layers;
 const jobs = parseResponsibilities(fs.readFileSync(path.join(ENV_MAP, "responsibilities.yaml"), "utf8"));
 
-test("the servers are dev, request, todo, jira, wt-session, explore-db, db-request and plugin-scripts", () => {
-  assert.deepEqual(serverNames(), ["db-request", "dev", "explore-db", "jira", "plugin-scripts", "request", "todo", "wt-session"]);
+test("the servers are dev, devpipe, request, todo, jira, wt-session, explore-db, db-request and plugin-scripts", () => {
+  assert.deepEqual(serverNames(), ["db-request", "dev", "devpipe", "explore-db", "jira", "plugin-scripts", "request", "todo", "wt-session"]);
 });
 
 for (const server of serverNames()) {

@@ -9,6 +9,8 @@ import { buildSpec } from "../lib/call.mjs";
 
 const WT = "/repo/.claude/worktrees/probe";
 const P = (name) => `/plugins/${name}`;
+const DEVPIPE = tmpDir();
+fs.mkdirSync(path.join(DEVPIPE, "tools"));
 
 // [server, tool, input, expected spec fields]
 const CASES = [
@@ -117,9 +119,19 @@ const CASES = [
     { program: "uv", args: ["run", "--script", `${P("research")}/scripts/pdf_to_text.py`, "--download-dir=tmp/pdfs", "--pages=1-8", "--", "https://arxiv.org/pdf/1.pdf"] },
   ],
   ["plugin-scripts", "Specs_Tree", { json: true }, { program: "python3", args: [`${P("spec-management")}/scripts/spec-tree.py`, "--json"] }],
+  [
+    "devpipe",
+    "Devpipe_Spinoff",
+    { todo: "SR-1234", from: "build", title: "stale cache", text: "the list keeps a deleted row", findings: "the fix is in the API" },
+    {
+      program: "node",
+      args: [`${DEVPIPE}/tools/spinoff.mjs`, "ask", "SR-1234", "--from=build", "--title=stale cache", "--text=the list keeps a deleted row", "--findings=the fix is in the API", `--worktree=${WT}`],
+    },
+  ],
+  ["devpipe", "Devpipe_Scout", { model: "haiku", folder: "src/lib", question: "where is the cache cleared?" }, { program: `${DEVPIPE}/tools/scout.sh`, args: ["haiku", "src/lib", "where is the cache cleared?"] }],
 ];
 
-const ctx = { ...fakeCtx({ cwd: WT }), pluginDir: P };
+const ctx = { ...fakeCtx({ cwd: WT, env: { DEVPIPE_HOME: DEVPIPE } }), pluginDir: P };
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "/bin/sh", "/bin/bash"]);
 
 async function toolsByName() {
@@ -245,4 +257,18 @@ test("E2E reads the worktree's port with the project's port command", async () =
   const spec = await buildSpec(tool, { spec: "e2e/access.spec.ts" }, { ...ctx, run: async (s) => (calls.push(s), { exit: 0, stdout: "3540\n", stderr: "" }) });
   assert.deepEqual(calls.map((c) => [c.program, c.args]), [["node", ["scripts/wt.mjs", "port", "probe"]]]);
   assert.equal(spec.env.E2E_PORT, "3540");
+});
+
+test("the devpipe tools are refused without DEVPIPE_HOME, and the scout is refused a folder outside the working directory", async () => {
+  const all = await toolsByName();
+  const scout = all.get("devpipe/Devpipe_Scout");
+  const input = { model: "haiku", folder: "src", question: "where?" };
+  await assert.rejects(buildSpec(scout, input, { ...ctx, env: {} }), /DEVPIPE_HOME is not set/);
+  await assert.rejects(buildSpec(scout, { ...input, folder: "../other" }, ctx), /outside the working directory/);
+});
+
+test("Specs_Tree runs the project's own specs command when its config has one", async () => {
+  const tool = (await toolsByName()).get("plugin-scripts/Specs_Tree");
+  const own = { ...ctx, config: { specs: ["python3", "scripts/spec-tree.py"] } };
+  assert.deepEqual((await buildSpec(tool, { json: true }, own)).args, ["scripts/spec-tree.py", "--json"]);
 });

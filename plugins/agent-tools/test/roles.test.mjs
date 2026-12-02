@@ -123,6 +123,12 @@ test("no preset grants db-request", () => {
   for (const name of roleNames()) assert.ok(!("db-request" in loadRole(name).servers), name);
 });
 
+test("each server gets the launcher's ledger, config and devpipe install by name, beside its role", async () => {
+  const env = { DEVPIPE_HOME: "/opt/devpipe", AGENT_TOOLS_LEDGER: "/tmp/ledger.jsonl", SECRET: "x" };
+  const r = await resolveRole(loadRole("dev"), { cwd: CWD, env });
+  assert.deepEqual(r.mcpServers.dev.env, { AGENT_TOOLS_LEDGER: "/tmp/ledger.jsonl", DEVPIPE_HOME: "/opt/devpipe", AGENT_TOOLS_ROLE: "dev" });
+});
+
 test("a role naming a tool its server lacks is refused", async () => {
   await assert.rejects(resolveRole({ name: "bad", builtins: [], servers: { dev: ["Deploy"] } }, { cwd: CWD }), /dev has no tool Deploy/);
 });

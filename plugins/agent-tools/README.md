@@ -36,7 +36,14 @@ The git reads are Git_Status, Git_Diff, Git_Log, Git_Show and Git_Blame. `cleanu
 
 A role is a JSON file in `roles/`. Each MCP server starts with `--only <its tools>`, so a tool the role lacks is never listed to the model.
 
-No preset includes `db-request` or `explore-db`. To grant them, add a role file naming the server, e.g. `"db-request": ["DbRequest_Status", "DbRequest_Lint"]`.
+No preset includes `db-request`, `explore-db` or `devpipe`. To grant them, add a role file naming the server, e.g. `"db-request": ["DbRequest_Status", "DbRequest_Lint"]`.
+
+### devpipe
+
+The `devpipe` server runs devpipe's own programs from the install named by `DEVPIPE_HOME`; each tool refuses with that fix when it is unset. The launcher passes `DEVPIPE_HOME`, `AGENT_TOOLS_LEDGER` and `AGENT_TOOLS_CONFIG` from its own environment to every server, so a harness sets them once on `agent-tools run`.
+
+- **Devpipe_Spinoff** reports a problem the todo doesn't cover to `tools/spinoff.mjs ask`, with the session's folder as `--worktree`, and returns the gate's reply for the agent to follow.
+- **Devpipe_Scout** runs `tools/scout.sh` on a folder inside the session's folder, with haiku or sonnet.
 
 ### Browser tools in verify
 
@@ -63,6 +70,8 @@ Each repo states its own commands in `.claude/agent-tools.json`. A worktree with
   }
 }
 ```
+
+A `specs` command, such as `["npm", "run", "specs:list"]`, is what Specs_Tree runs for the project's spec tree; without one it runs spec-management's `spec-tree.py`.
 
 `{worktree}` is the worktree folder's name and `{cwd}` its path. Test adds `--reporter=json` to the vitest command; E2E adds `--reporter=json`, the project and the spec, and sets `portEnv` to the port. Build runs `build` as written.
 

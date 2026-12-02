@@ -31,14 +31,18 @@ function playwrightServer(pluginDir, port) {
   return { type: "stdio", command: entry.command, args: [...entry.args, "--headless", "--isolated", "--allowed-origins", `http://localhost:${port}`] };
 }
 
-export async function resolveRole(role, { cwd, port, playwrightPlugin = PLAYWRIGHT_PLUGIN, node = process.execPath }) {
+/** Launcher variables each server reads, passed on by name so they reach it whatever claude hands its servers. */
+const FORWARDED_ENV = ["AGENT_TOOLS_LEDGER", "AGENT_TOOLS_CONFIG", "DEVPIPE_HOME"];
+
+export async function resolveRole(role, { cwd, port, playwrightPlugin = PLAYWRIGHT_PLUGIN, node = process.execPath, env = process.env }) {
+  const forwarded = Object.fromEntries(FORWARDED_ENV.filter((k) => env[k]).map((k) => [k, env[k]]));
   const builtins = role.builtins ?? [];
   const allowedTools = [...builtins];
   const mcpServers = {};
   for (const [server, tools] of Object.entries(role.servers ?? {})) {
     const available = new Set((await loadServer(server)).map((t) => t.name));
     for (const t of tools) if (!available.has(t)) throw new Error(`role ${role.name}: ${server} has no tool ${t}`);
-    mcpServers[server] = { type: "stdio", command: node, args: [SERVER_BIN, server, "--cwd", cwd, "--only", tools.join(",")], env: { AGENT_TOOLS_ROLE: role.name } };
+    mcpServers[server] = { type: "stdio", command: node, args: [SERVER_BIN, server, "--cwd", cwd, "--only", tools.join(",")], env: { ...forwarded, AGENT_TOOLS_ROLE: role.name } };
     allowedTools.push(...tools.map((t) => `mcp__${server}__${t}`));
   }
   let appendSystemPrompt;

@@ -25,3 +25,5 @@ read-observations: Read the ledger of misses agents made in a repo, newest first
 list-rules: List a repo's groundwork rules, each beside the enforcer that checks it.
 prove-rule: Run one groundwork rule against its fixtures and say which side was wrong when it isn't proven.
 read-ratchet: Show violation counts against the ratchet's baseline without changing it.
+report-spinoff: Report a problem a todo does not cover to devpipe's spin-off gate and return its decision.
+scout-code: Ask a cheap read-only model where something lives in a folder and return file:line pointers.
