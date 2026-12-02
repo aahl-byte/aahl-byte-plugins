@@ -37,6 +37,10 @@ tags: [adopt]
   Uncommenting it brings its own TODOs live.
 - **Init's `gate.steps` start with `rules` and `ratchet`**, then `testCost` when `tests` is on, then
   typecheck, lint and testRelated as the repo has them.
+- **A repo with no remote is local-only.** Its base is its own `main` or `master` branch, and since
+  nothing is pushed, init sets `gate.preCommit` to the gate's steps in place of `gate.prePush`.
+- **Init leaves the Stop hook off** (`hookBlocks: 0`, with a TODO to raise it to 3), so sessions in a
+  repo still settling its config aren't held by a gate nobody has seen pass.
 - **Jest's `testRelated` passes `--passWithNoTests`**, so a change no test imports passes.
   `vitest related --run` already exits 0 when it finds no related test.
 - **Assess reads the tests before anything runs:** test files per layer, e2e tests, whether each
@@ -48,10 +52,14 @@ tags: [adopt]
   environment lacks, such as `${GITHUB_TOKEN}` in `.npmrc`, and a git-ignored code file that
   tracked code imports, which a fresh worktree lacks until something generates it.
 - **Init says how to add the missing reporters** for each runner: `jest-junit` and `jest.mjs` for
-  Jest, Vitest's `junit` and `vitest.mjs`, Playwright's `junit` and `playwright.mjs`.
+  Jest, Vitest's `junit` and `vitest.mjs`, Playwright's `junit` and `playwright.mjs`. Playwright counts
+  as the repo's e2e runner only with a Playwright config beside the dependency.
 - **A TODO is settled by deleting its line.** Doctor reports the config broken while any remains.
 - **Install scaffolds four parts.** `records` adds groundwork's local records and build cache to
-  `.gitignore`; `hooks` writes the pre-push hook that runs `gate.prePush`'s suites; `rules` makes the
+  `.gitignore`; `timing` writes the span helper and the timeline reporter of each runner the repo uses;
+  `hooks` writes the pre-push hook that runs `gate.prePush`'s suites, the pre-commit hook that runs
+  `gate.preCommit` on what is staged, and the worktree hooks unless `worktrees.run.new` or
+  `worktrees.sessionHooks: false` says the repo's worktrees aren't groundwork's; `rules` makes the
   rules and baselines folders; `doors` runs `groundwork doors install`, with `--cleanup` while
   `cleanup` is on. `--part` runs one.
 - **A part whose engine is not built** is off while its section is absent and broken while it is

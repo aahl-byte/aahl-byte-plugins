@@ -47,7 +47,7 @@ export interface Call {
   program: string;
   args: string[];
   cwd?: string;
-  env?: Record<string, string>;
+  env?: Record<string, string | undefined>;
 }
 
 export type FakeRun = (program: string, args: string[], opts: RunOptions) => RunResult | Promise<RunResult>;

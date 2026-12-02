@@ -46,7 +46,8 @@ tags: [gate]
   and exports counts as red. Which files are tests is `gate.redGreen.tests` (`**/*.test.*` by default,
   never under an e2e folder), and `gate.redGreen.command` (by default `commands.testRelated`, then
   `commands.test`) gets them appended and must print Jest's or Vitest's default report; both runs take
-  every file at once. A file the runner never reports fails the step; when the unit runner's own
+  every file at once, with `AI_AGENT` and `CLAUDECODE` unset, under which Jest 30 picks a terse reporter
+  that prints no per-file lines. A file the runner never reports fails the step; when the unit runner's own
   config leaves the file out (Jest's `testMatch`, `testRegex` or `testPathIgnorePatterns`), the
   failure says so. Changes that cannot fail on the base skip it by tag, e.g. `"exempt": {
   "refactor": ["redGreen"], "foundation": ["redGreen"], "test-only": ["redGreen"] }`.

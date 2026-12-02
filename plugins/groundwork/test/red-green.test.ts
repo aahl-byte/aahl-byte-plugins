@@ -201,3 +201,24 @@ test("Vitest's report gives each file its result and each failure under its FAIL
   assert.deepEqual(runs.get("src/b.test.ts")!.failures, [{ test: undefined, lines: ['Error: Failed to resolve import "./new" from "src/b.test.ts". Does the file exist?'] }]);
   assert.deepEqual(runs.get("src/c.test.ts")!.failures, [{ test: "math > sums", lines: ["AssertionError: expected 1 to be 2"] }]);
 });
+
+test("the tests run without the agent variables, under which Jest 30 prints no PASS lines", async () => {
+  const repo = repoWithBug();
+  const runner = path.join(repo, "run-tests.mjs");
+  // Stands in for Jest 30's agent reporter: no per-file lines while an agent variable is set.
+  fs.writeFileSync(runner, `if (process.env.AI_AGENT || process.env.CLAUDECODE) process.exit(0);\n${fs.readFileSync(runner, "utf8")}`);
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "agent-aware runner");
+  fixAdd(repo);
+  writeTest(repo, "math.test.mjs", 'import { add } from "./math.mjs";', { "adds two numbers": "equal(add(1, 2), 3)" });
+  const saved = [process.env.AI_AGENT, process.env.CLAUDECODE];
+  process.env.AI_AGENT = "1";
+  process.env.CLAUDECODE = "1";
+  try {
+    assert.equal((await check(repo)).ok, true);
+  } finally {
+    [process.env.AI_AGENT, process.env.CLAUDECODE] = saved;
+    if (saved[0] === undefined) delete process.env.AI_AGENT;
+    if (saved[1] === undefined) delete process.env.CLAUDECODE;
+  }
+});

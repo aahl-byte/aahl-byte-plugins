@@ -194,11 +194,13 @@ function gateSection(a: Assessment): Section {
     ...(a.commands.lint ? ["lint"] : []),
     a.commands.testRelated ? "testRelated" : "test",
   ];
+  // A local-only repo never pushes, so its gate runs before each commit instead.
+  const hook: Field[] = a.git.remote ? (suites.length ? [{ key: "prePush", value: suites }] : []) : [{ key: "preCommit", value: steps }];
   const fields: Field[] = [
     { ...baseField(a), key: "base" },
     { key: "steps", value: steps },
-    ...(suites.length ? [{ key: "prePush", value: suites }] : []),
-    { key: "hookBlocks", value: 3 },
+    ...hook,
+    { key: "hookBlocks", value: 0, todo: "raise to 3 once check passes on the base, to hold sessions until their gate passes" },
   ];
   const script = a.existing.gate;
   if (script) {
@@ -209,9 +211,10 @@ function gateSection(a: Assessment): Section {
   return {
     key: "gate",
     about: [
-      "What the gate runs. `steps` run on changed files in `groundwork check` and the Stop hook, and",
-      "`prePush` names the suites the pre-push hook runs. After hookBlocks failed tries, the Stop hook",
-      "lets the agent stop and report what still fails.",
+      "What the gate runs. `steps` run on changed files in `groundwork check` and the Stop hook;",
+      a.git.remote ? "`prePush` names the suites the pre-push hook runs." : "`preCommit` names the steps the pre-commit hook runs on what is staged; nothing is pushed.",
+      "The Stop hook blocks a session up to hookBlocks times while its gate fails, then lets it stop",
+      "and report what still fails; 0 turns it off.",
       ...(script ? [`\`run\` replaces groundwork check with the repo's own ${script}.`] : []),
     ],
     fields,
@@ -231,7 +234,7 @@ function questionsSection(a: Assessment): Section | null {
 function baseField(a: Assessment): Omit<Field, "key"> {
   if (a.hints.base) return { value: a.hints.base };
   const [other] = a.git.otherBases;
-  if (!a.git.defaultBase) return { value: "origin/main", todo: "origin has no default branch; name the ref work branches from" };
+  if (!a.git.defaultBase) return a.git.remote ? { value: "origin/main", todo: "origin has no default branch; name the ref work branches from" } : { value: "main", todo: "the repo has no main or master branch; name the branch work branches from" };
   if (other) return { value: a.git.defaultBase, todo: `${other} also exists; keep whichever one work branches from` };
   return { value: a.git.defaultBase };
 }

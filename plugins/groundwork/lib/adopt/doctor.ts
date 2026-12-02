@@ -7,7 +7,7 @@ import { configPath, projectDir, storePath } from "../store.ts";
 import { defaultSteps } from "../gate/check.ts";
 import { rulesDir } from "../rules/registry.ts";
 import { TODO_MARK } from "./init.ts";
-import { IGNORED_IN_REPO, RECORD_FOLDERS, PRE_PUSH_RUNS, TIMING_DIR, TIMING_FILES } from "./install.ts";
+import { IGNORED_IN_REPO, RECORD_FOLDERS, PRE_COMMIT_RUNS, PRE_PUSH_RUNS, TIMING_DIR, timingFiles } from "./install.ts";
 import { verifyLease } from "../tests/db.ts";
 import { blocks, describe, latestRecords, suiteNames } from "../tests/suites.ts";
 import type { Config } from "../types.ts";
@@ -54,6 +54,7 @@ export function doctor(repo: string): DoctorReport {
     worktreesPart(repo, cfg),
     gatePart(repo, cfg),
     ...(cfg.gate?.prePush?.length ? [prePushPart(repo, cfg)] : []),
+    ...(cfg.gate?.preCommit?.length ? [preCommitPart(repo, cfg)] : []),
     ...(cfg.tests ? [timingPart(repo)] : []),
     testsPart(repo, cfg),
     ...(cfg.tests?.db ? [testDbPart(repo, cfg.tests.db)] : []),
@@ -109,6 +110,13 @@ function gatePart(repo: string, cfg: Config): PartReport {
   return on("gate", `the repo's own ${scriptOf(gate.run)}, against ${gate.base ?? "origin/main"}`);
 }
 
+/** On once the installed hook runs groundwork check --staged. */
+function preCommitPart(repo: string, cfg: Config): PartReport {
+  const file = path.join(hooksDir(repo), "pre-commit");
+  if (!fs.existsSync(file) || !fs.readFileSync(file, "utf8").includes(PRE_COMMIT_RUNS)) return broken("pre-commit hook", "run groundwork install --part hooks");
+  return on("pre-commit hook", `runs ${(cfg.gate?.preCommit ?? []).join(", ")} on what is staged`);
+}
+
 /** On once the installed hook runs groundwork check --pre-push. */
 function prePushPart(repo: string, cfg: Config): PartReport {
   const file = path.join(hooksDir(repo), "pre-push");
@@ -118,7 +126,7 @@ function prePushPart(repo: string, cfg: Config): PartReport {
 
 /** On while the span helper and timeline reporters are installed; a run's own timeline is checked under tests. */
 function timingPart(repo: string): PartReport {
-  const missing = TIMING_FILES.filter((f) => !fs.existsSync(path.join(repo, TIMING_DIR, f)));
+  const missing = timingFiles(repo).filter((f) => !fs.existsSync(path.join(repo, TIMING_DIR, f)));
   if (missing.length) return broken("timing", `${TIMING_DIR}/ lacks ${missing.join(", ")}; run groundwork install --part timing`);
   return on("timing", `reporters and span helper in ${TIMING_DIR}/`);
 }

@@ -273,3 +273,29 @@ test("new waits for the worktree lock another tool holds with flock on worktrees
   holder.kill();
   assert.ok(Date.now() - started >= 200, "the add waited for the other tool's lock");
 });
+
+test("a repo with no remote: its own main is the base, a fresh tree goes without --force, work not in main is kept, and gc collects merged trees", async () => {
+  const root = tmpDir();
+  git(root, "init", "-q", "-b", "main", "repo");
+  const repo = fs.realpathSync(path.join(root, "repo"));
+  write(repo, ".gitignore", ".claude/\n.TODO\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "init");
+  linkProject(repo, {}, `p-${path.basename(root)}`);
+  const place = placeOf(repo);
+
+  const fresh = await createTree(place, "fresh", { quiet: true });
+  assert.equal(removeTarget(place, "fresh", false).keptBranch, null, "nothing of its own, so it goes like a tree whose work is pushed");
+  assert.equal(fs.existsSync(fresh.path), false);
+
+  const work = await createTree(place, "work", { quiet: true });
+  write(work.path, "new.txt", "x");
+  git(work.path, "add", "new.txt");
+  git(work.path, "commit", "-q", "-m", "work");
+  assert.throws(() => removeTarget(place, "work", false), /1 commit\(s\) in none of main; commit them and merge them into the base/);
+
+  git(repo, "merge", "-q", "--no-ff", "-m", "merge work", "work");
+  age(work.path, 10);
+  const report = await gc(place);
+  assert.ok(report !== "held" && report.removed.some((r) => r.name === "work" && r.why === "merged"), JSON.stringify(report));
+});

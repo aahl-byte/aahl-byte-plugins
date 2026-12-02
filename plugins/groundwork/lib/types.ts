@@ -2,7 +2,8 @@
 
 export interface RunOptions {
   cwd?: string;
-  env?: Record<string, string>;
+  /** added to the process's env; an undefined value removes that variable */
+  env?: Record<string, string | undefined>;
   stdin?: string;
   timeoutMs?: number;
   logFile?: string;

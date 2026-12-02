@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import { unsetRegistryVars } from "../isolation/registry.ts";
 import path from "node:path";
+import { hasRemote, localBase } from "../isolation/place.ts";
 import { git, hooksDir } from "../checkout.ts";
 import { configPath, hasConfig } from "../store.ts";
 import { type GuardFailure, type GuardId, TEST_CALL, checkGuards } from "../tests/guards.ts";
@@ -52,7 +53,9 @@ export interface Assessment {
   /** what the suites hold and what makes them costly, before anything runs */
   testCosts: TestCosts;
   git: {
-    /** origin's default branch, as a ref such as origin/main */
+    /** whether the repo has a remote; a local-only repo branches from and merges into a local branch */
+    remote: boolean;
+    /** origin's default branch, as a ref such as origin/main, or a local-only repo's main branch */
     defaultBase: string | null;
     /** long-lived branches on origin besides the default, which work may branch from instead */
     otherBases: string[];
@@ -125,14 +128,14 @@ export function assess(repo: string): Assessment {
   const packageManager = LOCKFILES.find(([file]) => exists(repo, file))?.[1] ?? (pkg ? "npm" : null);
   const language = exists(repo, "tsconfig.json") ? "typescript" : pkg ? "javascript" : exists(repo, "pyproject.toml") ? "python" : null;
   const framework = deps.next ? "next" : deps.vite ? "vite" : deps.express ? "express" : null;
-  const unit = deps.vitest ? "vitest" : deps.jest ? "jest" : pyprojectMentions(repo, "pytest") ? "pytest" : null;
-  const e2e = deps["@playwright/test"] ? "playwright" : null;
+  const { unit, e2e } = testRunners(repo);
   const scripts = pkg?.scripts ?? {};
   const e2eScript = Object.keys(scripts).find((s) => s === "e2e" || s === "test:e2e") ?? null;
   const e2eConfig = e2e ? findE2eConfig(repo, e2eScript ? scripts[e2eScript] : "") : null;
   const unitConfig = findUnitConfig(repo, unit, scripts.test ?? "", pkg);
 
-  const defaultBase = git(repo, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
+  const remote = hasRemote(repo);
+  const defaultBase = remote ? git(repo, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]) : localBase(repo);
   const otherBases = LONG_LIVED.filter((b) => b !== defaultBase && git(repo, ["rev-parse", "--verify", "--quiet", `refs/remotes/${b}`]));
 
   const e2eSpecDir = e2e ? findE2eSpecDir(repo, e2eConfig) : null;
@@ -147,7 +150,7 @@ export function assess(repo: string): Assessment {
     commands,
     tests: { unit, unitConfig, e2e, e2eConfig, e2eSpecDir },
     testCosts: testCosts(repo, { runner: unit, config: unitConfig, script: scripts.test ?? "", pkg }, e2eSpecDir, e2eConfig),
-    git: { defaultBase, otherBases },
+    git: { remote, defaultBase, otherBases },
     hooks: { claude: claudeHooks(repo), git: gitHooks(repo) },
     existing: {
       config: hasConfig(repo) ? configPath(repo) : null,
@@ -204,13 +207,14 @@ function todos(a: Assessment): string[] {
   if (a.existing.config) out.push(`${a.existing.config} exists; init leaves it alone`);
   if (!a.commands.test) out.push("no test command; the gate has nothing to prove changes with");
   if (a.stack.language === "typescript" && !a.commands.typecheck) out.push("no typecheck script; init proposes npx tsc --noEmit");
-  if (!a.git.defaultBase) out.push("origin has no default branch; init leaves the base to settle");
+  if (!a.git.defaultBase) out.push(a.git.remote ? "origin has no default branch; init leaves the base to settle" : "no main or master branch; init leaves the base to settle");
   if (a.hints.base) out.push(`the repo's own scripts branch from ${a.hints.base}; init uses it`);
   else for (const other of a.git.otherBases) out.push(`${other} exists beside ${a.git.defaultBase ?? "no default"}; confirm which one work branches from`);
   if (a.existing.worktrees) out.push(`${a.existing.worktrees} is the repo's own worktree script; init points worktrees.run at it`);
   if (a.existing.gate) out.push(`${a.existing.gate} is the repo's own gate; init points gate.run at it`);
   if (a.existing.guard) out.push(`${a.existing.guard} is the repo's own guard; it stays in the repo's hooks`);
-  if (!a.hooks.git.hooks.includes("pre-push")) out.push("no pre-push hook; install writes one that runs the suites inside their budgets");
+  if (a.git.remote && !a.hooks.git.hooks.includes("pre-push")) out.push("no pre-push hook; install writes one that runs the suites inside their budgets");
+  if (!a.git.remote && !a.hooks.git.hooks.includes("pre-commit")) out.push("no remote, so nothing is pushed; install writes a pre-commit hook that runs the gate on what is staged");
   if (a.tests.unit && !(a.testCosts.junit.unit && a.testCosts.timeline.unit))
     out.push(`${a.tests.unitConfig ?? `the ${a.tests.unit} config`} lacks a JUnit or groundwork timeline reporter; add both so every run records and profiles its times`);
   if (a.tests.e2e && !(a.testCosts.junit.e2e && a.testCosts.timeline.e2e))
@@ -386,6 +390,19 @@ function configStrings(text: string, key: string): string[] {
     .map((m) => m[0])
     .filter((token) => !token.startsWith("//"))
     .map((literal) => literal.slice(1, -1).replace(/\\(.)/g, "$1"));
+}
+
+/**
+ * The test runners the repo uses: its unit runner from its dependencies, and Playwright only when a Playwright config
+ * is there for it to run, since the dependency alone is often a leftover.
+ */
+export function testRunners(repo: string): { unit: Assessment["tests"]["unit"]; e2e: Assessment["tests"]["e2e"] } {
+  const pkg = readPackageJson(repo);
+  const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
+  const unit = deps.vitest ? "vitest" : deps.jest ? "jest" : pyprojectMentions(repo, "pytest") ? "pytest" : null;
+  const e2eScript = Object.entries(pkg?.scripts ?? {}).find(([s]) => s === "e2e" || s === "test:e2e")?.[1] ?? "";
+  const e2e = deps["@playwright/test"] && findE2eConfig(repo, e2eScript) ? "playwright" : null;
+  return { unit, e2e };
 }
 
 /** The config named by the e2e script's -c or --config, else a playwright.config at the root. */

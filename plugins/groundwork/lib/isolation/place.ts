@@ -51,10 +51,33 @@ export function validName(name: string | undefined): string {
   throw new Refusal(`"${name ?? ""}" is not a worktree name; use letters, digits, dot, dash or underscore, such as sr-6132`);
 }
 
-/** The ref a new worktree starts from: worktrees.base, then gate.base, then origin's default branch. */
+/** Whether the repo has any remote; a local-only repo keeps its work on its own branches. */
+export const hasRemote = (checkout: string): boolean => (git(checkout, ["remote"]) ?? "").trim() !== "";
+
+/** A local-only repo's base: its main or master branch, else the branch the main checkout has out. */
+export function localBase(checkout: string): string | null {
+  for (const b of ["main", "master"]) if (git(checkout, ["rev-parse", "--verify", "--quiet", `refs/heads/${b}`])) return b;
+  return git(checkout, ["symbolic-ref", "--short", "HEAD"]);
+}
+
+/**
+ * Where a worktree's commits are safe once its folder goes: on a remote when the repo has one, else in the merge
+ * targets, else on any branch.
+ */
+export function savedIn(place: Place): string[] {
+  if (hasRemote(place.checkout)) return ["--remotes"];
+  const targets = mergeTargets(place);
+  return targets.length ? targets : ["--branches"];
+}
+
+/** The ref a new worktree starts from: worktrees.base, then gate.base, then origin's default branch, or a local-only repo's own. */
 export function defaultBase({ checkout, cfg }: Place): string {
   const configured = cfg.worktrees?.base ?? cfg.gate?.base;
   if (configured) return configured;
+  if (!hasRemote(checkout)) {
+    const local = localBase(checkout);
+    if (local) return local;
+  }
   const head = git(checkout, ["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]);
   if (head) return head;
   const remoteHead = git(checkout, ["ls-remote", "--symref", "origin", "HEAD"])?.match(/^ref: refs\/heads\/(\S+)\s+HEAD/m);

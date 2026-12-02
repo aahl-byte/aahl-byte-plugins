@@ -30,7 +30,9 @@ tags: [worktrees]
     pipeline's own provisioning, never collides with groundwork on `.git/worktrees`.
 - `groundwork wt list [--json]` gives each tree's branch, port, idle time, dirty, unpushed and merged
   state, and whether git holds it locked (`git worktree lock`) with the reason given.
-- `groundwork wt rm` refuses uncommitted changes or commits on no remote unless `--force`. A branch
+- `groundwork wt rm` refuses uncommitted changes or commits on no remote unless `--force`; in a repo
+  with no remote, a commit counts as kept once a mergeTargets entry holds it, the base by default, which
+  is the repo's own `main` or `master` branch when nothing else names one. A branch
   holding the only copy of a commit is kept; a folder git does not know as a worktree is removed.
 - `groundwork wt gc` removes trees whose work is merged or idle; it never drops unpushed work.
   - Merged means an ancestor of a mergeTargets entry, by default the base; a merged tree is

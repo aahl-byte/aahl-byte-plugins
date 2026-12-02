@@ -6,7 +6,7 @@ import { git } from "../checkout.ts";
 import { depsKey, linkDeps, sweepDeps } from "./deps.ts";
 import { withLock } from "./lock.ts";
 import { leasePort } from "./ports.ts";
-import { defaultBase, gitDirOf, listTrees, mergeTargets, mustGit, mustGitLocked, type Place, Refusal, type Tree, validName, writeLease } from "./place.ts";
+import { defaultBase, gitDirOf, listTrees, mergeTargets, mustGit, mustGitLocked, type Place, Refusal, savedIn, hasRemote, type Tree, validName, writeLease } from "./place.ts";
 
 const DAY_MS = 86_400_000;
 const DEFAULT_IDLE_DAYS = 7;
@@ -87,14 +87,14 @@ function discardTree(place: Place, at: string, madeBranch: string | null): void 
 
 export interface TreeState {
   dirty: boolean;
-  /** commits no remote has */
+  /** commits not yet safe elsewhere: on no remote, or for a local-only repo in no merge target */
   unpushed: number;
   merged: boolean;
   idleDays: number;
 }
 
 export function treeState(place: Place, tree: Tree, targets = mergeTargets(place)): TreeState {
-  const unpushed = Number(git(place.checkout, ["rev-list", "--count", tree.head, "--not", "--remotes"]) ?? "0");
+  const unpushed = Number(git(place.checkout, ["rev-list", "--count", tree.head, "--not", ...savedIn(place)]) ?? "0");
   const merged = targets.some((t) => isAncestor(place, tree.head, t));
   const idleDays = (Date.now() - lastTouched(place, tree)) / DAY_MS;
   // Without optional locks git status leaves the index alone, so looking at a tree never resets its idle time.
@@ -145,8 +145,9 @@ export function removeTarget(place: Place, target: string, force: boolean): Remo
   }
   const s = treeState(place, tree);
   if (!force && (s.dirty || s.unpushed > 0)) {
-    const what = [s.dirty && "uncommitted changes", s.unpushed > 0 && `${s.unpushed} commit(s) on no remote`].filter(Boolean).join(" and ");
-    throw new Refusal(`${tree.name} has ${what}; commit and push them, or groundwork wt rm ${tree.name} --force to discard them`);
+    const nowhere = hasRemote(place.checkout) ? "on no remote" : `in none of ${savedIn(place).join(", ")}`;
+    const what = [s.dirty && "uncommitted changes", s.unpushed > 0 && `${s.unpushed} commit(s) ${nowhere}`].filter(Boolean).join(" and ");
+    throw new Refusal(`${tree.name} has ${what}; commit ${hasRemote(place.checkout) ? "and push them" : "them and merge them into the base"}, or groundwork wt rm ${tree.name} --force to discard them`);
   }
   return { path: at, unregistered: false, keptBranch: removeTree(place, tree) };
 }
@@ -155,7 +156,7 @@ export function removeTarget(place: Place, target: string, force: boolean): Remo
 function removeTree(place: Place, tree: Tree): Removed["keptBranch"] {
   mustGitLocked(place, ["worktree", "remove", "--force", tree.path]);
   if (!tree.branch) return null;
-  const onlyHere = Number(git(place.checkout, ["rev-list", "--count", tree.branch, "--not", "--remotes"]) ?? "1");
+  const onlyHere = Number(git(place.checkout, ["rev-list", "--count", tree.branch, "--not", ...savedIn(place)]) ?? "1");
   if (onlyHere > 0) return { branch: tree.branch, commits: onlyHere };
   git(place.checkout, ["branch", "-D", tree.branch]);
   return null;

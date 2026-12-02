@@ -38,6 +38,7 @@ function nextRepo(): string {
   const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "ignore" });
   git("init", "-q", "-b", "main");
   git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init");
+  git("remote", "add", "origin", "https://example.invalid/repo.git");
   git("update-ref", "refs/remotes/origin/main", "HEAD");
   git("update-ref", "refs/remotes/origin/staging", "HEAD");
   git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
@@ -227,7 +228,7 @@ test("doctor: no config, unsettled TODOs, and a settled install that runs the re
   writeConfig(repo, text);
   const fresh = doctor(repo);
   assert.equal(fresh.ok, false);
-  assert.match(fresh.parts[0].fix ?? "", /settle the 5 TODOs/);
+  assert.match(fresh.parts[0].fix ?? "", /settle the 6 TODOs/);
   assert.equal(fresh.parts.find((p) => p.part === "records")?.state, "broken");
 
   const cfg = parseJsonc(settled(text)) as Config;
@@ -275,14 +276,17 @@ test("doctor: gate without run is on, rules and guard report on or off, and a pr
   assert.equal(byPart.records.state, "on");
 });
 
-test("doctor: timing is broken until install has written the Jest reporter beside the others", () => {
+test("install writes the span helper and the reporters of the runners the repo uses, and doctor wants those alone", () => {
   const repo = nextRepo();
-  writeConfig(repo, JSON.stringify({ tests: { suites: { test: { junit: "test-results/junit-jest.xml" } } } }));
-  installTiming(repo);
-  fs.unlinkSync(path.join(repo, ".groundwork/timing/jest.mjs"));
-  assert.match(doctor(repo).parts.find((p) => p.part === "timing")?.fix ?? "", /lacks jest\.mjs; run groundwork install --part timing/);
-  assert.equal(installTiming(repo).find((s) => s.path.endsWith("jest.mjs"))?.did, "wrote");
+  writeConfig(repo, JSON.stringify({ tests: { suites: { test: { junit: "test-results/junit-vitest.xml" } } } }));
+  assert.deepEqual(installTiming(repo).map((s) => path.basename(s.path)), ["span.mjs", "span.d.mts", "vitest.mjs", "playwright.mjs"]);
+  fs.unlinkSync(path.join(repo, ".groundwork/timing/vitest.mjs"));
+  assert.match(doctor(repo).parts.find((p) => p.part === "timing")?.fix ?? "", /lacks vitest\.mjs; run groundwork install --part timing/);
+  assert.equal(installTiming(repo).find((s) => s.path.endsWith("vitest.mjs"))?.did, "wrote");
   assert.equal(doctor(repo).parts.find((p) => p.part === "timing")?.state, "on");
+
+  const jestOnly = jestRepo("jest", { "a.test.ts": "", "playwright.config.ts": "" });
+  assert.deepEqual(installTiming(jestOnly).map((s) => path.basename(s.path)), ["span.mjs", "span.d.mts", "jest.mjs"], "a Playwright config without the dependency runs nothing");
 });
 
 test("doctor: a command naming a missing package script, or a run naming a missing file, is broken", () => {
@@ -313,4 +317,36 @@ test("the CLI's init writes the config once and refuses a second time", () => {
   assert.equal(second.status, 1);
   assert.match(second.stderr, /exists; edit it, or delete it/);
   assert.equal(cli("doctor").status, 1);
+});
+
+test("a local-only repo: its own main is the base, its gate runs before each commit, and install and doctor see that hook", () => {
+  const repo = jestRepo("jest", { "a.test.ts": "", "package-lock.json": "{}" });
+  const a = assess(repo);
+  assert.deepEqual([a.git.remote, a.git.defaultBase], [false, "main"]);
+  const cfg = parseJsonc(settled(configText(a))) as Config;
+  assert.deepEqual([cfg.gate?.base, cfg.gate?.prePush, cfg.gate?.hookBlocks], ["main", undefined, 0]);
+  assert.deepEqual(cfg.gate?.preCommit, cfg.gate?.steps, "the commit hook runs the gate's steps on what is staged");
+  writeConfig(repo, JSON.stringify(cfg));
+  assert.ok(partsOn(cfg).includes("hooks"));
+  assert.deepEqual(installHooks(repo, cfg).map((s) => [s.path, s.did]), [[".git/hooks/pre-commit", "wrote"]]);
+  assert.match(fs.readFileSync(path.join(repo, ".git/hooks/pre-commit"), "utf8"), /^exec groundwork check --staged$/m);
+  assert.equal(doctor(repo).parts.find((p) => p.part === "pre-commit hook")?.state, "on");
+  assert.ok(a.todo.some((t) => /no remote, so nothing is pushed; install writes a pre-commit hook/.test(t)));
+});
+
+test("a Playwright dependency with no Playwright config is no e2e runner: no reporter or timeout findings", () => {
+  const repo = jestRepo("jest", { "a.test.ts": "" });
+  const pkg = JSON.parse(fs.readFileSync(path.join(repo, "package.json"), "utf8"));
+  fs.writeFileSync(path.join(repo, "package.json"), JSON.stringify({ ...pkg, devDependencies: { ...pkg.devDependencies, "@playwright/test": "1" } }));
+  const a = assess(repo);
+  assert.equal(a.tests.e2e, null);
+  assert.ok(!a.todo.some((f) => /playwright|e2e config/i.test(f)), a.todo.join("\n"));
+});
+
+test("worktrees.sessionHooks false keeps Claude's worktrees as Claude makes them: install adds no worktree hooks", () => {
+  const repo = jestRepo("jest", {});
+  const cfg: Config = { worktrees: { sessionHooks: false } };
+  assert.deepEqual(installHooks(repo, cfg), []);
+  assert.ok(!fs.existsSync(path.join(repo, ".claude/settings.json")));
+  assert.equal(installHooks(repo, { worktrees: {} })[0].path, ".claude/settings.json");
 });

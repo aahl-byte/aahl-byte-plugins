@@ -238,7 +238,9 @@ function copyInto(checkout: string, tree: string, rel: string): void {
 async function runTests(command: string[], files: string[], cwd: string, cfg: Config, base: string): Promise<TestRun> {
   const [program, ...args] = command;
   const timeoutMin = cfg.gate?.timeoutMin ?? DEFAULT_TIMEOUT_MIN;
-  const r = await runProgram(program, [...args, ...files], { cwd, env: { ...gateEnv(cfg, base), FORCE_COLOR: "0", NO_COLOR: "1" }, timeoutMs: timeoutMin * 60_000 });
+  // The step reads the runner's default output; under an agent, Jest 30 picks a terse reporter that prints no PASS lines.
+  const env = { ...gateEnv(cfg, base), FORCE_COLOR: "0", NO_COLOR: "1", AI_AGENT: undefined, CLAUDECODE: undefined };
+  const r = await runProgram(program, [...args, ...files], { cwd, env, timeoutMs: timeoutMin * 60_000 });
   const output = `${r.stdout}\n${r.stderr}`.replace(/\x1b\[[0-9;]*m/g, "");
   if (r.timedOut) throw new Error(`\`${command.join(" ")}\` ran past gate.timeoutMin (${timeoutMin} min) in ${cwd}`);
   if (r.exit === null) throw new Error(`\`${command.join(" ")}\` could not start in ${cwd}: ${tail(output, 10)}`);
