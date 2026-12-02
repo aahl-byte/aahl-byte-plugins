@@ -19,8 +19,9 @@ tags: [gate]
   `gate.steps` it runs rules and the ratchet, the test-cost guards when `tests` is on, each of
   typecheck, lint and testRelated the config has a command for, and doors when doors are on. Every
   failure names its fix.
-- **Order.** The rule steps run first, then the repo's commands side by side, except that `build`, `e2e`
-  and `testTime`, which may rebuild or relink the build output, start once `typecheck` is done, since
+- **Order.** The repo's commands run side by side, each in its own process, while the rule steps run in
+  groundwork's; `build`, `e2e` and `testTime`, which may rebuild or relink the build output, start once
+  `typecheck` is done, since
   typecheck reads the build's generated types. A relink swaps each entry of `out` in with a rename, so a
   reader never finds an entry missing.
 - **Steps.** `rules` runs each rule without a baseline on the change's added lines and files; a
@@ -30,7 +31,9 @@ tags: [gate]
   the changed files that `gate.files.<step>` globs let through, and pass as skipped when none are.
   `test` runs through the suite runner when `tests.suites` names it, so each run is timed against its
   budget. `e2e` runs only the specs the change reaches: each changed spec, and the specs
-  `gate.relatedTest.routes` maps to each route that renders a changed code file. A change that
+  `gate.relatedTest.routes` maps to the screens a changed code file renders on, the routes fewest imports
+  away from it, so a helper a page imports that the root layout also reaches runs the page's specs, not
+  the root's; `gate.e2eReach: "all"` takes every route that renders it. A change that
   reaches no screen, such as prose alone, runs none. The specs go through `tests.suites.e2e.files`
   as a partial run, or appended to `commands.e2e` when the suite has no single-file command. `doors` runs the doors checker on the changed files. The rule steps run first,
   then the others side by side.

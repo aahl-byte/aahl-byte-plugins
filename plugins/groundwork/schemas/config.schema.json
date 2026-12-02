@@ -645,6 +645,10 @@
         "timeoutMin": {
           "type": "integer",
           "minimum": 1
+        },
+        "e2eReach": {
+          "enum": ["nearest", "all"],
+          "description": "which screens' specs the e2e step runs for a changed file: the routes nearest it, fewest imports away (the default), or every route that renders it"
         }
       },
       "additionalProperties": false

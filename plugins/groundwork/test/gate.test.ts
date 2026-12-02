@@ -215,3 +215,18 @@ test("a step that may rebuild the build starts once typecheck is done; other ste
   assert.ok(order.indexOf("build start") > order.indexOf("typecheck end"), order.join(", "));
   assert.ok(order.indexOf("lint start") < order.indexOf("typecheck end"), order.join(", "));
 });
+
+test("the rule steps run while the repo's commands do, not before them", async () => {
+  const log = path.join(tmpDir(), "order.log");
+  const mark = (name: string, ms: number) => `const fs=require("fs");fs.appendFileSync(${JSON.stringify(log)},"${name} start\\n");setTimeout(()=>fs.appendFileSync(${JSON.stringify(log)},"${name} end\\n"),${ms})`;
+  const cfg: Config = { commands: { lint: [process.execPath, "-e", mark("lint", 50)] } };
+  const repo = gatedRepo(cfg);
+  fs.writeFileSync(
+    path.join(rulesDir(repo), "slow.mjs"),
+    `export const rules = [{ id: "slow", why: "w", layer: "check", kind: "command", run: [${JSON.stringify(process.execPath)}, "-e", ${JSON.stringify(mark("rules", 600))}], finding: /^(?<file>[^:]+):(?<line>\\d+) (?<message>.+)$/, fix: "f", fixtures: { fails: [{ file: "a.ts", text: "x" }], passes: [{ file: "a.ts", text: "y" }] } }];\n`
+  );
+  fs.writeFileSync(path.join(repo, "a.ts"), "x\n");
+  assert.equal((await check(repo, cfg, ["rules", "lint"])).ok, true);
+  const order = fs.readFileSync(log, "utf8").trim().split("\n");
+  assert.ok(order.indexOf("lint start") < order.indexOf("rules end"), order.join(", "));
+});

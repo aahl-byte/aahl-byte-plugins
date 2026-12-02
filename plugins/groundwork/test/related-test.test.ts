@@ -122,3 +122,22 @@ test("no runtime test is asked for a runner's config or a module of types alone;
   write(repo, { "lib/types/attention.ts": 'export interface Attention { id: string }\nexport const LEVELS = ["low", "high"];\n' });
   assert.deepEqual(failures(await check(repo, {})).map((f) => f.file), ["lib/types/attention.ts"]);
 });
+
+test("the e2e step's specs are the nearest screens a changed file renders on, or every one with gate.e2eReach all", async () => {
+  const { specsReached } = await import("../lib/gate/steps/related-test.ts");
+  const { readChange } = await import("../lib/diff.ts");
+  const cfg: Config = { gate: { relatedTest: { routes: { "/": ["e2e/*.spec.ts"], "/sr/**": ["e2e/sr-info.spec.ts"] } } } };
+  const repo = nextRepo(cfg);
+  write(repo, {
+    "app/layout.tsx": 'import { Providers } from "./providers";\nexport default function Root() { return <Providers />; }\n',
+    "app/providers.tsx": 'import { format } from "@/lib/format";\nexport function Providers() { return format("x"); }\n',
+    "app/sr/[sr_id]/info/page.tsx": 'import { Card } from "@/components/Card";\nimport { format } from "@/lib/format";\nexport default function Page() { return <Card title={format("x")} />; }\n',
+    "e2e/home.spec.ts": "test('home', async () => {});\n",
+  });
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "layout");
+  touch(repo, "lib/format.ts");
+  const change = readChange(repo, "HEAD");
+  assert.deepEqual(specsReached(repo, cfg, change), ["e2e/sr-info.spec.ts"], "the page imports it directly; the root layout only through providers");
+  assert.deepEqual(specsReached(repo, { gate: { ...cfg.gate, e2eReach: "all" } }, change), ["e2e/home.spec.ts", "e2e/sr-info.spec.ts"]);
+});

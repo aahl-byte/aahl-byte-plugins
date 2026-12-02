@@ -58,8 +58,10 @@ export const relatedTest: ChangeStep = async ({ checkout, cfg, change }) => {
 };
 
 /**
- * The e2e specs a change reaches: each changed spec file, and every spec `gate.relatedTest.routes` maps to a route
- * that renders a changed code file. Empty when the change touches no screen, such as a change to prose alone.
+ * The e2e specs a change reaches: each changed spec file, and every spec `gate.relatedTest.routes` maps to the
+ * screens a changed code file renders on. Those are the routes nearest the file, fewest imports away, so a helper a
+ * page imports and the root layout also reaches runs the page's specs; `gate.e2eReach: "all"` takes every route that
+ * renders it. Empty when the change touches no screen, such as a change to prose alone.
  */
 export function specsReached(checkout: string, cfg: Config, change: Change): string[] {
   const specDir = (cfg.e2e?.specDir ?? "e2e").replace(/\/$/, "");
@@ -70,7 +72,12 @@ export function specsReached(checkout: string, cfg: Config, change: Change): str
   if (code.length) {
     const graph = changeGraph(checkout, change);
     const mappingsOf = routeMappings(cfg.gate?.relatedTest?.routes ?? {}, [...graph.files]);
-    for (const file of code) for (const r of routesReaching(file, importersOf(graph, file))) for (const m of mappingsOf(r.route)) for (const s of m.specs) out.add(s);
+    const all = cfg.gate?.e2eReach === "all";
+    for (const file of code) {
+      const routes = routesReaching(file, importersOf(graph, file));
+      const nearest = all ? routes : routes.filter((r) => r.distance === routes[0]?.distance);
+      for (const r of nearest) for (const m of mappingsOf(r.route)) for (const s of m.specs) out.add(s);
+    }
   }
   return [...out].sort();
 }
