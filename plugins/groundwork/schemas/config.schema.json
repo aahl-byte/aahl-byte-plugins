@@ -60,6 +60,19 @@
       "additionalProperties": false,
       "description": "The repo's own commands, each an argv array. The gate appends changed files to typecheck, lint and testRelated where they accept them."
     },
+    "git": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pushEnv": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "env every harness push runs with, such as the variable that makes the repo's own pre-push hook stand down, since the harness has run the gate already"
+        }
+      }
+    },
     "e2e": {
       "type": "object",
       "properties": {
@@ -136,7 +149,9 @@
                 },
                 "files": {
                   "type": "array",
-                  "items": { "type": "string" },
+                  "items": {
+                    "type": "string"
+                  },
                   "description": "the command that runs only the test files appended to it, for the testTime step; the unit suite's own command by default"
                 }
               }
@@ -166,7 +181,9 @@
                 },
                 "files": {
                   "type": "array",
-                  "items": { "type": "string" },
+                  "items": {
+                    "type": "string"
+                  },
                   "description": "the command that runs only the test files appended to it, for the testTime step; the unit suite's own command by default"
                 }
               }
@@ -203,7 +220,9 @@
             },
             "unshared": {
               "type": "array",
-              "items": { "type": "string" },
+              "items": {
+                "type": "string"
+              },
               "description": "entries of `out` each checkout keeps as its own rather than linking from the cache; [\"cache\"] by default, Next's build cache"
             }
           },
@@ -253,7 +272,9 @@
             },
             "setup": {
               "type": "array",
-              "items": { "type": "string" },
+              "items": {
+                "type": "string"
+              },
               "minItems": 1,
               "description": "run in the checkout before each lease that names no setup; prints the folder of setup SQL the clone needs, such as the branch's schema changes, or nothing; passed to the pool through options.setup"
             },
@@ -263,17 +284,23 @@
               "properties": {
                 "ttl": {
                   "type": "array",
-                  "items": { "type": "string" },
+                  "items": {
+                    "type": "string"
+                  },
                   "minItems": 1
                 },
                 "tag": {
                   "type": "array",
-                  "items": { "type": "string" },
+                  "items": {
+                    "type": "string"
+                  },
                   "minItems": 1
                 },
                 "setup": {
                   "type": "array",
-                  "items": { "type": "string" },
+                  "items": {
+                    "type": "string"
+                  },
                   "minItems": 1
                 }
               },
@@ -453,8 +480,18 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "lint": { "type": "array", "items": { "type": "string" } },
-            "testRelated": { "type": "array", "items": { "type": "string" } }
+            "lint": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "testRelated": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           },
           "description": "Globs narrowing the changed files lint and testRelated are given, e.g. [\"**/*.{ts,tsx}\"]; all changed files when absent."
         },
@@ -462,7 +499,12 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "specs": { "type": "array", "items": { "type": "string" } }
+            "specs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           },
           "description": "The spec files the specOwner step reads (specs/**/*.md by default); each owns the files its frontmatter sources: globs match."
         },
@@ -470,7 +512,9 @@
           "type": "object",
           "additionalProperties": {
             "type": "array",
-            "items": { "type": "string" }
+            "items": {
+              "type": "string"
+            }
           },
           "description": "A change tag, such as refactor, foundation or test-only, to the steps a change carrying it skips; check --tags names a change's tags."
         },
@@ -479,12 +523,16 @@
           "properties": {
             "tests": {
               "type": "array",
-              "items": { "type": "string" },
+              "items": {
+                "type": "string"
+              },
               "description": "Globs naming the unit test files; default [\"**/*.test.{ts,tsx,js,jsx,mts,cts,mjs,cjs}\"]. Files under an e2e folder or e2e.specDir never count."
             },
             "command": {
               "type": "array",
-              "items": { "type": "string" },
+              "items": {
+                "type": "string"
+              },
               "minItems": 1,
               "description": "Runs the test files appended to it, such as [\"npx\", \"jest\"] or [\"npx\", \"vitest\", \"run\"]; default commands.testRelated, then commands.test. It must print Jest's or Vitest's default report, which names each file's result."
             }
@@ -498,12 +546,16 @@
           "properties": {
             "sources": {
               "type": "array",
-              "items": { "type": "string" },
+              "items": {
+                "type": "string"
+              },
               "description": "Globs of the changed code files that need a test, e.g. [\"app/**\", \"components/**\", \"lib/**\"]; every code file when absent."
             },
             "tests": {
               "type": "array",
-              "items": { "type": "string" },
+              "items": {
+                "type": "string"
+              },
               "description": "Globs of test files; *.test.* and *.spec.* files and __tests__ folders when absent. The callers step reads them too."
             },
             "depth": {
@@ -515,7 +567,9 @@
               "type": "object",
               "additionalProperties": {
                 "type": "array",
-                "items": { "type": "string" }
+                "items": {
+                  "type": "string"
+                }
               },
               "description": "A Next.js route pattern to the globs of the e2e specs that cover it, e.g. {\"/sr/[sr_id]/**\": [\"e2e/rosm-sr-*.spec.ts\"]}. * matches one path segment and ** any number; [param] segments match literally."
             }

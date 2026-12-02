@@ -28,3 +28,8 @@ flowchart LR
 
 `/groundwork:tune` runs the tune runner harness, which collects the misses, converts each class, and
 opens one PR per converted class.
+
+Each harness ships through the shared `ship` job: it commits, pushes and opens the PR after the
+harness has run the gate itself. `git.pushEnv` is the env its push runs with, so a repo's own
+pre-push hook can stand down, such as `{ "SKIP_E2E": "1" }`. A change that reaches app code gets its
+browser coverage from the gate's `e2e` step, which runs the specs for the screens it changed.
