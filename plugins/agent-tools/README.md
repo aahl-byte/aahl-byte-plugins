@@ -36,7 +36,7 @@ On first use the launcher installs the MCP SDK and zod from the pinned lockfile 
 | `devpipe-look` | Read | RequestTool |
 | `devpipe-read` | Read, Grep, Glob, Skill | the git reads, Todo_Get, Todo_Notes, Todo_Logs, Todo_List, Specs_Tree, Devpipe_Spinoff, RequestTool |
 | `devpipe-investigate` | Read, Grep, Glob, Skill | devpipe-read's, plus Db_Query, Db_Schema and the LocalDb tools |
-| `devpipe-write` | Read, Write, Edit, Grep, Glob, Skill | devpipe-read's, plus Db_Query, Db_Schema, LocalDb_Read, Devpipe_Scout, Devpipe_Check, Capture and Groundwork_DoorsCheck |
+| `devpipe-write` | Read, Write, Edit, Grep, Glob, Skill | devpipe-read's, plus Db_Query, Db_Schema, LocalDb_Read, LocalDb_Write and LocalDb_Reset on its own clone, Devpipe_Scout, Devpipe_Check, Capture and Groundwork_DoorsCheck |
 | `devpipe-build` | Read, Write, Edit, Grep, Glob, Skill | devpipe-investigate's, plus Devpipe_Scout, Devpipe_Check, Test, Check, Build, E2E, DbRequest_Lint, Groundwork_DoorsCheck and the App tools |
 
 The git reads are Git_Status, Git_Diff, Git_Log, Git_Show and Git_Blame. Git_Status with `mainCheckout` reads the repo's main checkout, so a worktree session can confirm it left that untouched; Git_Diff with `base` and `head` reads another branch against a base. `cleanup` is the role groundwork's cleanup harness gives each cleaner session: one triaged item, no shell, and the doors flag checker and cleanup report as typed tools.

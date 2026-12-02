@@ -1,5 +1,5 @@
 {
-  "description": "Writes a todo's documents and pages, the brief, design, plan, checklist, handoff and onboarding, without running the app's code: file tools, git and todo reads, the spec tree, read-only database queries and its own clone's, scouts, devpipe's own checks, captures and the spin-off gate.",
+  "description": "Writes a todo's documents and pages, the brief, design, plan, checklist, handoff and onboarding, without running the app's code: file tools, git and todo reads, the spec tree, read-only database queries, reads and writes on its own clone to reproduce a bug, scouts, devpipe's own checks, captures and the spin-off gate.",
   "builtins": [
     "Read",
     "Write",
@@ -16,7 +16,9 @@
       "Git_Log",
       "Git_Show",
       "Git_Blame",
-      "LocalDb_Read"
+      "LocalDb_Read",
+      "LocalDb_Write",
+      "LocalDb_Reset"
     ],
     "todo": [
       "Todo_Get", "Todo_Notes", "Todo_Logs",
