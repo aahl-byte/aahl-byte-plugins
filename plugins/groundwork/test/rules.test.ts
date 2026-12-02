@@ -163,18 +163,19 @@ test("the ratchet counts by fingerprint, so moved code keeps its count, a new vi
   assert.deepEqual([after.ok, after.rules[0].baseline], [false, 1]);
 });
 
-test("the guard always refuses edits in the project store, and with a guard section the protected paths, except for a role the entry names", () => {
+test("the guard refuses a role session's edits in the project store, and with a guard section the protected paths, except for a role the entry names", () => {
   const repo = gitRepo();
   const store = projectDir(repo);
   const cfg: Config = { guard: { protect: ["scripts/check.mjs", { path: "e2e/fixtures/", editableBy: ["tune-build"] }] } };
   const edit = (file: string, role?: string) => refusal({ tool_name: "Edit", tool_input: { file_path: file }, cwd: repo }, repo, cfg, role);
-  assert.match(edit(path.join(store, "config.jsonc")) ?? "", /project store/);
+  assert.match(edit(path.join(store, "config.jsonc"), "dev") ?? "", /project store/);
   assert.match(edit(path.join(store, "baselines/testing.json"), "tune-build") ?? "", /project store/);
+  assert.equal(edit(path.join(store, "config.jsonc")), null, "a session with no role is a person's, and may edit the store");
   assert.match(edit("scripts/check.mjs", "tune-build") ?? "", /enforcement file/);
   assert.equal(edit("e2e/fixtures/user.ts", "tune-build"), null);
   assert.match(edit("e2e/fixtures/user.ts") ?? "", /unless they run as tune-build/);
   assert.equal(edit("src/app.ts"), null);
-  assert.match(refusal({ tool_name: "Edit", tool_input: { file_path: path.join(store, "config.jsonc") }, cwd: repo }, repo, {}, undefined) ?? "", /project store/, "the store is protected without a guard section");
+  assert.match(refusal({ tool_name: "Edit", tool_input: { file_path: path.join(store, "config.jsonc") }, cwd: repo }, repo, {}, "dev") ?? "", /project store/, "the store is protected without a guard section");
   assert.equal(refusal({ tool_name: "Edit", tool_input: { file_path: "scripts/check.mjs" }, cwd: repo }, repo, {}, undefined), null);
 });
 

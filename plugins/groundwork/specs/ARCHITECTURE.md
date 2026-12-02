@@ -124,8 +124,8 @@ repo whose `.TODO` is not a link is refused with the fix, `todo link`. `lib/stor
   cache/           counts the ratchet took at past commits
 ```
 
-The guard refuses every agent edit inside the store, with or without a guard section, so only people
-and groundwork's code change it. The repo itself keeps only what its code or tools load:
+The guard refuses every edit inside the store from a role session, with or without a guard section, so
+only a person's own sessions and groundwork's code change it. The repo itself keeps only what its code or tools load:
 
 ```
 <repo>/

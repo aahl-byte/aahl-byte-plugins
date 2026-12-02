@@ -49,16 +49,16 @@ export function refusal(call: ToolCall, checkout: string, cfg: Config, role: str
 }
 
 /**
- * The project's store (config, rules, baselines, records) is always protected, since an agent that could edit it
- * could turn its own gate off. A guard section adds the repo paths in guard.protect, whose editableBy names the roles
- * that may still edit them.
+ * The project's store (config, rules, baselines, records) is closed to every role session, since a gated agent that
+ * could edit it could turn its own gate off; a session with no role is a person's and may edit it. A guard section
+ * adds the repo paths in guard.protect, whose editableBy names the roles that may still edit them.
  */
 function editRefusal(call: ToolCall, checkout: string, cfg: Config, role: string | undefined, enforced: Enforced[]): string | null {
   const target = call.tool_input?.file_path ?? call.tool_input?.notebook_path;
   if (!target) return null;
   const abs = path.resolve(call.cwd ?? checkout, target);
   const store = projectDir(checkout);
-  if (abs === store || abs.startsWith(store + path.sep)) {
+  if (role && (abs === store || abs.startsWith(store + path.sep))) {
     return `${abs} is in groundwork's project store; agents do not edit it. If a rule, baseline or setting is wrong, say what should change and why in your report, and a person will change it.`;
   }
   if (!cfg.guard) return null;
