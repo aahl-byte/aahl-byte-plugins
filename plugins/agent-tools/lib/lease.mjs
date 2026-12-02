@@ -1,7 +1,39 @@
-// Runs a tool's command on a database clone of its own, through groundwork's lease of the repo's tests.db pool.
+// Database clones from the repo's tests.db pool, through groundwork: a fresh clone for one command, or the session's
+// own clone, leased on first use by this server process and taken back by the pool when the session ends.
+
+const groundworkBin = (ctx) => `${ctx.pluginDir("groundwork")}/bin/groundwork.mjs`;
 
 /** The spec run under `groundwork tests lease db --`, which leases a clone, runs it with the clone's env and releases the clone. */
 export function onLeasedClone(spec, ctx) {
-  const groundwork = `${ctx.pluginDir("groundwork")}/bin/groundwork.mjs`;
-  return { ...spec, program: process.execPath, args: [groundwork, "tests", "lease", "db", "--", spec.program, ...spec.args] };
+  return { ...spec, program: process.execPath, args: [groundworkBin(ctx), "tests", "lease", "db", "--", spec.program, ...spec.args] };
+}
+
+let held;
+
+/** The session's clone: `{ identity, url, env }`, leased once and owned by this process, so it outlives each call. */
+export async function sessionClone(ctx) {
+  if (held) return held;
+  const r = await ctx.run({ program: process.execPath, args: [groundworkBin(ctx), "tests", "lease", "db", "--json", `--owner-pid=${process.pid}`], timeoutMs: 10 * 60 * 1000 });
+  if (r.exit !== 0) throw new Error(`leasing the session's clone failed: ${(r.stderr || r.stdout).trim()}`);
+  const lease = JSON.parse(r.stdout);
+  if (!lease.url) throw new Error("the pool's lease has no url, so the session's clone cannot be reached");
+  held = lease;
+  return held;
+}
+
+/** Gives the session's clone back to the pool and leases a fresh one in its place; returns the new lease. */
+export async function resetSessionClone(ctx) {
+  if (held) {
+    const r = await ctx.run({ program: process.execPath, args: [groundworkBin(ctx), "tests", "release", "db", held.identity], timeoutMs: 5 * 60 * 1000 });
+    if (r.exit !== 0) throw new Error(`releasing the session's clone ${held.identity} failed: ${(r.stderr || r.stdout).trim()}`);
+    held = undefined;
+  }
+  return sessionClone(ctx);
+}
+
+/** Runs `spec` on a fresh clone of its own, on the session's clone, or with no database when `db` is unset. */
+export async function withDb(spec, db, ctx) {
+  if (db === "fresh") return onLeasedClone(spec, ctx);
+  if (db === "session") return { ...spec, env: { ...(spec.env ?? {}), ...(await sessionClone(ctx)).env } };
+  return spec;
 }

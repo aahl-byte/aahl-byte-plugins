@@ -2,7 +2,7 @@ import path from "node:path";
 import { z } from "zod";
 import { arg, defineTool } from "../../lib/tool.mjs";
 import { fill, need } from "../../lib/config.mjs";
-import { onLeasedClone } from "../../lib/lease.mjs";
+import { withDb } from "../../lib/lease.mjs";
 import { worktreePort } from "../../lib/port.mjs";
 import { PLUGIN_ROOT } from "../../lib/plugins.mjs";
 
@@ -19,14 +19,14 @@ export default defineTool({
   name: "Capture",
   description:
     "Run one of the project's captures, such as release-notice pictures: build the app, start it on this worktree's port, run the capture's setup and the capture against it, and stop it. " +
-    "name: a capture from the project config. only: the items to capture (all when omitted). db: run on a fresh database clone of its own from the repo's pool.",
+    "name: a capture from the project config. only: the items to capture (all when omitted). db: run on a database clone, fresh or the session's.",
   input: {
     name: arg("a capture the project config names"),
     only: z.array(arg("one item, e.g. a notice or notice/picture").refine((s) => !s.includes(","), "must not contain a comma")).optional(),
-    db: z.boolean().optional().describe("run on a fresh database clone of its own, released after"),
+    db: z.enum(["fresh", "session"]).optional().describe("fresh: a clone of its own, released after; session: the clone this session holds, which LocalDb_Read and LocalDb_Write also use"),
   },
   meta,
-  async command({ name, only, db = false }, ctx) {
+  async command({ name, only, db }, ctx) {
     const captures = need(ctx.config, "captures");
     const c = captures[name];
     if (!c) throw new Error(`no capture ${name}; the project config names ${Object.keys(captures).join(", ")}`);
@@ -48,6 +48,6 @@ export default defineTool({
       only,
     };
     const spec = { program: process.execPath, args: [path.join(PLUGIN_ROOT, "bin/capture.mjs")], stdin: JSON.stringify(plan), env, timeoutMs: 60 * 60 * 1000 };
-    return db ? onLeasedClone(spec, ctx) : spec;
+    return withDb(spec, db, ctx);
   },
 });

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import { z } from "zod";
 import { arg, defineTool, within } from "../../lib/tool.mjs";
 import { need } from "../../lib/config.mjs";
-import { onLeasedClone } from "../../lib/lease.mjs";
+import { withDb } from "../../lib/lease.mjs";
 import { commandReport, jestReport, lines, vitestReport } from "../../lib/shape.mjs";
 
 export const meta = {
@@ -38,15 +38,15 @@ export default defineTool({
   description:
     "Run the project's unit tests (vitest, or jest when the project config says so) and return only the failures, each as file:line, test name and assertion message. " +
     "files: test files to run, relative to the repo root (all tests when empty). related: treat files as source files and run the tests that import them. " +
-    "db: run them on a database clone of their own from the repo's pool.",
+    "db: run them on a database clone, fresh or the session's.",
   input: {
     files: z.array(arg("a path relative to the repo root")).optional(),
     related: z.boolean().optional().describe("run the tests related to these source files"),
-    db: z.boolean().optional().describe("run on a database clone of their own, released after"),
+    db: z.enum(["fresh", "session"]).optional().describe("fresh: a clone of its own, released after; session: the clone this session holds, which LocalDb_Read and LocalDb_Write also use"),
   },
   meta,
   readOnly: true,
-  async command({ files = [], related = false, db = false }, ctx) {
+  async command({ files = [], related = false, db }, ctx) {
     for (const f of files) within(ctx.cwd, f);
     if (related && !files.length) throw new Error("related needs at least one file");
     const runner = runnerOf(ctx.config);
@@ -56,7 +56,7 @@ export default defineTool({
       args: [...args, ...runner.reportArgs(ctx.tmp(`${runner.name}.json`)), ...runner.fileArgs(files, related)],
       timeoutMs: 15 * 60 * 1000,
     };
-    return db ? onLeasedClone(spec, ctx) : spec;
+    return withDb(spec, db, ctx);
   },
   shape(result, _input, ctx) {
     const runner = runnerOf(ctx.config);

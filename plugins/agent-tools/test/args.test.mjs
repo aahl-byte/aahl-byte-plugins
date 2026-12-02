@@ -46,16 +46,29 @@ const CASES = [
   ["dev", "Test", { files: ["src/lib/a.test.ts"] }, { program: "npx", args: ["vitest", "run", "--reporter=json", "--outputFile=/tmp/T/vitest.json", "src/lib/a.test.ts"] }],
   ["dev", "Test", { files: ["src/lib/a.ts"], related: true }, { program: "npx", args: ["vitest", "related", "--run", "--reporter=json", "--outputFile=/tmp/T/vitest.json", "src/lib/a.ts"] }],
   ["dev", "Check", {}, { program: "npm", args: ["run", "check"] }],
+  ["dev", "Test", { files: ["src/lib/a.test.ts"], db: "session" }, { program: "npx", env: { DATABASE_URL: "postgres://u:p@127.0.0.1:5999/clone" } }],
+  [
+    "dev",
+    "LocalDb_Read",
+    { sql: "select id from sr limit 1" },
+    {
+      program: "psql",
+      args: ["--no-psqlrc", "--set=ON_ERROR_STOP=1", "--pset=pager=off", "--dbname=postgres://u:p@127.0.0.1:5999/clone", "--file=-"],
+      stdin: "select id from sr limit 1",
+      env: { PGOPTIONS: "-c default_transaction_read_only=on" },
+    },
+  ],
+  ["dev", "LocalDb_Write", { sql: "update sr set status = 'open'" }, { program: "psql", stdin: "update sr set status = 'open'", env: {} }],
   [
     "dev",
     "Test",
-    { files: ["src/lib/a.test.ts"], db: true },
+    { files: ["src/lib/a.test.ts"], db: "fresh" },
     { program: process.execPath, args: [`${P("groundwork")}/bin/groundwork.mjs`, "tests", "lease", "db", "--", "npx", "vitest", "run", "--reporter=json", "--outputFile=/tmp/T/vitest.json", "src/lib/a.test.ts"] },
   ],
   [
     "dev",
     "E2E",
-    { spec: "e2e/access.spec.ts", db: true },
+    { spec: "e2e/access.spec.ts", db: "fresh" },
     {
       program: process.execPath,
       args: [`${P("groundwork")}/bin/groundwork.mjs`, "tests", "lease", "db", "--", "npx", "playwright", "test", "-c", "e2e/playwright.config.ts", "--reporter=json", "e2e/access.spec.ts"],
@@ -188,7 +201,7 @@ const CASES = [
     { program: "node", args: [`${DEVPIPE}/tools/walk.mjs`, "--validate=docs/handoff/stale-cache/checks.json", "--art=/pipeline/todos/SR-1234"] },
   ],
   ["dev", "Capture", { name: "notice-pictures" }, capturePlan(undefined, false)],
-  ["dev", "Capture", { name: "notice-pictures", only: ["dark-mode", "sr-list/filters"], db: true }, capturePlan(["dark-mode", "sr-list/filters"], true)],
+  ["dev", "Capture", { name: "notice-pictures", only: ["dark-mode", "sr-list/filters"], db: "fresh" }, capturePlan(["dark-mode", "sr-list/filters"], true)],
   ["devpipe", "Devpipe_Check", { kind: "handoff", slug: "stale-cache" }, { program: "node", args: [`${DEVPIPE}/handoff/scripts/handoff-shape.mjs`, "stale-cache", "--check"] }],
   [
     "devpipe",
@@ -198,7 +211,10 @@ const CASES = [
   ],
 ];
 
-const ctx = { ...fakeCtx({ cwd: WT, env: { DEVPIPE_HOME: DEVPIPE }, config: { ...exampleConfig, captures: CAPTURES } }), pluginDir: P };
+/** The session clone the pool hands out, and a run that answers groundwork's lease with it and the port command with 3530. */
+const CLONE = { identity: "pool-7", url: "postgres://u:p@127.0.0.1:5999/clone", env: { DATABASE_URL: "postgres://u:p@127.0.0.1:5999/clone" } };
+const fakeRun = async ({ args = [] }) => ({ exit: 0, stdout: args.includes("lease") ? JSON.stringify(CLONE) : "3530\n", stderr: "" });
+const ctx = { ...fakeCtx({ cwd: WT, env: { DEVPIPE_HOME: DEVPIPE }, config: { ...exampleConfig, captures: CAPTURES }, run: fakeRun }), pluginDir: P };
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "/bin/sh", "/bin/bash"]);
 
 async function toolsByName() {

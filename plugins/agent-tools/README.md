@@ -33,8 +33,8 @@ On first use the launcher installs the MCP SDK and zod from the pinned lockfile 
 | `ops` | Read, Grep, Glob | every todo tool, every jira tool, every wt-session tool, RequestTool |
 | `devpipe-look` | Read | RequestTool |
 | `devpipe-read` | Read, Grep, Glob, Skill | the git reads, Todo_Get, Todo_List, Specs_Tree, Devpipe_Spinoff, RequestTool |
-| `devpipe-investigate` | Read, Grep, Glob, Skill | devpipe-read's, plus Db_Query and Db_Schema |
-| `devpipe-write` | Read, Write, Edit, Grep, Glob, Skill | devpipe-investigate's, plus Devpipe_Scout, Devpipe_Check and Capture |
+| `devpipe-investigate` | Read, Grep, Glob, Skill | devpipe-read's, plus Db_Query, Db_Schema and the LocalDb tools |
+| `devpipe-write` | Read, Write, Edit, Grep, Glob, Skill | devpipe-read's, plus Db_Query, Db_Schema, LocalDb_Read, Devpipe_Scout, Devpipe_Check and Capture |
 | `devpipe-build` | Read, Write, Edit, Grep, Glob, Skill | devpipe-investigate's, plus Devpipe_Scout, Devpipe_Check, Test, Check, Build, E2E and DbRequest_Lint |
 
 The git reads are Git_Status, Git_Diff, Git_Log, Git_Show and Git_Blame. Git_Status with `mainCheckout` reads the repo's main checkout, so a worktree session can confirm it left that untouched; Git_Diff with `base` and `head` reads another branch against a base. `cleanup` is the role groundwork's cleanup harness gives each cleaner session: one triaged item, no shell, and the doors flag checker and cleanup report as typed tools.
@@ -81,7 +81,14 @@ Each repo states its own commands in `.claude/agent-tools.json`. A worktree with
 
 A `specs` command, such as `["npm", "run", "specs:list"]`, is what Specs_Tree runs for the project's spec tree; without one it runs spec-management's `spec-tree.py`.
 
-Test and E2E take `db: true` to run on a database clone of their own: the command runs under `groundwork tests lease db --`, which leases a clone from the repo's `tests.db` pool in groundwork's config, runs it with the clone's env, and releases the clone after. For E2E the app Playwright starts gets the same env.
+### Database clones
+
+Clones come from the repo's `tests.db` pool in groundwork's config. A session works with two kinds:
+
+- **Its own clone,** leased by the `dev` server on first use and held until the session ends, when the pool takes it back. LocalDb_Read runs SQL on it with every transaction read-only; LocalDb_Write runs SQL that changes it, such as a schema script to try or the rows that reproduce a bug; LocalDb_Reset gives it back and leases a fresh one. SQL goes to `psql` on stdin.
+- **A fresh clone per call,** for a run that must start from the pool's base.
+
+Test, E2E and Capture take `db: "session"` to run on the session's clone, so they see what LocalDb_Write set up, or `db: "fresh"` to run under `groundwork tests lease db --`, which leases a clone, runs the command with its env and releases it after. For E2E and Capture the app gets the same env.
 
 `captures` names the project's picture captures, which the Capture tool runs. Each starts the app on the worktree's `e2e.port`, waits for it to answer, runs the capture against it and stops it, so no agent starts or kills a server:
 
@@ -103,7 +110,7 @@ Test and E2E take `db: true` to run on a database clone of their own: the comman
 - **`build`** runs before the app starts, and **`setup`** after it answers, for state the capture needs, such as approving every notice and marking it read. A step that fails ends the capture.
 - **`ready`** is the path polled until the app answers below 500 (`/` by default), for up to `readyTimeoutSec` (180).
 - **`onlyEnv`** takes the call's `only` items, comma-joined; **`env`** adds variables to every step.
-- With `db: true` the whole capture runs on a fresh clone, the same way as Test and E2E.
+- With `db: "fresh"` or `db: "session"` the whole capture runs on that clone, the same way as Test and E2E.
 
 `{worktree}` is the worktree folder's name, `{cwd}` its path, and in a capture `{port}` its port. Test adds `--reporter=json` to the vitest command; E2E adds `--reporter=json`, the project and the spec, and sets `portEnv` to the port. Build runs `build` as written.
 
