@@ -48,6 +48,9 @@ export default defineTool({
       only,
     };
     const spec = { program: process.execPath, args: [path.join(PLUGIN_ROOT, "bin/capture.mjs")], stdin: JSON.stringify(plan), env, timeoutMs: 60 * 60 * 1000 };
-    return withDb(spec, db, ctx);
+    // A capture builds and runs the app, so it waits its turn behind other repos' heavy work; it leases a clone only
+    // once it holds the lock.
+    const onClone = await withDb(spec, db, ctx);
+    return { ...onClone, program: process.execPath, args: [`${ctx.pluginDir("groundwork")}/bin/groundwork.mjs`, "lock", "heavy", "--", onClone.program, ...onClone.args] };
   },
 });

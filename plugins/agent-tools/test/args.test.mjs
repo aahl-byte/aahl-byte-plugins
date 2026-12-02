@@ -37,8 +37,8 @@ const capturePlan = (only, db) => {
     only,
   };
   const runner = [path.join(PLUGIN_ROOT, "bin/capture.mjs")];
-  const args = db ? [`${P("groundwork")}/bin/groundwork.mjs`, "tests", "lease", "db", "--", process.execPath, ...runner] : runner;
-  return { program: process.execPath, args, stdin: JSON.stringify(plan) };
+  const onClone = db ? [`${P("groundwork")}/bin/groundwork.mjs`, "tests", "lease", "db", "--", process.execPath, ...runner] : runner;
+  return { program: process.execPath, args: [`${P("groundwork")}/bin/groundwork.mjs`, "lock", "heavy", "--", process.execPath, ...onClone], stdin: JSON.stringify(plan) };
 };
 
 // [server, tool, input, expected spec fields]

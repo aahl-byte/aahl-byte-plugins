@@ -90,7 +90,7 @@ Clones come from the repo's `tests.db` pool in groundwork's config, and each car
 
 Test, E2E and Capture take `db: "session"` to run on the session's clone, so they see what LocalDb_Write set up, or `db: "fresh"` to run under `groundwork tests lease db --`, which leases a clone, runs the command with its env and releases it after. For E2E and Capture the app gets the same env.
 
-`captures` names the project's picture captures, which the Capture tool runs. Each starts the app on the worktree's `e2e.port`, waits for it to answer, runs the capture against it and stops it, so no agent starts or kills a server:
+`captures` names the project's picture captures, which the Capture tool runs. Each starts the app on the worktree's `e2e.port`, waits for it to answer, runs the capture against it and stops it, so no agent starts or kills a server. A capture holds groundwork's machine-wide `heavy` lock, so it waits its turn behind other repos' suites and builds:
 
 ```json
 "captures": {
