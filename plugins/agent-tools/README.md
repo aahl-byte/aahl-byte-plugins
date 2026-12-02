@@ -81,6 +81,8 @@ Each repo states its own commands in `.claude/agent-tools.json`. A worktree with
 
 A `specs` command, such as `["npm", "run", "specs:list"]`, is what Specs_Tree runs for the project's spec tree; without one it runs spec-management's `spec-tree.py`.
 
+Test and E2E take `db: true` to run on a database clone of their own: the command runs under `groundwork tests lease db --`, which leases a clone from the repo's `tests.db` pool in groundwork's config, runs it with the clone's env, and releases the clone after. For E2E the app Playwright starts gets the same env.
+
 `{worktree}` is the worktree folder's name and `{cwd}` its path. Test adds `--reporter=json` to the vitest command; E2E adds `--reporter=json`, the project and the spec, and sets `portEnv` to the port. Build runs `build` as written.
 
 Two optional `e2e` keys prepare the app before the specs:

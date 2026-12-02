@@ -5,6 +5,7 @@ import { arg, defineTool, within } from "../../lib/tool.mjs";
 import { fill, need } from "../../lib/config.mjs";
 import { commandReport, lines, playwrightReport } from "../../lib/shape.mjs";
 import { buildReport } from "../../lib/build.mjs";
+import { onLeasedClone } from "../../lib/lease.mjs";
 
 export const meta = {
   why: "Runs one Playwright spec on the worktree's own port, so parallel worktrees never share a server, and returns failures only.",
@@ -25,14 +26,16 @@ export default defineTool({
   description:
     "Run one Playwright spec file on this worktree's port and return the failed and flaky tests, each with file:line, project and error. " +
     "When the project configures an E2E build, it builds first and a failed build ends the call with the build's errors. " +
-    "spec: a spec file under the e2e directory, e.g. e2e/access.spec.ts. project: one Playwright project (all when omitted).",
+    "spec: a spec file under the e2e directory, e.g. e2e/access.spec.ts. project: one Playwright project (all when omitted). " +
+    "db: run the app and the spec on a database clone of their own from the repo's pool.",
   input: {
     spec: arg("a *.spec.ts file relative to the repo root"),
     project: arg("a Playwright project name").optional(),
+    db: z.boolean().optional().describe("run on a database clone of their own, released after"),
   },
   meta,
   readOnly: true,
-  async command({ spec, project }, ctx) {
+  async command({ spec, project, db = false }, ctx) {
     const e2e = need(ctx.config, "e2e");
     within(ctx.cwd, spec);
     const specDir = e2e.specDir ?? "e2e";
@@ -51,12 +54,13 @@ export default defineTool({
       if (built.exit !== 0) return { done: { ...built, step: "build" } };
     }
     const [program, ...args] = need(ctx.config, "e2e.run");
-    return {
+    const run = {
       program,
       args: [...args, "--reporter=json", ...(project ? [`--project=${project}`] : []), spec],
       env: { ...env, [e2e.portEnv ?? "E2E_PORT"]: port, PLAYWRIGHT_JSON_OUTPUT_NAME: ctx.tmp("playwright.json") },
       timeoutMs: 40 * 60 * 1000,
     };
+    return db ? onLeasedClone(run, ctx) : run;
   },
   shape(result, _input, ctx) {
     if (result.step === "build") return buildReport("E2E: build", result);

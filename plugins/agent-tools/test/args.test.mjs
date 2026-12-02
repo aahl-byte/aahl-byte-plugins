@@ -20,6 +20,22 @@ const CASES = [
   ["dev", "Test", { files: ["src/lib/a.test.ts"] }, { program: "npx", args: ["vitest", "run", "--reporter=json", "--outputFile=/tmp/T/vitest.json", "src/lib/a.test.ts"] }],
   ["dev", "Test", { files: ["src/lib/a.ts"], related: true }, { program: "npx", args: ["vitest", "related", "--run", "--reporter=json", "--outputFile=/tmp/T/vitest.json", "src/lib/a.ts"] }],
   ["dev", "Check", {}, { program: "npm", args: ["run", "check"] }],
+  [
+    "dev",
+    "Test",
+    { files: ["src/lib/a.test.ts"], db: true },
+    { program: process.execPath, args: [`${P("groundwork")}/bin/groundwork.mjs`, "tests", "lease", "db", "--", "npx", "vitest", "run", "--reporter=json", "--outputFile=/tmp/T/vitest.json", "src/lib/a.test.ts"] },
+  ],
+  [
+    "dev",
+    "E2E",
+    { spec: "e2e/access.spec.ts", db: true },
+    {
+      program: process.execPath,
+      args: [`${P("groundwork")}/bin/groundwork.mjs`, "tests", "lease", "db", "--", "npx", "playwright", "test", "-c", "e2e/playwright.config.ts", "--reporter=json", "e2e/access.spec.ts"],
+      env: { E2E_PORT: "3530", PLAYWRIGHT_JSON_OUTPUT_NAME: "/tmp/T/playwright.json" },
+    },
+  ],
   ["dev", "Git_Status", {}, { program: "git", args: ["--no-pager", "status", "--porcelain=v1", "--branch", "--untracked-files=all"] }],
   ["dev", "Git_Diff", { path: "src/a.ts", staged: true }, { program: "git", args: ["--no-pager", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--staged", "--", "src/a.ts"] }],
   [
