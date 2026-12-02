@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { ensureBuild, fingerprint, moveDir } from "../lib/tests/build.ts";
@@ -47,9 +47,9 @@ const XML = `<testsuites>
 
 test("a JUnit report gives each test's name, file, time and whether it failed", () => {
   assert.deepEqual(parseJunit(XML), [
-    { name: "review.spec.ts > approve all & send", file: "e2e/review.spec.ts", ms: 2500, failed: false },
-    { name: "review.spec.ts > loads", file: null, ms: 400, failed: false },
-    { name: "status.test.ts > maps words", file: null, ms: 10, failed: true },
+    { name: "review.spec.ts > approve all & send", file: "e2e/review.spec.ts", ms: 2500, failed: false, message: "" },
+    { name: "review.spec.ts > loads", file: null, ms: 400, failed: false, message: "" },
+    { name: "status.test.ts > maps words", file: null, ms: 10, failed: true, message: "x" },
   ]);
 });
 
@@ -94,6 +94,29 @@ test("the CLI passes a suite over its soft line and records it for the optimizer
   assert.match(hard.stderr, /test: over-hard-budget/);
   assert.match(hard.stderr, /slowest:/);
   assert.deepEqual(readLines(ledgerFile(repo, "gate")).map((o) => o.rule), ["tests-soft-budget", "tests-hard-budget"]);
+});
+
+test("a heavy suite's wall time leaves out its wait for the lock, and --no-observe records no budget observation", async () => {
+  const repo = gitRepo();
+  const cfg: Config = {
+    commands: { test: suiteCommand("out/junit.xml", "<testcase name='a' time='0'><failure message='expected 2'>at a.test.ts:3</failure></testcase>") },
+    tests: { budgetSec: 0, suites: { test: { junit: "out/junit.xml", heavy: true } } },
+  };
+  linkProject(repo, cfg);
+  const [node, cli] = [process.execPath, path.join(PLUGIN, "bin/groundwork.mjs")];
+  const holder = spawn(node, [cli, "lock", "heavy", "--", node, "-e", "setTimeout(() => {}, 1500)"], { stdio: "ignore" });
+  const released = new Promise((done) => holder.on("exit", done));
+  const held = path.join(process.env.GROUNDWORK_DATA!, "locks/heavy.holder.json");
+  for (let i = 0; i < 100 && !fs.existsSync(held); i++) await new Promise((r) => setTimeout(r, 20));
+  const r = await runSuite(repo, cfg, "test");
+  await released;
+  assert.ok((r.lockWaitMs ?? 0) > 1000, `waited ${r.lockWaitMs}`);
+  assert.ok(r.wallMs < 1000, `wall ${r.wallMs}`);
+  assert.deepEqual(r.failed, [{ name: "a", file: null, message: "expected 2" }]);
+
+  const quiet = spawnSync(node, [cli, "tests", "run", "test", "--no-observe"], { cwd: repo, encoding: "utf8" });
+  assert.equal(quiet.status, 1, "the failed test still fails the run");
+  assert.equal(fs.existsSync(ledgerFile(repo, "gate")), false);
 });
 
 test("each guard fails its added line, and a reason comment on the line or above lets it through", () => {

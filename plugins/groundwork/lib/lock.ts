@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { git } from "./checkout.ts";
 import { groundwork } from "./rh.ts";
+import { recordSpan } from "./tests/timeline.ts";
 import { dataRoot } from "./store.ts";
 
 /** The lock every suite, build or gate that saturates the machine takes. */
@@ -101,7 +102,8 @@ export function runLocked(name: string, command: string[], waitMsg?: string): nu
     console.error(`groundwork lock ${name}: waiting; held by ${holder ? describeParty(holder) : "a process that has not said who it is"}${waitMsg ? `\n${waitMsg}` : ""}`);
   }
   try {
-    const r = spawnSync("flock", [lockFile(name), ...groundwork("lock", "--holding", name, "--waiter", waiter, "--", ...command)], { stdio: "inherit" });
+    const asked = Date.now();
+    const r = spawnSync("flock", [lockFile(name), ...groundwork("lock", "--holding", name, "--waiter", waiter, "--asked", String(asked), "--", ...command)], { stdio: "inherit" });
     if (r.error) throw new Error(`flock could not start: ${r.error.message}; install util-linux's flock`);
     return r.status ?? 1;
   } finally {
@@ -109,9 +111,14 @@ export function runLocked(name: string, command: string[], waitMsg?: string): nu
   }
 }
 
-/** Inside the flock: says who holds the lock, runs the command with the lock marked held, and clears the record after. */
-export function holdAndRun(name: string, waiter: string, command: string[]): number {
+/**
+ * Inside the flock: says who holds the lock, runs the command with the lock marked held, and clears the record after.
+ * A wait for the lock goes on the run's timeline, when there is one, so a timed run can leave it out.
+ */
+export function holdAndRun(name: string, waiter: string, command: string[], asked?: number): number {
   fs.rmSync(waiter, { force: true });
+  const acquired = Date.now();
+  if (asked !== undefined && acquired - asked > 100) recordSpan({ name: `wait for the ${name} lock`, cat: "setup", kind: "lock-wait", start: asked, end: acquired });
   const record = holderFile(name);
   fs.writeFileSync(record, JSON.stringify(party(command, process.pid)));
   try {

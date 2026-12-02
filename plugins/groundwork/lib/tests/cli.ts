@@ -16,7 +16,9 @@ import type { Config, SuiteName } from "../types.ts";
 
 const HELP = `groundwork tests: every suite inside its budget, every behavior at its cheapest layer
 
-  groundwork tests run <suite>... | --all | --pre-push    run, time and record suites; exit 1 if one fails or runs over
+  groundwork tests run <suite>... | --all | --pre-push [--no-observe]
+                                                           run, time and record suites; exit 1 if one fails or runs over
+                                                           its hard line; --no-observe records no budget observation
   groundwork tests report [--json]                         each suite's latest run against its budget; runs nothing
   groundwork tests profile [<suite>...] [--run <dir>] [--json]
                                                            where a run's time went, from its timeline; the latest run by default
@@ -55,6 +57,7 @@ export async function testsCommand(argv: string[]): Promise<number> {
       options: {
         all: { type: "boolean" },
         "pre-push": { type: "boolean" },
+        "no-observe": { type: "boolean" },
         json: { type: "boolean" },
         files: { type: "string" },
         base: { type: "string" },
@@ -106,8 +109,11 @@ async function run({ checkout, cfg, values, rest }: Ctx): Promise<number> {
   for (const suite of suites) {
     const record = await runSuite(checkout, cfg, suite);
     console.error(describe(record));
-    if (verdict(record) === "over-hard-budget") observeOverBudget(checkout, record, "hard");
-    else if (overSoftBudget(record)) observeOverBudget(checkout, record, "soft");
+    // A run made to measure something, such as the optimizer's, records no budget observation.
+    if (!values["no-observe"]) {
+      if (verdict(record) === "over-hard-budget") observeOverBudget(checkout, record, "hard");
+      else if (overSoftBudget(record)) observeOverBudget(checkout, record, "soft");
+    }
     if (blocks(record)) exit = 1;
   }
   return exit;

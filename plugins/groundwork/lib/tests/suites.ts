@@ -36,6 +36,10 @@ export interface SuiteRecord {
   tests: number | null;
   failures: number | null;
   slowest: TestTime[];
+  /** each failed test with the first line of its failure; absent from records made before it was kept */
+  failed?: FailedTest[];
+  /** time the run waited for the heavy lock, left out of wallMs */
+  lockWaitMs?: number;
   /** the run's folder: its timeline.jsonl and a copy of its JUnit report */
   runDir: string;
   /** spans the runner's timeline reporter wrote for tests; 0 means the run is unprofiled */
@@ -105,7 +109,9 @@ export async function runSuite(
   const ended = Date.now();
   for (const sample of stopSampling()) recordSpan(sample, env);
   recordSpan({ name: suite, cat: "suite", start: started, end: ended, attrs: { command: argv.join(" ") } }, env);
-  const wallMs = ended - started;
+  // Time spent waiting for the heavy lock is other work's, so the run's wall time leaves it out.
+  const lockWaitMs = readTimeline(timeline).filter((s) => s.kind === "lock-wait").reduce((n, s) => n + (s.end - s.start), 0);
+  const wallMs = ended - started - lockWaitMs;
   const cases = fs.existsSync(report) ? parseJunit(fs.readFileSync(report, "utf8")) : null;
   if (fs.existsSync(report)) fs.copyFileSync(report, path.join(runDir, path.basename(report)));
 
@@ -122,6 +128,8 @@ export async function runSuite(
     tests: cases ? cases.length : null,
     failures: cases ? cases.filter((c) => c.failed).length : null,
     slowest: cases ? [...cases].sort((a, b) => b.ms - a.ms).slice(0, SLOWEST).map(({ name, file, ms }) => ({ name, file, ms })) : [],
+    failed: cases ? cases.filter((c) => c.failed).map(({ name, file, message }) => ({ name, file, message })) : [],
+    ...(lockWaitMs ? { lockWaitMs } : {}),
     runDir,
     timedTests: readTimeline(timeline).filter((s) => s.cat === "test").length,
   };
@@ -160,6 +168,14 @@ const recordsFile = (checkout: string, suite: SuiteName) => storePath(checkout, 
 
 interface TestCase extends TestTime {
   failed: boolean;
+  message: string;
+}
+
+/** A failed test and the first line of what its runner said. */
+export interface FailedTest {
+  name: string;
+  file: string | null;
+  message: string;
 }
 
 /** Every <testcase> in a JUnit report: its name, file, time and whether it failed or errored. */
@@ -174,14 +190,23 @@ export function parseJunit(xml: string): TestCase[] {
       file: attrs.file ?? null,
       ms: Math.round(Number(attrs.time ?? 0) * 1000),
       failed: /<(failure|error)\b/.test(body),
+      message: failureMessage(body),
     });
   }
   return cases;
 }
 
+/** A <failure> or <error>'s message attribute, else the first line of its text. */
+function failureMessage(body: string): string {
+  const m = /<(failure|error)\b([^>]*?)(\/>|>([\s\S]*?)<\/\1>)/.exec(body);
+  if (!m) return "";
+  const attr = attributes(m[2]).message;
+  return (attr || unescapeXml(m[4] ?? "").replace(/<!\[CDATA\[|\]\]>/g, "")).trim().split("\n")[0].slice(0, 300);
+}
+
 function attributes(text: string): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const m of text.matchAll(/([\w:-]+)\s*=\s*"([^"]*)"/g)) out[m[1]] = unescapeXml(m[2]);
+  for (const m of text.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) out[m[1]] = unescapeXml(m[2] ?? m[3]);
   return out;
 }
 

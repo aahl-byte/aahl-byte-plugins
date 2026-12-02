@@ -15,7 +15,7 @@ export async function lockCommand(argv: string[]): Promise<number> {
   const own = dash === -1 ? argv : argv.slice(0, dash);
   const command = dash === -1 ? [] : argv.slice(dash + 1);
   try {
-    if (own[0] === "--holding") return holdAndRun(own[1], own[3], command);
+    if (own[0] === "--holding") return holdAndRun(own[1], own[3], command, own[4] === "--asked" ? Number(own[5]) : undefined);
     if (own[0] === "status") return status(own.includes("--json"));
     if (!own[0] || own[0] === "--help" || own[0] === "-h") {
       console.log(HELP);
