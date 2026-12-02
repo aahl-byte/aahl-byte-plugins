@@ -6,6 +6,7 @@ import path from "node:path";
 import { collect } from "../lib/observe/collect.ts";
 import { ledgerFile } from "../lib/observe/ledger.ts";
 import { requestMisses } from "../lib/observe/requests.ts";
+import { originFromEnv } from "../lib/observe/ledger.ts";
 import { todoMisses } from "../lib/observe/todo.ts";
 import { PLUGIN, linkProject, readLines, tmpDir } from "./helpers.ts";
 
@@ -146,4 +147,14 @@ test("observe refuses an unknown source with exit 2", () => {
   const r = groundwork(repoWithStore(), "--read", "--source", "slack");
   assert.equal(r.status, 2);
   assert.match(r.stderr, /--source is one of gate, todo, requests/);
+});
+
+test("a miss made in a pipeline session carries the stage, agent and brief from the DEVPIPE_* variables", () => {
+  assert.deepEqual(originFromEnv({ DEVPIPE_STAGE: "build", DEVPIPE_AGENT: "devpipe-build", DEVPIPE_BRIEF: "agents/devpipe-build.md" }), { stage: "build", agent: "devpipe-build", brief: "agents/devpipe-build.md" });
+  assert.equal(originFromEnv({}), undefined);
+  const repo = tmpDir();
+  const ledger = path.join(repo, "ledger.jsonl");
+  const origin = { stage: "verify", agent: "devpipe-verify" };
+  fs.writeFileSync(ledger, JSON.stringify({ ts: "2026-12-01T00:00:00Z", role: "dev", tool: "RequestTool", args: { what: "Serve()", why: "x" }, cwd: repo, origin }) + "\n");
+  assert.deepEqual(requestMisses(ledger, repo)[0].ref, { ledger: "2026-12-01T00:00:00Z", role: "dev", origin });
 });

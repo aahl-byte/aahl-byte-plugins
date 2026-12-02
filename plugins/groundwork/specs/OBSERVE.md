@@ -31,6 +31,13 @@ and `examples/records/observations/` has a sample file per source.
 | reviews | a pipeline's harness, for each review finding |
 | transcripts | nothing yet: spotting a correction a person made takes judgement, so it may need the classify session rather than code |
 | cleanup | the cleanup round, for each evaluator finding |
+| audits | a pipeline's run audits, for findings that belong to no repo; these go in the fleet store (specs/FLEET.md) |
+
+A miss made inside a pipeline session carries `ref.origin`: the pipeline `stage`, the `agent`, and the
+`brief` it ran on. The gate, the test-budget checks and agent-tools' ledger copy them from the
+`DEVPIPE_STAGE`, `DEVPIPE_AGENT` and `DEVPIPE_BRIEF` variables the pipeline sets on each session; a
+pipeline fills it in for the misses it writes itself. The fleet round reads it to route a class to the
+pipeline (specs/FLEET.md).
 
 Collect reads the sources in `observe.sources` (all by default) and only misses within `--since`, or
 `observe.sinceDays` when the flag is absent; it prints a count per source on stderr.

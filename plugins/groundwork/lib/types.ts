@@ -158,8 +158,9 @@ export interface TestsConfig {
 /** The parts of .groundwork/config.jsonc that groundwork reads (schemas/config.schema.json has all of it). */
 export interface Config {
   commands?: Partial<Record<CommandName, string[]>>;
-  /** pushEnv: env every harness push runs with, such as the variable that makes the repo's own pre-push hook stand down */
-  git?: { pushEnv?: Record<string, string> };
+  /** pushEnv: env every harness push runs with, such as the variable that makes the repo's own pre-push hook stand down;
+  /** ship: github (the default) opens PRs; local commits to a branch and merges it into the base, for a repo with no remote */
+  git?: { pushEnv?: Record<string, string>; ship?: "github" | "local" };
   e2e?: { specDir?: string; projects?: string[] };
   worktrees?: {
     dir?: string;

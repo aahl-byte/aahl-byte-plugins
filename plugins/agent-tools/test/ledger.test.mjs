@@ -67,3 +67,12 @@ test("the ledger lives at AGENT_TOOLS_LEDGER when set, else under the XDG state 
   assert.equal(ledgerPath({ XDG_STATE_HOME: "/s", HOME: "/h" }), "/s/agent-tools/ledger.jsonl");
   assert.equal(ledgerPath({ HOME: "/h" }), "/h/.local/state/agent-tools/ledger.jsonl");
 });
+
+test("a call from a pipeline session records its stage, agent and brief as the line's origin", async () => {
+  const ledger = tmpFile("ledger.jsonl");
+  const env = { DEVPIPE_STAGE: "build", DEVPIPE_AGENT: "devpipe-build", DEVPIPE_BRIEF: "agents/devpipe-build.md" };
+  await callTool(echo, { word: "hi" }, { ...fakeCtx({ cwd: process.cwd(), ledger }), env });
+  assert.deepEqual(readLedger(ledger)[0].origin, { stage: "build", agent: "devpipe-build", brief: "agents/devpipe-build.md" });
+  await callTool(echo, { word: "hi" }, fakeCtx({ cwd: process.cwd(), ledger }));
+  assert.equal(readLedger(ledger)[1].origin, undefined);
+});

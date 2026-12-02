@@ -28,7 +28,8 @@ tags: [cli, mcp, hooks]
 ## Runner harnesses
 
 `groundwork tune` and `groundwork cleanup` each run one round of their harness, and
-`groundwork review <pr>... [--kind <kind>]` reviews open PRs (specs/REVIEW.md). All take the same flags:
+`groundwork review <pr>... [--kind <kind>]` reviews open PRs (specs/REVIEW.md), and `groundwork fleet tune`
+runs a round across every repo a pipeline runs on (specs/FLEET.md). All take the same flags:
 
 | Flag | Does |
 |---|---|
@@ -75,6 +76,8 @@ these exports; each changes only with a note in this section.
 | `readConfig(checkout)`, `parseJsonc(text)` | `lib/config.ts` | the project's config from the store, and the JSONC reader it uses |
 | `harness`, `OptimizeParams` / `OptimizeReport` | `rh/optimize.rh.ts` / `lib/optimize/types.ts` | the test optimizer as a harness to run with `runHarness`, and its report; specs/OPTIMIZE.md |
 | `harness`, `ReviewLine` / `reviewMode(cfg, kind)` | `rh/review.rh.ts` / `jobs/shared/review.ts` | the reviewer as a harness for PRs a product opened, and the mode `review.modes` gives a kind; specs/REVIEW.md |
+| `FleetConfig`, `FleetLine`, `claimedByFleet`, `fleetDir` | `lib/fleet/types.ts`, `lib/fleet/store.ts` | the fleet store's config and run lines, and the misses a fleet class claimed; specs/FLEET.md |
+| `Origin`, `originFromEnv(env)` | `lib/tune/types.ts`, `lib/observe/ledger.ts` | a miss's pipeline origin, from the DEVPIPE_* variables |
 | `lease(checkout, db, ownerPid, options)`, `release`, `Lease` | `lib/tests/db.ts` | a database clone; `tests lease db --json` prints the same `Lease`: `identity`, `env`, `url` and `expiresAt` when the pool gives them, and every pool field in `fields` |
 
 ## MCP tools for agents

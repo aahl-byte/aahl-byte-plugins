@@ -16,8 +16,13 @@
         "requests",
         "reviews",
         "transcripts",
-        "cleanup"
+        "cleanup",
+        "audits"
       ]
+    },
+    "project": {
+      "type": "string",
+      "description": "the project store it came from, set when the fleet round reads across stores"
     },
     "key": {
       "type": "string",
@@ -48,42 +53,27 @@
       "description": "what went wrong, in one sentence"
     },
     "fix": {
-      "type": [
-        "string",
-        "null"
-      ],
+      "type": ["string", "null"],
       "description": "what fixed it or what was needed, when known"
     },
     "evidence": {
       "type": "object",
       "properties": {
         "kind": {
-          "enum": [
-            "command",
-            "screenshot",
-            "behavior"
-          ]
+          "enum": ["command", "screenshot", "behavior"]
         },
         "detail": {
           "type": "string"
         }
       },
       "additionalProperties": false,
-      "required": [
-        "kind",
-        "detail"
-      ]
+      "required": ["kind", "detail"]
     },
     "ref": {
       "type": "object",
-      "description": "where the original record is: a todo id, a ledger timestamp and role, a round and item, or a session id"
+      "description": "where the original record is: a todo id, a ledger timestamp and role, a round and item, or a session id; origin names the pipeline stage, agent, brief and tool that made the miss"
     }
   },
   "additionalProperties": false,
-  "required": [
-    "at",
-    "source",
-    "key",
-    "what"
-  ]
+  "required": ["at", "source", "key", "what"]
 }

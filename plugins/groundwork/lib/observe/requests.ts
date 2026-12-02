@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { mainCheckout } from "../checkout.ts";
-import type { Observation } from "../tune/types.ts";
+import type { Observation, Origin } from "../tune/types.ts";
 
 /** One line of agent-tools' ledger, as its lib/call.mjs writes it. */
 interface LedgerLine {
@@ -11,6 +11,8 @@ interface LedgerLine {
   role?: string;
   tool: string;
   args?: { why?: string; what?: string };
+  /** the pipeline origin of the session that called, which agent-tools copies from its DEVPIPE_* variables */
+  origin?: Origin;
   cwd?: string;
   error?: string;
 }
@@ -38,7 +40,7 @@ export function requestMisses(ledger: string, main: string): Observation[] {
       ...requestedTool(l.args?.what),
       what: l.args?.why ?? l.args?.what ?? "asked for a tool",
       fix: null,
-      ref: { ledger: l.ts, ...(l.role ? { role: l.role } : {}) },
+      ref: { ledger: l.ts, ...(l.role ? { role: l.role } : {}), ...(l.origin ? { origin: l.origin } : {}) },
     }));
 }
 

@@ -23,7 +23,9 @@ tags: [convert]
 
 `tune()` in that file collects the misses and ends the round when fewer than
 `observe.repeatsBeforeConvert` remain. Otherwise it classifies them, plans the classes, and builds
-each class in its own worktree, `tune.concurrency` classes at once (3 by default). Gate-rule
+each class in its own worktree through `jobs/tune/class.ts`, `tune.concurrency` classes at once (3 by default).
+`git.ship: "local"` ships a repo with no remote: each class commits to its branch, and an approved one merges
+into the base in the main checkout. Gate-rule
 classes take turns, so each stages the rules the one before it installed.
 
 A build whose rules fail their proof, or whose gate fails, gets one more build session, told the
@@ -32,7 +34,7 @@ or `rules-conflict`; a class with a PR, or any other outcome, is settled.
 
 | Job | Done by | Returns |
 |---|---|---|
-| `jobs/tune/collect.ts` | code | the misses no shipped class used |
+| `jobs/tune/collect.ts` | code | the misses no shipped class used, here or in the fleet round (specs/FLEET.md) |
 | `jobs/tune/classify.ts` | a read-only session from `briefs/tune-classify.md` | mistake classes, each with its misses and the highest fix kind that can stop it |
 | `jobs/tune/plan.ts` | code | each class's run line; the loop builds only `--classes` when given |
 | `jobs/tune/rules.ts` | code, before the build | the store's rules copied into the worktree's `.groundwork/rules/` to edit, and into `.groundwork/rules-staged-from/` as they stood; git ignores both |

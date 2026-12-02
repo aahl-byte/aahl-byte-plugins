@@ -18,6 +18,18 @@ function clip(value) {
   return value;
 }
 
+/** The pipeline origin a session runs with, from the DEVPIPE_* variables devpipe sets, so groundwork can route its misses. */
+export function originFromEnv(env = process.env) {
+  const origin = Object.fromEntries(
+    [
+      ["stage", env.DEVPIPE_STAGE],
+      ["agent", env.DEVPIPE_AGENT],
+      ["brief", env.DEVPIPE_BRIEF],
+    ].filter(([, v]) => v)
+  );
+  return Object.keys(origin).length ? origin : undefined;
+}
+
 export function appendLedger(file, entry) {
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });

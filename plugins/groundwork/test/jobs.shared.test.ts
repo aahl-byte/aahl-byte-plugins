@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runGate } from "../jobs/shared/gate.ts";
-import { pushFix, ship } from "../jobs/shared/ship.ts";
+import { pushFix, ship, shipTarget } from "../jobs/shared/ship.ts";
 import { mergeWhenGreen } from "../jobs/shared/merge.ts";
 import { checkReview, reviewComment, reviewFailure, reviewMode } from "../jobs/shared/review.ts";
 import { groundwork } from "../lib/rh.ts";
@@ -116,4 +116,31 @@ test("pushFix commits the worktree and pushes its branch with git.pushEnv", asyn
   await pushFix({ io: w.io, cfg: { git: { pushEnv: { SKIP_HOOK: "1" } } } }, { wt: { path: "/wt", branch: "tune-x" }, subject: "fix(x): address review 1", bullets: ["anchoring the pattern"] });
   assert.deepEqual(w.calls.map((c) => c.args[0]), ["add", "commit", "push"]);
   assert.deepEqual([w.calls[1].args.slice(1), w.calls[2].args, w.calls[2].env], [["-m", "fix(x): address review 1", "-m", "- anchoring the pattern"], ["push", "-u", "origin", "tune-x"], { SKIP_HOOK: "1" }]);
+});
+
+test("a local ship commits without pushing and merges into the base in the main checkout, or says why it can't", async () => {
+  const run = (head: string, dirty: string, mergeExit = 0) =>
+    fakeIo({
+      run: (_p, args) => {
+        if (args[0] === "symbolic-ref") return ok(`${head}\n`);
+        if (args[0] === "status") return ok(dirty);
+        if (args[0] === "merge" && args[1] === "--no-ff") return mergeExit ? fail("", "CONFLICT (content): agents/build.md") : ok();
+        return ok();
+      },
+    });
+  const wt = { path: "/wt", branch: "fleet-x" };
+  const clean = run("main", "");
+  const target = shipTarget({ io: clean.io, cfg: { git: { ship: "local" } }, repo: "/devpipe" }, "main");
+  assert.equal(await target.open(wt, { subject: "fix: x", bullets: [], body: "" }), "local:fleet-x");
+  assert.deepEqual(await target.merge("local:fleet-x", "/wt"), { ok: true });
+  assert.deepEqual(clean.calls.map((c) => c.args[0]), ["add", "commit", "symbolic-ref", "status", "merge"]);
+  assert.deepEqual([clean.calls.at(-1)!.cwd, clean.calls.at(-1)!.args], ["/devpipe", ["merge", "--no-ff", "--no-edit", "fleet-x"]]);
+
+  const elsewhere = run("feature", "");
+  assert.match((await shipTarget({ io: elsewhere.io, cfg: { git: { ship: "local" } }, repo: "/devpipe" }, "main").merge("local:fleet-x", "/wt") as { error: string }).error, /has feature checked out, not main/);
+  const dirty = run("main", " M bin/run.mjs");
+  assert.match((await shipTarget({ io: dirty.io, cfg: { git: { ship: "local" } }, repo: "/devpipe" }, "main").merge("local:fleet-x", "/wt") as { error: string }).error, /uncommitted changes/);
+  const conflict = run("main", "", 1);
+  const refused = await shipTarget({ io: conflict.io, cfg: { git: { ship: "local" } }, repo: "/devpipe" }, "main").merge("local:fleet-x", "/wt");
+  assert.deepEqual([refused.ok, conflict.calls.at(-1)!.args], [false, ["merge", "--abort"]]);
 });

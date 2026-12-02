@@ -2,22 +2,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "../checkout.ts";
-import { ledgerFile } from "../observe/ledger.ts";
+import { ledgerFile, originFromEnv } from "../observe/ledger.ts";
 import type { GuardFailure } from "./guards.ts";
 import type { SuiteRecord } from "./suites.ts";
+import type { Observation } from "../tune/types.ts";
 
-interface Observation {
-  at: string;
-  source: "gate";
-  key: string;
-  branch?: string;
-  sha?: string;
-  file?: string;
-  line?: number;
-  rule: string;
-  what: string;
-  fix: string | null;
-}
 
 /** A guard that refused an added line. */
 export function observeGuard(checkout: string, f: GuardFailure, at: Date): void {
@@ -60,8 +49,10 @@ function where(checkout: string): { branch?: string; sha?: string } {
   return { ...(branch ? { branch } : {}), ...(sha ? { sha } : {}) };
 }
 
+/** Appends the miss, with the pipeline origin of the session that ran the tests when there is one. */
 function append(checkout: string, o: Observation): void {
   const file = ledgerFile(checkout, "gate");
+  const origin = originFromEnv();
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, `${JSON.stringify(o)}\n`);
+  fs.appendFileSync(file, `${JSON.stringify(origin ? { ...o, ref: { ...o.ref, origin } } : o)}\n`);
 }

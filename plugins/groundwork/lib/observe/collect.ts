@@ -32,6 +32,7 @@ const NOT_READ: Partial<Record<Source, string>> = {
   reviews: "appended by a pipeline's harness",
   cleanup: "appended by the cleanup round",
   transcripts: "not collected: spotting a correction in a transcript takes judgement",
+  audits: "appended by a pipeline's run audits",
 };
 
 /** Collects each source in turn into `<main>/.groundwork/observations/<source>.jsonl`. */

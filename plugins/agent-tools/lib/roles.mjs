@@ -32,7 +32,7 @@ function playwrightServer(pluginDir, port) {
 }
 
 /** Launcher variables each server reads, passed on by name so they reach it whatever claude hands its servers. */
-const FORWARDED_ENV = ["AGENT_TOOLS_LEDGER", "AGENT_TOOLS_CONFIG", "DEVPIPE_HOME"];
+const FORWARDED_ENV = ["AGENT_TOOLS_LEDGER", "AGENT_TOOLS_CONFIG", "DEVPIPE_HOME", "DEVPIPE_PROJECT", "DEVPIPE_STAGE", "DEVPIPE_AGENT", "DEVPIPE_BRIEF"];
 
 export async function resolveRole(role, { cwd, port, playwrightPlugin = PLAYWRIGHT_PLUGIN, node = process.execPath, env = process.env }) {
   const forwarded = Object.fromEntries(FORWARDED_ENV.filter((k) => env[k]).map((k) => [k, env[k]]));

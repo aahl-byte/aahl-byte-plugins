@@ -2,13 +2,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { MINUTE } from "../../lib/rh.ts";
-import { storePath } from "../../lib/store.ts";
+import { projectKey, storePath } from "../../lib/store.ts";
+import { claimedByFleet } from "../../lib/fleet/store.ts";
 import type { JobMeta, Rh } from "../../lib/types.ts";
 import type { Observation, TuneLine } from "../../lib/tune/types.ts";
 
 export const meta = {
   id: "tune.collect",
-  why: "Gathers every recorded miss not yet used by a shipped fix.",
+  why: "Gathers every recorded miss not yet used by a shipped fix, the fleet round's included.",
   effects: [],
 } satisfies JobMeta;
 
@@ -26,12 +27,14 @@ function readObservation(text: string): Observation | null {
   return o as Observation;
 }
 
-/** Misses still waiting: one per key with the last line winning, within sinceDays, minus keys a shipped class already used. */
+/**
+ * Misses still waiting in a store's observations folder: one per key with the last line winning, within sinceDays,
+ * minus keys a shipped class already used.
+ */
 export function pendingObservations(
-  repo: string,
+  dir: string,
   { now, sinceDays, shipped }: { now: Date; sinceDays: number; shipped: Set<string> }
 ): { observations: Observation[]; unreadable: string[] } {
-  const dir = storePath(repo, "observations");
   const since = now.getTime() - sinceDays * DAY;
   const byKey = new Map<string, Observation>();
   const unreadable: string[] = [];
@@ -56,18 +59,16 @@ export function pendingObservations(
 /** A class's fix is in place once its rules are installed, or while its PR is open or merged. */
 const shippedFix = (r: TuneLine): boolean => r.outcome === "rules-installed" || Boolean(r.pr && !r.closed);
 
-/** The misses within sinceDays waiting to be classified, oldest first. */
+/** The miss keys a shipped class of these run lines used. */
+export const shippedKeys = (lines: TuneLine[]): Set<string> => new Set(lines.filter(shippedFix).flatMap((r) => r.observations));
+
+/** The misses within sinceDays waiting to be classified, oldest first: none a shipped class used, here or in the fleet round. */
 export async function collect(
   rh: Pick<Rh, "io" | "rec" | "log">,
   { repo, sinceDays }: { repo: string; sinceDays: number }
 ): Promise<Observation[]> {
-  const shipped = new Set(
-    rh.rec
-      .runs<TuneLine>()
-      .filter(shippedFix)
-      .flatMap((r) => r.observations)
-  );
-  const { observations, unreadable } = pendingObservations(repo, { now: rh.io.now(), sinceDays, shipped });
+  const shipped = new Set([...shippedKeys(rh.rec.runs<TuneLine>()), ...claimedByFleet(projectKey(repo))]);
+  const { observations, unreadable } = pendingObservations(storePath(repo, "observations"), { now: rh.io.now(), sinceDays, shipped });
   for (const at of unreadable) rh.log(`skipping the unreadable observation at ${at}`);
   return observations;
 }

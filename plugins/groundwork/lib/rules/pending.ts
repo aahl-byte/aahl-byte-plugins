@@ -121,10 +121,21 @@ export async function syncHeldRules(repo: string, prState: PrState): Promise<Syn
   return out;
 }
 
-/** A PR's state from gh run in `cwd`. */
-export const ghPrState =
-  (cwd: string): PrState =>
+/** The id a locally shipped change goes by in place of a PR's URL, as jobs/shared/ship.ts names it. */
+const LOCAL = "local:";
+
+/**
+ * A PR's state from gh run in `cwd`; for a locally shipped branch, MERGED once `base` holds it, CLOSED once the
+ * branch is gone, and OPEN otherwise.
+ */
+export const prState =
+  (cwd: string, base: string): PrState =>
   async (pr) => {
+    if (pr.startsWith(LOCAL)) {
+      const branch = pr.slice(LOCAL.length);
+      if (spawnSync("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`], { cwd }).status !== 0) return "CLOSED";
+      return spawnSync("git", ["merge-base", "--is-ancestor", branch, base], { cwd }).status === 0 ? "MERGED" : "OPEN";
+    }
     const r = spawnSync("gh", ["pr", "view", pr, "--json", "state", "-q", ".state"], { cwd, encoding: "utf8" });
     return r.status === 0 ? r.stdout.trim() : null;
   };

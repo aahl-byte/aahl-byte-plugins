@@ -47,7 +47,7 @@ The `devpipe-*` roles are the ones devpipe's agent types run under. Only they gr
 
 ### devpipe
 
-The `devpipe` server runs devpipe's own programs from the install named by `DEVPIPE_HOME`; each tool refuses with that fix when it is unset. The launcher passes `DEVPIPE_HOME`, `AGENT_TOOLS_LEDGER` and `AGENT_TOOLS_CONFIG` from its own environment to every server, so a harness sets them once on `agent-tools run`.
+The `devpipe` server runs devpipe's own programs from the install named by `DEVPIPE_HOME`; each tool refuses with that fix when it is unset. The launcher passes `DEVPIPE_HOME`, `AGENT_TOOLS_LEDGER`, `AGENT_TOOLS_CONFIG` and the `DEVPIPE_PROJECT`, `DEVPIPE_STAGE`, `DEVPIPE_AGENT` and `DEVPIPE_BRIEF` origin from its own environment to every server, so a harness sets them once on `agent-tools run`. Each ledger line records the stage, agent and brief as its `origin`, which groundwork's fleet round reads to route a miss to the pipeline.
 
 - **Devpipe_Spinoff** reports a problem the todo doesn't cover to `tools/spinoff.mjs ask`, with the session's folder as `--worktree`, and returns the gate's reply for the agent to follow.
 - **Devpipe_Scout** runs `tools/scout.sh` on a folder inside the session's folder, with haiku or sonnet. Given the todo, it sets `SCOUT_LOG` to the todo's `scouts.jsonl`, so the scout's token use is logged with it.

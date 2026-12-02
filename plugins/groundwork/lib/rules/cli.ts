@@ -8,7 +8,7 @@ import { readConfig } from "../config.ts";
 import { describeProof, prove, type Proof } from "./prove.ts";
 import { baselinedIds, describeRatchet, lowerBaselines, ratchetStatus, startBaseline } from "./ratchet.ts";
 import { enforcer, loadRules, ruleById, type Registry } from "./registry.ts";
-import { ghPrState, pendingDir, syncHeldRules } from "./pending.ts";
+import { pendingDir, prState, syncHeldRules } from "./pending.ts";
 import type { Config } from "../types.ts";
 
 const RULES_HELP = `groundwork rules: the repo's rules, each beside its enforcer
@@ -54,8 +54,9 @@ export async function rulesCommand(argv: string[]): Promise<number> {
 }
 
 /** Syncs the held rules with their PRs and prints what happened to each. */
-async function pendingRules({ checkout, json }: Ctx): Promise<number> {
-  const synced = await syncHeldRules(checkout, ghPrState(checkout));
+async function pendingRules({ checkout, cfg, json }: Ctx): Promise<number> {
+  const base = (cfg.worktrees?.base ?? cfg.gate?.base ?? "origin/main").replace(/^origin\//, "");
+  const synced = await syncHeldRules(checkout, prState(checkout, base));
   if (json) console.log(JSON.stringify(synced, null, 2));
   else if (!synced.length) console.log("no rules held for a PR");
   else for (const s of synced) console.log(`${s.did.padEnd(9)} ${s.files.join(", ")}  ${s.pr}`);

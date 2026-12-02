@@ -44,7 +44,7 @@ test("pendingObservations reports a line that is not JSON or lacks a key, time o
   const file = path.join(w.store, "observations/todo.jsonl");
   const kept = fs.readFileSync(file, "utf8").trim().split("\n").length;
   fs.appendFileSync(file, '{"key":"todo:x","at":"2026-11-25T00:00:00Z","source":"todo"}\n{not json\n');
-  const r = pendingObservations(w.repo, { now: new Date("2026-11-30T00:00:00Z"), sinceDays: 30, shipped: new Set() });
+  const r = pendingObservations(path.join(w.store, "observations"), { now: new Date("2026-11-30T00:00:00Z"), sinceDays: 30, shipped: new Set() });
   assert.deepEqual([r.observations.length, r.unreadable], [kept, [`todo.jsonl:${kept + 1}`, `todo.jsonl:${kept + 2}`]]);
 });
 

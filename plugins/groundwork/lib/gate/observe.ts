@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "../checkout.ts";
-import { ledgerFile } from "../observe/ledger.ts";
+import { ledgerFile, originFromEnv } from "../observe/ledger.ts";
 import type { CheckReport } from "./check.ts";
 
 const MAX_WHAT = 300;
@@ -21,13 +21,14 @@ export function observeFailures(checkout: string, report: CheckReport, at: Date)
   );
   const branch = git(checkout, ["branch", "--show-current"]);
   const sha = git(checkout, ["rev-parse", "--short", "HEAD"]);
+  const origin = originFromEnv();
   const lines: string[] = [];
   for (const f of report.steps.flatMap((s) => s.failures ?? [])) {
     const key = `gate:${sha ?? "worktree"}:${f.rule}${f.file ? `:${f.file}` : ""}${f.line ? `:${f.line}` : ""}`;
     if (known.has(key)) continue;
     known.add(key);
     const what = f.message.split("\n")[0].slice(0, MAX_WHAT);
-    lines.push(JSON.stringify({ at: at.toISOString(), source: "gate", key, ...(branch ? { branch } : {}), ...(sha ? { sha } : {}), ...(f.file ? { file: f.file } : {}), ...(f.line ? { line: f.line } : {}), rule: f.rule, what, fix: f.fix }));
+    lines.push(JSON.stringify({ at: at.toISOString(), source: "gate", key, ...(branch ? { branch } : {}), ...(sha ? { sha } : {}), ...(f.file ? { file: f.file } : {}), ...(f.line ? { line: f.line } : {}), rule: f.rule, what, fix: f.fix, ...(origin ? { ref: { origin } } : {}) }));
   }
   if (lines.length) {
     fs.mkdirSync(path.dirname(file), { recursive: true });

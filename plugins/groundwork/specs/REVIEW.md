@@ -18,7 +18,9 @@ tags: [tune, review]
 # Review
 
 Every PR a harness opens has a kind: `tune.<fix kind>` (such as `tune.lint` or `tune.prose`),
-`cleanup`, or the kind `groundwork review --kind` names, such as `optimize`. `review.modes` in the
+`cleanup`, `fleet.devpipe` for the fleet round's pipeline changes, or the kind `groundwork review --kind` names,
+such as `optimize`. A locally shipped change (`git.ship: "local"`) has no PR, so its verdicts stay in the
+round's records and an unmerged branch is left as it is. `review.modes` in the
 project's config gives each kind a mode. The kind's own key wins, then its harness's, so
 `{ "tune": "merge", "tune.prose": "advise" }` merges every tune PR except written guidance.
 

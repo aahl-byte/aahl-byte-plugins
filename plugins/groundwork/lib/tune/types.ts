@@ -5,7 +5,9 @@ import type { Change, Changed, GateResult, Merged, Review, RunLine } from "../ty
 export interface Observation {
   key: string;
   at: string;
-  source: "gate" | "todo" | "requests" | "reviews" | "transcripts" | "cleanup";
+  source: "gate" | "todo" | "requests" | "reviews" | "transcripts" | "cleanup" | "audits";
+  /** the project store it came from, set when the fleet round reads across stores */
+  project?: string;
   what: string;
   branch?: string;
   sha?: string;
@@ -18,8 +20,18 @@ export interface Observation {
   ref?: ObservationRef;
 }
 
+/** Which part of a pipeline made the miss: its stage, the agent and the brief it ran on, and the tool it used. */
+export interface Origin {
+  stage?: string;
+  agent?: string;
+  /** a path in the pipeline's repo, such as agents/devpipe-build.md */
+  brief?: string;
+  tool?: string;
+}
+
 /** Where the original record is: a todo, a ledger entry, a round's item or a session. */
 export interface ObservationRef {
+  origin?: Origin;
   todo?: string;
   ledger?: string;
   role?: string;

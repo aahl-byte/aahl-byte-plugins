@@ -70,6 +70,10 @@
             "type": "string"
           },
           "description": "env every harness push runs with, such as the variable that makes the repo's own pre-push hook stand down, since the harness has run the gate already"
+        },
+        "ship": {
+          "enum": ["github", "local"],
+          "description": "how a harness ships a change: github (the default) pushes and opens a PR; local commits to a branch and merges it into the base in the main checkout, for a repo with no remote"
         }
       }
     },

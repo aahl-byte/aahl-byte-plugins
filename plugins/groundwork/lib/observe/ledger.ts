@@ -2,11 +2,21 @@
 import fs from "node:fs";
 import path from "node:path";
 import { storePath } from "../store.ts";
-import type { Observation } from "../tune/types.ts";
+import type { Observation, Origin } from "../tune/types.ts";
+
+/** The pipeline origin a session runs with, from the DEVPIPE_* variables devpipe sets on every session it starts. */
+export function originFromEnv(env: NodeJS.ProcessEnv = process.env): Origin | undefined {
+  const origin: Origin = {
+    ...(env.DEVPIPE_STAGE ? { stage: env.DEVPIPE_STAGE } : {}),
+    ...(env.DEVPIPE_AGENT ? { agent: env.DEVPIPE_AGENT } : {}),
+    ...(env.DEVPIPE_BRIEF ? { brief: env.DEVPIPE_BRIEF } : {}),
+  };
+  return Object.keys(origin).length ? origin : undefined;
+}
 
 export type Source = Observation["source"];
 
-export const SOURCES: Source[] = ["gate", "todo", "requests", "reviews", "transcripts", "cleanup"];
+export const SOURCES: Source[] = ["gate", "todo", "requests", "reviews", "transcripts", "cleanup", "audits"];
 
 export const isSource = (s: string): s is Source => (SOURCES as string[]).includes(s);
 

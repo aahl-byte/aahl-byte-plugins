@@ -5,7 +5,7 @@ import path from "node:path";
 import { inputSchema } from "./tool.mjs";
 import { runSpec } from "./exec.mjs";
 import { commandReport, redact, render } from "./shape.mjs";
-import { appendLedger } from "./ledger.mjs";
+import { appendLedger, originFromEnv } from "./ledger.mjs";
 
 function parseInput(tool, raw) {
   const result = inputSchema(tool).safeParse(raw ?? {});
@@ -49,6 +49,7 @@ export async function callTool(tool, raw, ctx) {
   } finally {
     if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+  const origin = originFromEnv(ctx.env ?? process.env);
   appendLedger(ctx.ledger, {
     ts: new Date().toISOString(),
     role: ctx.role,
@@ -59,6 +60,7 @@ export async function callTool(tool, raw, ctx) {
     ms: Date.now() - start,
     cwd: ctx.cwd,
     ...(error ? { error } : {}),
+    ...(origin ? { origin } : {}),
   });
   return { text: redact(text), isError };
 }
