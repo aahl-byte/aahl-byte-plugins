@@ -34,8 +34,8 @@ records the evaluator's findings.
 | `jobs/cleanup/clean.ts` | a session per item from `briefs/cleanup-clean.md`, on the agent-tools `cleanup` role, in the item's own worktree | the cleaner's account |
 | `jobs/shared/gate.ts` | the repo's gate | pass or fail, with the output's tail |
 | `jobs/cleanup/describe.ts`, `jobs/shared/ship.ts` | code | a PR into `cleanup.prBase` |
-| `jobs/cleanup/evaluate.ts` | a session from `briefs/cleanup-evaluate.md`, on the `verify` role | PASS, FAIL with evidence, or INVALID; anything but PASS leaves the PR open |
-| `jobs/cleanup/merge.ts` | `gh pr merge` | the PR merged into the cleanup branch, or gh's refusal |
+| `jobs/cleanup/evaluate.ts` | a session from `briefs/cleanup-evaluate.md`, on the `verify` role, unless `review.modes.cleanup` is `manual` | PASS, FAIL with evidence, or INVALID, posted on the PR; anything but PASS leaves the PR open |
+| `jobs/shared/merge.ts` | `gh pr checks --watch`, then `gh pr merge`, when the mode is `merge` (the default) | the PR merged into the cleanup branch once its checks pass, or gh's message; in `advise` mode a passed PR ends `approved` and waits for a person (specs/REVIEW.md) |
 | `jobs/cleanup/observe-findings.ts` | code, once every item has run | each evidenced finding, on any verdict, appended to the store's `observations/cleanup.jsonl` |
 
 A rejected triage gets one fresh session told why. A FAIL with no evidence is recorded as INVALID.

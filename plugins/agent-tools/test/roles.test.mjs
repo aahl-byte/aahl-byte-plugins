@@ -75,7 +75,7 @@ test("dev resolves to file tools, Test, Check, Build, git reads, todo reads and 
   assert.equal(r.mcpServers.dev.env.AGENT_TOOLS_ROLE, "dev");
 });
 
-test("verify gets dev's read tools, Build, E2E and the official Playwright plugin's server, pointed at the worktree's port", async () => {
+test("verify gets dev's read tools, Build, E2E, the rules list and rule proof, and the official Playwright plugin's server, pointed at the worktree's port", async () => {
   const r = await resolveRole(loadRole("verify"), { cwd: CWD, port: "3530", playwrightPlugin: fakePlaywrightPlugin() });
   assert.deepEqual(r.builtins, ["Read", "Grep", "Glob"]);
   assert.deepEqual(r.allowedTools, [
@@ -93,6 +93,8 @@ test("verify gets dev's read tools, Build, E2E and the official Playwright plugi
     "mcp__dev__E2E",
     "mcp__todo__Todo_Get",
     "mcp__todo__Todo_List",
+    "mcp__plugin-scripts__Groundwork_RulesList",
+    "mcp__plugin-scripts__Groundwork_RuleProve",
     "mcp__request__RequestTool",
     "mcp__playwright",
   ]);

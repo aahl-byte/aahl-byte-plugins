@@ -14,8 +14,8 @@ import { ledgerFile } from "../lib/observe/ledger.ts";
 import { storePath } from "../lib/store.ts";
 import { REPORT_FILE, answered, fakeIo, fail, ok, linkProject, readLines, tmpDir, type FakeRun, type FakeSession } from "./helpers.ts";
 
-const CONFIG = `// committed at origin/cleanup
-{
+const config = (more = "") => `// committed at origin/cleanup
+{${more}
   "commands": { "test": ["npm", "test"] },
   "worktrees": {
     "run": {
@@ -35,9 +35,10 @@ function world({
   verdict,
   cleanOutcome = "changed",
   triage,
-}: { status?: string; gateExit?: number; verdict?: unknown; cleanOutcome?: string; triage?: (report: Report) => unknown } = {}) {
+  more = "",
+}: { status?: string; gateExit?: number; verdict?: unknown; cleanOutcome?: string; triage?: (report: Report) => unknown; more?: string } = {}) {
   const repo = tmpDir();
-  linkProject(repo, CONFIG);
+  linkProject(repo, config(more));
   const run: FakeRun = (program, args) => {
     if (args[0] === "scripts/wt.mjs" && args[1] === "new") {
       fs.mkdirSync(path.join(repo, ".claude/worktrees", args[2]), { recursive: true });
@@ -177,7 +178,10 @@ test("an item that passes: fresh worktree, cleaner, gate, commit, push, PR into 
   assert.deepEqual([w.calls.find((c) => c.program === "npm")?.cwd, w.calls.find((c) => c.program === "npm")?.env?.CHECK_BASE], [wt, "origin/cleanup"]);
   assert.deepEqual(w.calls.find((c) => c.program === "git" && c.args[0] === "push")?.args, ["push", "-u", "origin", "cleanup-raw-components-screen"]);
   assert.deepEqual(w.calls.find((c) => c.program === "gh" && c.args[1] === "create")?.args.slice(0, 6), ["pr", "create", "--base", "cleanup", "--head", "cleanup-raw-components-screen"]);
-  assert.ok(w.calls.some((c) => c.program === "gh" && c.args.join(" ") === "pr merge https://github.com/o/r/pull/7 --merge"));
+  assert.deepEqual(
+    w.calls.filter((c) => c.program === "gh").map((c) => c.args.slice(0, 3).join(" ")),
+    ["pr create --base", "pr comment https://github.com/o/r/pull/7", "pr checks https://github.com/o/r/pull/7", "pr merge https://github.com/o/r/pull/7"]
+  );
   assert.match(w.sessions[2].prompt, /diff --git a\/src\/routes\/findings\.ts/);
   const [line] = readLines(path.join(rounds(w.repo), "runs.jsonl"));
   assert.deepEqual([line.item, line.gate.pass, line.pr, line.evaluate.verdict, line.evaluate.session.costUsd, line.clean.session.costUsd, line.outcome], ["raw-components-screen", true, "https://github.com/o/r/pull/7", "PASS", 1.25, 0.5, "merged"]);
@@ -270,4 +274,18 @@ test("a refused merge is recorded as merge-failed with gh's message", async () =
   await runCleanup({ repo: w.repo, round: "round-1", only: ["raw-components-screen"] }, w.io);
   const [line] = readLines(path.join(rounds(w.repo), "runs.jsonl"));
   assert.deepEqual([line.outcome, line.error, line.merge.ok], ["merge-failed", "Pull request is not mergeable", false]);
+});
+
+test("review.modes.cleanup: manual runs no evaluator, and advise comments the verdict but leaves the merge to a person", async () => {
+  const manual = world({ more: `"review": { "modes": { "cleanup": "manual" } },` });
+  await runCleanup({ repo: manual.repo, round: "round-1", only: ["raw-components-screen"] }, manual.io);
+  assert.deepEqual(manual.sessions.map((s) => s.kind), ["triage", "clean"]);
+  assert.equal(readLines(path.join(rounds(manual.repo), "runs.jsonl"))[0].outcome, "pr-open");
+
+  const advise = world({ more: `"review": { "modes": { "cleanup": "advise" } },` });
+  await runCleanup({ repo: advise.repo, round: "round-1", only: ["raw-components-screen"] }, advise.io);
+  const gh = advise.calls.filter((c) => c.program === "gh");
+  assert.deepEqual(gh.map((c) => c.args[1]), ["create", "comment"]);
+  assert.match(gh[1].args.at(-1)!, /^\*\*Evaluation: PASS\*\*/);
+  assert.equal(readLines(path.join(rounds(advise.repo), "runs.jsonl"))[0].outcome, "approved");
 });

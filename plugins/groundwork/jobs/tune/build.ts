@@ -37,7 +37,7 @@ function classBlock(cls: MistakeClass, pending: Observation[]): string {
 }
 
 const failureBlock = (failure: string) =>
-  ["", "## The last attempt failed", "", "Its changes are still in this worktree. Fix them so the check below passes.", "", "```", failure, "```"].join("\n");
+  ["", "## The last attempt failed", "", "Its changes are still in this worktree. Fix what this names.", "", "```", failure, "```"].join("\n");
 
 /** Where the unit suite runs tests and where it doesn't, so a test the fix adds lands where it runs. */
 function whereTestsRun(checkout: string): string {

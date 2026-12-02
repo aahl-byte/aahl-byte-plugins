@@ -1,6 +1,5 @@
 // Has an independent session judge one cleanup PR.
-import fs from "node:fs";
-import { must } from "../../lib/rh.ts";
+import { savePrDiff } from "../shared/review.ts";
 import { itemBlock } from "./clean.ts";
 import type { JobMeta, Rh, Wt } from "../../lib/types.ts";
 import type { CleanAnswer, Evaluation, Finding, PlanEntry, VerdictAnswer } from "../../lib/cleanup/types.ts";
@@ -53,16 +52,6 @@ export function checkVerdict(v: VerdictAnswer | null): Evaluation["verdict"] {
   return v.findings.some(isEvidenced) ? "FAIL" : "INVALID";
 }
 
-const INLINE_DIFF_BYTES = 60_000;
-
-/** Saves the PR's whole diff in the round folder and returns it for the prompt, cut to what a prompt can hold. Throws when git diff fails. */
-async function savePrDiff(rh: Pick<Rh, "io" | "rec">, { wt, base }: { wt: Wt; base: string }): Promise<string> {
-  const diff = (await must(rh.io, "git", ["diff", `${base}...HEAD`], { cwd: wt.path })).stdout;
-  const diffFile = rh.rec.file(`${wt.branch}.diff`);
-  fs.writeFileSync(diffFile, diff);
-  return Buffer.byteLength(diff) <= INLINE_DIFF_BYTES ? diff : `${diff.slice(0, INLINE_DIFF_BYTES)}\n[cut; the whole diff is ${diffFile}]`;
-}
-
 /** Has a session that did not write the PR judge it, given the PR's diff. Returns the answer, the checked verdict and the session. */
 export async function evaluate(
   rh: Pick<Rh, "io" | "rec" | "session">,
@@ -90,4 +79,12 @@ export async function evaluate(
     log: `${wt.branch}.evaluate`,
   });
   return { answer, verdict: checkVerdict(answer), session, attempts };
+}
+
+/** The evaluation as a PR comment: the verdict, its summary and each finding with its evidence. */
+export function evaluationComment(e: Evaluation): string {
+  const a = e.answer;
+  const head = `**Evaluation: ${e.verdict}**${a ? `: ${a.summary}` : ": the evaluator gave no valid answer"}`;
+  const findings = (a?.findings ?? []).map((f) => `- ${f.claim}\n  - evidence (${f.evidence.kind}): ${f.evidence.detail}`);
+  return [head, ...(findings.length ? ["", ...findings] : [])].join("\n");
 }

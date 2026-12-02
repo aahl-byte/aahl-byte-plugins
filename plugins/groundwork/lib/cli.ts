@@ -28,6 +28,7 @@ Tune
   groundwork tune [--round <round>]        convert each mistake seen twice into a proven enforcer (rh/tune.rh.ts)
   groundwork cleanup [--round <round>]     one scheduled cleanup round (rh/cleanup.rh.ts)
   groundwork cleanup report --out <dir>    what got past the doors: duplicates, flag findings, raw elements, seeds
+  groundwork review <pr>... [--kind <k>]   a fresh reviewer judges open PRs; review.modes decides merge (rh/review.rh.ts)
 
 Hooks (from hooks/hooks.json)
   groundwork hook session-start|pre-tool-use|stop
@@ -71,6 +72,7 @@ const COMMANDS: Record<string, Command> = {
   wt: async (argv) => (await import("./isolation/wt.ts")).wtCommand(argv),
   observe: async (argv) => (await import("./observe/cli.ts")).observeCommand(argv),
   tune: harness("../rh/tune.rh.ts"),
+  review: harness("../rh/review.rh.ts"),
   cleanup: async (argv) => (argv[0] === "report" ? cleanupReport(argv.slice(1)) : runCleanup(argv)),
   doors: subcommands("doors", { check: script("doors/check.mjs"), install: script("doors/install.mjs") }),
   hook: async (argv) => (await import("./hooks.ts")).hookCommand(argv),

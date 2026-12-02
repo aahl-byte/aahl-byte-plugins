@@ -27,14 +27,14 @@ tags: [cli, mcp, hooks]
 
 ## Runner harnesses
 
-`groundwork tune` and `groundwork cleanup` each run one round of their harness.
-Both take the same flags:
+`groundwork tune` and `groundwork cleanup` each run one round of their harness, and
+`groundwork review <pr>... [--kind <kind>]` reviews open PRs (specs/REVIEW.md). All take the same flags:
 
 | Flag | Does |
 |---|---|
 | `--repo`, `--out`, `--base` | which repo, where its records go (the store's `rounds/<harness>/` by default), the ref it builds on |
 | `--round <round>` | the round's name; an existing round resumes, skipping every job and item its `cache.json` holds |
-| `--classes`, `--items` | narrows tune or cleanup to these ids |
+| `--classes`, `--items`, `--prs` | narrows tune or cleanup to these ids, or adds PRs to review |
 | `--keep` | keeps every worktree |
 
 ## The gate's report
@@ -74,6 +74,7 @@ these exports; each changes only with a note in this section.
 | `projectKey`, `projectDir`, `storePath` | `lib/store.ts` | the project store |
 | `readConfig(checkout)`, `parseJsonc(text)` | `lib/config.ts` | the project's config from the store, and the JSONC reader it uses |
 | `harness`, `OptimizeParams` / `OptimizeReport` | `rh/optimize.rh.ts` / `lib/optimize/types.ts` | the test optimizer as a harness to run with `runHarness`, and its report; specs/OPTIMIZE.md |
+| `harness`, `ReviewLine` / `reviewMode(cfg, kind)` | `rh/review.rh.ts` / `jobs/shared/review.ts` | the reviewer as a harness for PRs a product opened, and the mode `review.modes` gives a kind; specs/REVIEW.md |
 | `lease(checkout, db, ownerPid, options)`, `release`, `Lease` | `lib/tests/db.ts` | a database clone; `tests lease db --json` prints the same `Lease`: `identity`, `env`, `url` and `expiresAt` when the pool gives them, and every pool field in `fields` |
 
 ## MCP tools for agents

@@ -8,8 +8,10 @@ import { line } from "../jobs/tune/plan.ts";
 import { build } from "../jobs/tune/build.ts";
 import { prove } from "../jobs/tune/prove.ts";
 import { describe } from "../jobs/tune/describe.ts";
+import { changedRules, installRules, rulesDiff, stageRules, uninstallRules } from "../jobs/tune/rules.ts";
+import { rulesDir } from "../lib/rules/registry.ts";
 import type { MistakeClass, BuildAnswer, TuneLine } from "../lib/tune/types.ts";
-import { CLASSES, EXAMPLES, fail, fakeRh, ok } from "./helpers.ts";
+import { CLASSES, EXAMPLES, fail, fakeRh, ok, tmpDir } from "./helpers.ts";
 
 const TSCONFIG = CLASSES.classes.find((c) => c.id === "tsconfig-rewrite") as MistakeClass;
 
@@ -22,13 +24,15 @@ async function withObservations(sources: string[]) {
   return w;
 }
 
-test("collect returns every miss in the window once, minus the misses a shipped class used", async () => {
+test("collect returns every miss in the window once, minus the misses a class with an open or merged PR, or installed rules, used", async () => {
   const w = await withObservations(["gate", "requests", "todo", "cleanup"]);
   assert.equal((await collect(w.rh, { repo: w.repo, sinceDays: 30 })).length, 8);
-  const shippedLine: TuneLine = { ...line(TSCONFIG), round: "round-1", outcome: "pr-open" };
+  const shippedLine: TuneLine = { ...line(TSCONFIG), round: "round-1", outcome: "approved", pr: "https://x/pull/3" };
   const failedLine: TuneLine = { ...line(TSCONFIG), observations: ["cleanup:2026-11-20:raw-components-screen:1"], outcome: "gate-failed" };
+  const closedLine: TuneLine = { ...line(TSCONFIG), observations: ["cleanup:2026-11-20:raw-components-screen:1"], outcome: "review-rejected", pr: "https://x/pull/4", closed: true };
   w.rh.rec.append(shippedLine);
   w.rh.rec.append(failedLine);
+  w.rh.rec.append(closedLine);
   const after = await collect(w.rh, { repo: w.repo, sinceDays: 30 });
   assert.equal(after.length, 6);
   assert.ok(!after.some((o) => TSCONFIG.observations.includes(o.key)));
@@ -93,4 +97,28 @@ test("describe writes a conventional subject and a body naming the class, its fi
   assert.equal(c.subject, `chore(rules): ${TSCONFIG.summary}`.slice(0, 100));
   assert.deepEqual(c.bullets, ["adding the rule"]);
   assert.match(c.body, /^- converting `tsconfig-rewrite`[\s\S]*- proving: proved on 3f2a9c1\n- drawing on 2 observations/);
+});
+
+test("two classes staged from one store: the first installs, the second finds a conflict and installs nothing, and uninstall puts the store back", async () => {
+  const w = await fakeRh({ harness: "tune" });
+  const store = rulesDir(w.repo);
+  fs.mkdirSync(store, { recursive: true });
+  fs.writeFileSync(path.join(store, "files.mjs"), "export default [];\n");
+  const [a, b] = [tmpDir(), tmpDir()];
+  for (const wt of [a, b]) {
+    stageRules(w.repo, wt);
+    fs.writeFileSync(path.join(wt, ".groundwork/rules/files.mjs"), `export default [{ id: "${path.basename(wt)}" }];\n`);
+  }
+  assert.deepEqual(changedRules(a), ["files.mjs"]);
+  assert.match(rulesDiff(a), /-export default \[\];\n\+export default \[\{ id:/);
+
+  const oursA = new Map<string, string>();
+  assert.deepEqual(installRules(w.repo, a, oursA), { installed: ["files.mjs"], conflicts: [] });
+  assert.deepEqual(installRules(w.repo, b, new Map()), { installed: [], conflicts: ["files.mjs"] });
+  assert.match(fs.readFileSync(path.join(store, "files.mjs"), "utf8"), new RegExp(path.basename(a)));
+
+  fs.writeFileSync(path.join(a, ".groundwork/rules/files.mjs"), "export default [{ id: \"fixed\" }];\n");
+  assert.deepEqual(installRules(w.repo, a, oursA).conflicts, [], "a fix round replaces the class's own install");
+  assert.deepEqual(uninstallRules(w.repo, a, oursA), ["files.mjs"]);
+  assert.equal(fs.readFileSync(path.join(store, "files.mjs"), "utf8"), "export default [];\n");
 });

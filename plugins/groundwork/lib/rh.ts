@@ -93,3 +93,30 @@ export async function hasChanges(io: Io, wt: string): Promise<boolean> {
 
 /** A conventional commit subject: the session's own when it is one, else `fallback` cut to 100 characters. */
 export const commitSubject = (subject: string | undefined, fallback: string): string => (subject && CONVENTIONAL.test(subject) ? subject : fallback.slice(0, 100));
+
+/** Runs `fn` on every item, at most `limit` at once, and resolves when all have settled; the first throw rejects once all settle. */
+export async function eachLimit<T>(items: T[], limit: number, fn: (item: T) => Promise<void>): Promise<void> {
+  const queue = [...items];
+  const errors: unknown[] = [];
+  const worker = async () => {
+    for (let item = queue.shift(); item !== undefined; item = queue.shift()) {
+      try {
+        await fn(item);
+      } catch (e) {
+        errors.push(e);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker));
+  if (errors.length) throw errors[0];
+}
+
+/** A lane: each call's `fn` starts once every earlier call's has settled. */
+export function lane(): <R>(fn: () => Promise<R>) => Promise<R> {
+  let last: Promise<unknown> = Promise.resolve();
+  return (fn) => {
+    const run = last.then(fn);
+    last = run.catch(() => {});
+    return run;
+  };
+}

@@ -1,5 +1,5 @@
 // The tune harness's data: an observation, the classify session's classes, and what a build returns.
-import type { Change, Changed, GateResult, RunLine } from "../types.ts";
+import type { Change, Changed, GateResult, Merged, Review, RunLine } from "../types.ts";
 
 /** One recorded miss, a line of the store's observations/<source>.jsonl (schemas/observation.schema.json). */
 export interface Observation {
@@ -75,6 +75,12 @@ export interface TuneLine extends RunLine {
   /** the category files copied into the store once the class's rules were proven */
   installed?: string[];
   change?: Change;
+  /** each review of the class's PR, one per fix round */
+  reviews?: Review[];
+  merge?: Merged;
+  /** the PR was closed unmerged, and these rule files taken back out of the store */
+  closed?: boolean;
+  uninstalled?: string[];
 }
 
 /** A tune round's cache.json: each job's value, and each class's line by class id. */

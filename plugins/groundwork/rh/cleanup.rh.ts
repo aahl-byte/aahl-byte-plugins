@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The cleanup runner harness: reports what got past the doors, cleans each real item in a fresh no-shell session,
-// has an independent evaluator judge each PR, and turns evidenced findings into observations.
+// has an independent evaluator judge each PR, merges or leaves it as review.modes.cleanup says, and turns evidenced
+// findings into observations.
 import { harnessCli } from "../lib/harness/cli.ts";
 import { pickIds } from "../lib/rh.ts";
 import { readConfig } from "../lib/config.ts";
@@ -12,8 +13,9 @@ import { triageReport } from "../jobs/cleanup/triage.ts";
 import { line, planItems } from "../jobs/cleanup/plan.ts";
 import { clean } from "../jobs/cleanup/clean.ts";
 import { describe } from "../jobs/cleanup/describe.ts";
-import { evaluate } from "../jobs/cleanup/evaluate.ts";
-import { merge } from "../jobs/cleanup/merge.ts";
+import { evaluate, evaluationComment } from "../jobs/cleanup/evaluate.ts";
+import { commentOnPr, reviewMode } from "../jobs/shared/review.ts";
+import { mergeWhenGreen } from "../jobs/shared/merge.ts";
 import { observeFindings } from "../jobs/cleanup/observe-findings.ts";
 import type { Harness, HarnessOptions, Io, Rh, RoundParams, RunLine } from "../lib/types.ts";
 import type { CleanupCache } from "../lib/cleanup/types.ts";
@@ -66,11 +68,17 @@ export async function cleanup(rh: Rh, { prBase, only }: RoundParams): Promise<Ru
       log.change = describe(entry, log.clean.answer);
       log.pr = await ship(rh, { wt, prBase, change: log.change });
 
+      // The evaluator is cleanup's reviewer; review.modes.cleanup says whether it runs and whether its PASS merges.
+      const mode = reviewMode(rh.cfg, "cleanup");
+      if (mode === "manual") return { outcome: "pr-open" };
+
       log.evaluate = await evaluate(rh, { entry, cleaned: log.clean.answer, pr: log.pr, wt, base });
+      await commentOnPr(rh, { pr: log.pr, cwd: wt.path, body: evaluationComment(log.evaluate) });
       if (log.evaluate.verdict === "INVALID") return { outcome: "evaluate-failed", keep: true };
       if (log.evaluate.verdict === "FAIL") return { outcome: "left-open" };
+      if (mode === "advise") return { outcome: "approved" };
 
-      log.merge = await merge(rh, { pr: log.pr, worktree: wt.path });
+      log.merge = await mergeWhenGreen(rh, { pr: log.pr, cwd: wt.path });
       if (!log.merge.ok) return { outcome: "merge-failed", error: log.merge.error };
 
       return { outcome: "merged" };

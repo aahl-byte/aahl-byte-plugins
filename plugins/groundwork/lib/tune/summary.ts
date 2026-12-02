@@ -14,11 +14,12 @@ export function tuneSummary({ round, base }: Pick<Rh, "round" | "base">, { pendi
     if (classes.questions?.length) out.push("## Questions for a person", "", ...classes.questions.map((q) => `- \`${q.class ?? "round"}\`: ${q.question}`), "");
   }
   if (outcomes.length) {
-    out.push("## Outcomes", "", "| class | outcome | prove | gate | PR | build $ | minutes |", "|---|---|---|---|---|---|---|");
+    out.push("## Outcomes", "", "| class | outcome | prove | gate | PR | review | build $ | minutes |", "|---|---|---|---|---|---|---|---|");
     for (const o of outcomes) {
       const mark = (x?: { pass: boolean }) => (x ? (x.pass ? "pass" : "fail") : "-");
       const s = o.build?.session;
-      out.push(`| \`${o.class}\` | ${o.outcome} | ${mark(o.prove)} | ${mark(o.gate)} | ${o.pr ?? "-"} | ${s?.costUsd?.toFixed(2) ?? "-"} | ${((s?.durationMs ?? 0) / MINUTE).toFixed(1)} |`);
+      const reviews = o.reviews?.map((r) => r.verdict).join(", ") || "-";
+      out.push(`| \`${o.class}\` | ${o.outcome} | ${mark(o.prove)} | ${mark(o.gate)} | ${o.pr ?? "-"} | ${reviews} | ${s?.costUsd?.toFixed(2) ?? "-"} | ${((s?.durationMs ?? 0) / MINUTE).toFixed(1)} |`);
     }
     out.push("");
   }

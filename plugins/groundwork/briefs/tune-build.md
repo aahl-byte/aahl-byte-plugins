@@ -23,8 +23,9 @@ catch.
 ## Check your work
 
 Run the tests with Test and the gate with Check. When you have `Groundwork_RuleProve`, prove each new
-rule with it. After you finish, the harness proves every rule you name again; if a proof fails, a fresh
-session gets your worktree and the failure.
+rule with it. After you finish, the harness proves every rule you name again and runs the gate. If a
+proof or the gate fails, or the PR's reviewer asks for changes, a fresh session gets your worktree and
+what went wrong.
 
 ## Return
 

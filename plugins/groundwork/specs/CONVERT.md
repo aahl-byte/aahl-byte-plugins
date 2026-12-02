@@ -23,20 +23,28 @@ tags: [convert]
 
 `tune()` in that file collects the misses and ends the round when fewer than
 `observe.repeatsBeforeConvert` remain. Otherwise it classifies them, plans the classes, and builds
-each class in its own worktree. A build whose rules fail their proof gets one more build session,
-told the failure.
+each class in its own worktree, `tune.concurrency` classes at once (3 by default). Gate-rule
+classes take turns, so each stages the rules the one before it installed.
+
+A build whose rules fail their proof, or whose gate fails, gets one more build session, told the
+failure. A resumed round runs a class again when it ended `error`, `build-failed`, `gate-failed`
+or `rules-conflict`; a class with a PR, or any other outcome, is settled.
 
 | Job | Done by | Returns |
 |---|---|---|
 | `jobs/tune/collect.ts` | code | the misses no shipped class used |
 | `jobs/tune/classify.ts` | a read-only session from `briefs/tune-classify.md` | mistake classes, each with its misses and the highest fix kind that can stop it |
 | `jobs/tune/plan.ts` | code | each class's run line; the loop builds only `--classes` when given |
-| `jobs/tune/rules.ts` | code, before the build | the store's rules copied into the worktree's `.groundwork/rules/`, which git ignores |
+| `jobs/tune/rules.ts` | code, before the build | the store's rules copied into the worktree's `.groundwork/rules/` to edit, and into `.groundwork/rules-staged-from/` as they stood; git ignores both |
 | `jobs/tune/build.ts` | a session from `briefs/tune-build.md`, on the `dev` role, in the class's own worktree | the rule, tool, door or type, with the real violation as a fixture; a new rule joins the staged category file it belongs to |
 | `jobs/tune/prove.ts` | `groundwork rules prove --dir <staged>` per rule | whether each violation fails and the sanctioned code passes |
 | `jobs/shared/gate.ts` | the repo's gate | pass or fail, with the output's tail |
-| `jobs/tune/rules.ts` | code, once the gate passes | each changed category file copied into the store, so the rule is live |
+| `jobs/tune/rules.ts` | code, once the gate passes | each changed category file copied into the store, so the rule is live; when another class installed into the same file since staging, nothing is copied and the class ends `rules-conflict` |
 | `jobs/tune/describe.ts`, `jobs/shared/ship.ts` | code | the PR into the base branch for the class's changes to the repo, naming the misses it came from; a class that changed only rules ends `rules-installed`, with no PR |
+| `jobs/shared/review.ts`, `jobs/shared/merge.ts` | a reviewer session, then code (specs/REVIEW.md) | the PR's review as kind `tune.<fix kind>`, fix rounds for a `changes` verdict, then the PR merged, closed or left as the kind's mode says |
+
+A class's misses count as used, and are not offered again, once its rules are installed or while
+its PR is open or merged.
 
 `examples/tune/` walks two classes through: one that lands on a gate rule, one on a door.
 

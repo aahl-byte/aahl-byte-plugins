@@ -1,9 +1,10 @@
 {
-  "description": "Checks finished work without changing it: dev's read tools, Build, E2E, and the Playwright browser on the worktree's port.",
+  "description": "Checks finished work without changing it: dev's read tools, Build, E2E, groundwork's rules list and rule proof, and the Playwright browser on the worktree's port.",
   "builtins": ["Read", "Grep", "Glob"],
   "servers": {
     "dev": ["Test", "Check", "Build", "Git_Status", "Git_Diff", "Git_Log", "Git_Show", "Git_Blame", "E2E"],
     "todo": ["Todo_Get", "Todo_List"],
+    "plugin-scripts": ["Groundwork_RulesList", "Groundwork_RuleProve"],
     "request": ["RequestTool"]
   },
   "playwright": true

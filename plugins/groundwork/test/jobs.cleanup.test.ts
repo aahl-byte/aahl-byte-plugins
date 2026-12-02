@@ -8,7 +8,6 @@ import { line, planItems } from "../jobs/cleanup/plan.ts";
 import { clean } from "../jobs/cleanup/clean.ts";
 import { describe } from "../jobs/cleanup/describe.ts";
 import { evaluate } from "../jobs/cleanup/evaluate.ts";
-import { merge } from "../jobs/cleanup/merge.ts";
 import { observeFindings } from "../jobs/cleanup/observe-findings.ts";
 import type { CleanAnswer, CleanupLine, PlanEntry, Triage } from "../lib/cleanup/types.ts";
 import { REPORT, fail, fakeRh, ok, readLines, tmpDir, type FakeRun } from "./helpers.ts";
@@ -81,13 +80,6 @@ test("evaluate stops before any session when the PR's diff cannot be read", asyn
   const w = await rh({ run: async () => fail("", "bad revision") });
   await assert.rejects(evaluate(w.rh, needs), /git diff .* failed: bad revision/);
   assert.equal(w.sessions.length, 0);
-});
-
-test("merge merges the PR, and a refused merge returns gh's message", async () => {
-  const w = await rh();
-  assert.deepEqual(await merge(w.rh, { pr: "https://x/pull/7", worktree: "/wt" }), { ok: true });
-  assert.deepEqual(w.calls[0].args, ["pr", "merge", "https://x/pull/7", "--merge"]);
-  assert.deepEqual(await merge((await rh({ run: async () => fail("", "not mergeable") })).rh, { pr: "p", worktree: "/wt" }), { ok: false, error: "not mergeable" });
 });
 
 test("observeFindings appends every evidenced finding, on a FAIL or a PASS, keyed by round, item and number", async () => {

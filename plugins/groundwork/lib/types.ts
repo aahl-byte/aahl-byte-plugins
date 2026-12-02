@@ -208,9 +208,52 @@ export interface Config {
   doors?: { helper?: string };
   observe?: { sources?: string[]; sinceDays?: number; repeatsBeforeConvert?: number };
   cleanup?: { base?: string; prBase?: string };
+  /** concurrency: how many classes a tune round builds at once */
+  tune?: { concurrency?: number };
+  review?: ReviewConfig;
   questions?: { via: "todo" };
   sessions?: Record<string, Partial<SessionSettings>>;
 }
+
+/**
+ * What happens to a harness's PR. merge: a reviewer session judges it, and an approved PR merges once its checks pass
+ * while a rejected or unresolved one closes; advise: the reviewer judges it and a person merges; manual: a person
+ * reviews it alone.
+ */
+export type ReviewMode = "merge" | "advise" | "manual";
+
+/** How harness PRs are reviewed, by kind: "tune.<fix kind>", "cleanup", or the kind `groundwork review --kind` names. */
+export interface ReviewConfig {
+  /** a kind, or the harness part of one, to its mode; the most specific key wins */
+  modes?: Record<string, ReviewMode>;
+  /** fix rounds a "changes" verdict gets before the PR is left unresolved */
+  fixRounds?: number;
+  /** how long a merge waits for the PR's checks */
+  checksTimeoutMin?: number;
+}
+
+/** One thing a reviewer found, with evidence a person can check and the change that would settle it. */
+export interface ReviewFinding {
+  claim: string;
+  evidence: { kind: "command" | "file" | "behavior"; detail: string };
+  fix: string;
+}
+
+/** The reviewer session's answer (jobs/shared/review.ts REVIEW_SCHEMA). */
+export interface ReviewAnswer {
+  verdict: "approve" | "changes" | "reject";
+  summary: string;
+  findings: ReviewFinding[];
+  checked: string[];
+}
+
+/** A review's answer and cost, and its verdict once checked: changes or reject with no evidenced finding is invalid. */
+export interface Review extends Asked<ReviewAnswer> {
+  verdict: ReviewAnswer["verdict"] | "invalid";
+}
+
+/** A PR's merge: done, or refused with gh's message. */
+export type Merged = { ok: true } | { ok: false; error: string };
 
 export type EffectKind = "git" | "gh" | "worktree" | "runs" | "writes" | "appends";
 

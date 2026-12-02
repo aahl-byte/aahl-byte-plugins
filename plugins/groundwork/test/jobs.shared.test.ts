@@ -5,9 +5,11 @@ import path from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runGate } from "../jobs/shared/gate.ts";
-import { ship } from "../jobs/shared/ship.ts";
+import { pushFix, ship } from "../jobs/shared/ship.ts";
+import { mergeWhenGreen } from "../jobs/shared/merge.ts";
+import { checkReview, reviewComment, reviewFailure, reviewMode } from "../jobs/shared/review.ts";
 import { groundwork } from "../lib/rh.ts";
-import type { Config, JobMeta } from "../lib/types.ts";
+import type { Config, JobMeta, Review, ReviewAnswer, ReviewFinding } from "../lib/types.ts";
 import { fakeIo, fail, linkProject, ok } from "./helpers.ts";
 
 const cfg: Config = { gate: { run: ["npm", "run", "check"], env: { CHECK_BASE: "{base}" } } };
@@ -67,4 +69,51 @@ test("every session job declares what it edits and runs; a read-only session wri
   }
   for (const id of ["tune.build", "cleanup.clean", "cleanup.evaluate"]) assert.ok(byId[id].effects.includes("runs:role tools in <worktree>"), id);
   for (const id of ["tune.build", "cleanup.clean"]) assert.ok(byId[id].effects.includes("writes:<worktree>"), id);
+});
+
+test("mergeWhenGreen waits on the PR's checks and merges; failed checks or a refused merge come back with gh's message", async () => {
+  const green = fakeIo({ run: () => ok() });
+  assert.deepEqual(await mergeWhenGreen({ io: green.io, cfg: {} }, { pr: "https://x/pull/7", cwd: "/wt" }), { ok: true });
+  assert.deepEqual(
+    green.calls.map((c) => c.args.slice(0, 3).join(" ")),
+    ["pr checks https://x/pull/7", "pr merge https://x/pull/7"]
+  );
+
+  const none = fakeIo({ run: (_p, args) => (args[1] === "checks" ? fail("", "no checks reported on the 'tune-x' branch") : ok()) });
+  assert.deepEqual(await mergeWhenGreen({ io: none.io, cfg: {} }, { pr: "p", cwd: "/wt" }), { ok: true }, "a repo with no CI merges at once");
+
+  const red = fakeIo({ run: (_p, args) => (args[1] === "checks" ? fail("lint\tfail\t1m") : ok()) });
+  const r = await mergeWhenGreen({ io: red.io, cfg: {} }, { pr: "p", cwd: "/wt" });
+  assert.deepEqual([r.ok, !r.ok && /checks did not pass: lint/.test(r.error), red.calls.some((c) => c.args[1] === "merge")], [false, true, false]);
+
+  const refused = fakeIo({ run: (_p, args) => (args[1] === "merge" ? fail("", "not mergeable") : ok()) });
+  assert.deepEqual(await mergeWhenGreen({ io: refused.io, cfg: {} }, { pr: "p", cwd: "/wt" }), { ok: false, error: "not mergeable" });
+});
+
+test("reviewMode takes the kind's entry, then its harness's, then cleanup merges and the rest advise", () => {
+  const cfg: Config = { review: { modes: { tune: "merge", "tune.prose": "manual", optimize: "advise" } } };
+  assert.deepEqual(
+    ["tune.lint", "tune.prose", "optimize", "cleanup", "pr"].map((k) => reviewMode(cfg, k)),
+    ["merge", "manual", "advise", "merge", "advise"]
+  );
+  assert.equal(reviewMode({ review: { modes: { cleanup: "advise" } } }, "cleanup"), "advise");
+});
+
+test("a review's verdict needs evidence to ask for changes or reject, and its comment and failure note carry each finding", () => {
+  const finding: ReviewFinding = { claim: "the rule fires on lib/ok.ts", evidence: { kind: "command", detail: "RuleProve: lib/ok.ts:3 flagged" }, fix: "anchor the pattern" };
+  const answer = (verdict: ReviewAnswer["verdict"], findings = [finding]): ReviewAnswer => ({ verdict, summary: "one false alarm", findings, checked: [] });
+  assert.deepEqual(
+    [checkReview(null), checkReview(answer("approve", [])), checkReview(answer("changes")), checkReview(answer("reject", [{ ...finding, evidence: { kind: "file", detail: " " } }]))],
+    ["invalid", "approve", "changes", "invalid"]
+  );
+  const r = { answer: answer("changes"), verdict: "changes" } as Review;
+  assert.match(reviewComment(r, 2), /^\*\*Review 2: changes\*\*: one false alarm\n\n- the rule fires on lib\/ok\.ts\n  - evidence \(command\): RuleProve/);
+  assert.match(reviewFailure(r), /asked for changes:\n- the rule fires on lib\/ok\.ts\n  evidence: .*\n  fix: anchor the pattern/);
+});
+
+test("pushFix commits the worktree and pushes its branch with git.pushEnv", async () => {
+  const w = fakeIo({ run: () => ok() });
+  await pushFix({ io: w.io, cfg: { git: { pushEnv: { SKIP_HOOK: "1" } } } }, { wt: { path: "/wt", branch: "tune-x" }, subject: "fix(x): address review 1", bullets: ["anchoring the pattern"] });
+  assert.deepEqual(w.calls.map((c) => c.args[0]), ["add", "commit", "push"]);
+  assert.deepEqual([w.calls[1].args.slice(1), w.calls[2].args, w.calls[2].env], [["-m", "fix(x): address review 1", "-m", "- anchoring the pattern"], ["push", "-u", "origin", "tune-x"], { SKIP_HOOK: "1" }]);
 });

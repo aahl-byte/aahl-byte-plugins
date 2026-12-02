@@ -53,8 +53,8 @@ export function pendingObservations(
   return { observations: [...byKey.values()].sort((a, b) => a.at.localeCompare(b.at)), unreadable };
 }
 
-/** Outcomes that put a class's fix in place: a PR opened, or its rules installed in the store. */
-const SHIPPED = ["pr-open", "rules-installed"];
+/** A class's fix is in place once its rules are installed, or while its PR is open or merged. */
+const shippedFix = (r: TuneLine): boolean => r.outcome === "rules-installed" || Boolean(r.pr && !r.closed);
 
 /** The misses within sinceDays waiting to be classified, oldest first. */
 export async function collect(
@@ -64,7 +64,7 @@ export async function collect(
   const shipped = new Set(
     rh.rec
       .runs<TuneLine>()
-      .filter((r) => r.outcome && SHIPPED.includes(r.outcome))
+      .filter(shippedFix)
       .flatMap((r) => r.observations)
   );
   const { observations, unreadable } = pendingObservations(repo, { now: rh.io.now(), sinceDays, shipped });

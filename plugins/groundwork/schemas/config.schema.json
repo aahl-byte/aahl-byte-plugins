@@ -779,6 +779,42 @@
       "additionalProperties": false,
       "description": "The cleanup round. Its worktrees and gate are groundwork's own."
     },
+    "tune": {
+      "type": "object",
+      "properties": {
+        "concurrency": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "how many classes a round builds at once; 3 by default"
+        }
+      },
+      "additionalProperties": false,
+      "description": "The tune round."
+    },
+    "review": {
+      "type": "object",
+      "properties": {
+        "modes": {
+          "type": "object",
+          "description": "A kind of harness PR, such as tune.lint, or a harness, such as tune, cleanup or optimize, to its review mode; the most specific key wins. merge: a reviewer session judges the PR, an approved one merges once its checks pass, a rejected or unresolved one closes. advise: the reviewer judges and a person merges. manual: a person reviews alone. cleanup defaults to merge, everything else to advise.",
+          "additionalProperties": {
+            "enum": ["merge", "advise", "manual"]
+          }
+        },
+        "fixRounds": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "fix rounds a changes verdict gets before the PR is left unresolved; 2 by default"
+        },
+        "checksTimeoutMin": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "how long a merge waits for the PR's checks; 30 by default"
+        }
+      },
+      "additionalProperties": false,
+      "description": "How harness PRs are reviewed, and which merge without a person."
+    },
     "observe": {
       "type": "object",
       "properties": {

@@ -1,5 +1,5 @@
 // The cleanup harness's data: the report, the triage, a plan entry, and what the cleaner and evaluator return.
-import type { Asked, Change, Changed, GateResult, RunLine, SessionSummary } from "../types.ts";
+import type { Asked, Change, Changed, GateResult, Merged, RunLine, SessionSummary } from "../types.ts";
 
 /** One leak the report found. */
 export interface ReportItem {
@@ -72,9 +72,6 @@ export interface VerdictAnswer {
 export interface Evaluation extends Asked<VerdictAnswer> {
   verdict: "PASS" | "FAIL" | "INVALID";
 }
-
-/** A PR's merge: done, or refused with gh's message. */
-export type Merged = { ok: true } | { ok: false; error: string };
 
 /** An item's line in the store's rounds/cleanup/runs.jsonl: which item, then each job's result. */
 export interface CleanupLine extends RunLine {

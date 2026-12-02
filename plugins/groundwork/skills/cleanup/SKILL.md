@@ -20,7 +20,7 @@ Feature work leaks: a component rebuilt from scratch, a workaround around a door
 groundwork cleanup [--round <round>] [--items <id,id>] [--keep]
 ```
 
-The harness does every git step; its sessions only edit files. It reports what got past the doors at the cleanup base, triages each item real or pedantic, cleans each real item in its own worktree, gates it, opens a PR into the cleanup branch, and has an independent evaluator pass or fail the PR. A PASS merges. Each finding the evaluator backs with evidence lands in the project store's `observations/cleanup.jsonl`, where the tune harness picks it up.
+The harness does every git step; its sessions only edit files. It reports what got past the doors at the cleanup base, triages each item real or pedantic, cleans each real item in its own worktree, gates it, opens a PR into the cleanup branch, and has an independent evaluator pass or fail the PR. A PASS merges once the PR's checks pass, unless `review.modes.cleanup` says a person merges. Each finding the evaluator backs with evidence lands in the project store's `observations/cleanup.jsonl`, where the tune harness picks it up.
 
 `--round <round>` resumes a round from its `cache.json`. A failed item reruns with `--items <id>` in a fresh worktree and session.
 
