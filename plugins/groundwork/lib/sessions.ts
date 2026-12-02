@@ -76,9 +76,12 @@ export function agentToolsDir(env: NodeJS.ProcessEnv = process.env): string {
   throw new Error(`agent-tools is not installed next to groundwork (looked in ${sibling} and ${cached}); set AGENT_TOOLS_DIR`);
 }
 
-/** The command for a session: a role's restricted command line through agent-tools, or claude with only the listed built-in tools. */
+/** The command for a session, named for its kind: a role's restricted command line through agent-tools, or claude with only the listed built-in tools. */
 export function sessionCommand(s: SessionSpec): { program: string; args: string[] } {
+  // Each session is named for its kind, so a list of sessions says which job each one ran.
   const outputArgs = [
+    "--name",
+    s.kind,
     "--output-format",
     "stream-json",
     "--verbose",

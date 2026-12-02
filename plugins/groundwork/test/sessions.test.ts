@@ -8,8 +8,8 @@ import { PLUGIN, fakeIo, tmpDir } from "./helpers.ts";
 
 const AGENT_TOOLS = path.resolve(PLUGIN, "../agent-tools");
 
-test("a role session runs through agent-tools with the role, model and effort, and the prompt goes on stdin", () => {
-  const { program, args } = sessionCommand({ role: "cleanup", cwd: "/wt", model: "opus", effort: "high", schema: { type: "object" }, addDirs: ["/round"] } as SessionSpec);
+test("a role session runs through agent-tools with the role, model and effort, named for its kind, and the prompt goes on stdin", () => {
+  const { program, args } = sessionCommand({ kind: "clean", role: "cleanup", cwd: "/wt", model: "opus", effort: "high", schema: { type: "object" }, addDirs: ["/round"] } as SessionSpec);
   assert.equal(program, process.execPath);
   assert.deepEqual(args, [
     path.join(AGENT_TOOLS, "bin/agent-tools.mjs"),
@@ -23,6 +23,8 @@ test("a role session runs through agent-tools with the role, model and effort, a
     "--effort",
     "high",
     "--",
+    "--name",
+    "clean",
     "--output-format",
     "stream-json",
     "--verbose",
@@ -34,10 +36,11 @@ test("a role session runs through agent-tools with the role, model and effort, a
 });
 
 test("a session with no role gets only its listed built-in tools, no MCP servers and no shell", () => {
-  const { program, args } = sessionCommand({ tools: ["Read", "Grep", "Glob"], cwd: "/wt", model: "sonnet", effort: "high" } as SessionSpec);
+  const { program, args } = sessionCommand({ kind: "classify", tools: ["Read", "Grep", "Glob"], cwd: "/wt", model: "sonnet", effort: "high" } as SessionSpec);
   assert.equal(program, "claude");
   assert.deepEqual(args.slice(0, 13), ["-p", "--tools", "Read,Grep,Glob", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--allowedTools", "Read,Grep,Glob", "--permission-mode", "dontAsk", "--model", "sonnet", "--effort"]);
   assert.ok(!args.join(" ").includes("Bash"));
+  assert.equal(args[args.indexOf("--name") + 1], "classify");
 });
 
 test("the session's result and token usage come from the last result event of its stream-json log", () => {
