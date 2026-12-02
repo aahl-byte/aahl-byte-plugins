@@ -41,7 +41,7 @@ otherwise. Three things hold that:
 | `groundwork tests profile [<suite>...] [--run <dir>]` | where a run's time went: setup before the first test, test time against the slots, idle slots, CPU use, worker churn, setup phases, steps by their own time (navigation, clicks, expects, each fixture and hook), server requests, module phases, projects, timeouts, slowest files and tests |
 | `groundwork tests check [--files <f,...>]` | the test-cost guards on changed lines; see below |
 | `groundwork tests build` | the build for the current source fingerprint, from the cache or built once into it |
-| `groundwork tests lease db` / `tests release db <identity>` | a database clone from the configured pool, as env lines mapped to the repo's names |
+| `groundwork tests lease db` / `tests release db <identity>` | a database clone from the configured pool, as env lines mapped to the repo's names; with `-- <command>`, the command run on its own clone |
 
 The profile ends with findings: each names what it measured and the section of the
 `groundwork:fast-tests` skill that addresses it, so every run points at its next saving. The skill
@@ -138,6 +138,10 @@ until `tests release db`, until that process exits, or until its TTL runs out. `
 SQL; `tests.db.options` says how the repo's acquire command takes each, such as
 `"ttl": ["--ttl", "{ttl}"]`, and a lease asking for one the config can't pass is refused. A walk or a long session that makes many
 requests to a running app holds one lease by passing the pid of the process that lives as long as it.
+
+`tests lease db -- <command>` runs one command on its own clone: it leases the clone for itself, runs
+the command with the lease's env, releases the clone however the command ended, and exits with the
+command's code. agent-tools' Test and E2E run this way when a call asks for a database.
 
 ## Doctor
 

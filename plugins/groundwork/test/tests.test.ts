@@ -190,6 +190,22 @@ test("verify runs against a fresh lease's env and the clone is released either w
   assert.equal(fs.readFileSync(log, "utf8"), "pool-2\npool-2\n");
 });
 
+test("lease db with a command runs it with the clone's env, exits with its code, and releases the clone", () => {
+  const repo = gitRepo();
+  const log = path.join(repo, "released.log");
+  const db = {
+    acquire: [process.execPath, "-e", `console.log(JSON.stringify({identity:"pool-4",url:"postgres://clone-4"}))`],
+    release: [process.execPath, "-e", `require("fs").appendFileSync(${JSON.stringify(log)}, process.argv[1] + "\\n")`, "{identity}"],
+    env: { DATABASE_URL: "{url}" },
+  };
+  linkProject(repo, { tests: { db } });
+  const run = (...args: string[]) => spawnSync(process.execPath, [path.join(PLUGIN, "bin/groundwork.mjs"), "tests", "lease", "db", ...args], { cwd: repo, encoding: "utf8" });
+  const r = run("--", process.execPath, "-e", "console.log(process.env.DATABASE_URL); process.exit(3)");
+  assert.deepEqual([r.status, r.stdout.trim()], [3, "postgres://clone-4"]);
+  assert.equal(fs.readFileSync(log, "utf8"), "pool-4\n");
+  assert.equal(run("--owner-pid", "1", "--", "true").status, 1, "a lease that runs a command owns its clone itself");
+});
+
 test("a profile splits the wall time into setup, tests and idle slots, and groups steps by what they are", () => {
   const spans: Span[] = [
     { name: "e2e", cat: "suite", start: 0, end: 10_000 },

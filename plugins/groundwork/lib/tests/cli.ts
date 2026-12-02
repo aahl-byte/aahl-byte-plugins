@@ -1,4 +1,5 @@
 // groundwork tests: run and time the suites, report them, guard test cost, share the build, lease databases.
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { checkoutRoot } from "../checkout.ts";
@@ -25,15 +26,22 @@ const HELP = `groundwork tests: every suite inside its budget, every behavior at
   groundwork tests lease db [--owner-pid <pid>] [--ttl <min>] [--tag <tag>] [--setup <dir>] [--json]
                                                            a database clone from the pool, as env lines; held until
                                                            released, the owner exits, or the ttl runs out
+  groundwork tests lease db [--ttl <min>] [--tag <tag>] [--setup <dir>] -- <command>...
+                                                           run the command with a clone's env, release it after,
+                                                           and exit with the command's code
   groundwork tests release db <identity>                   give a clone back
 
 Suites, budgets, the build and the pool are configured under "tests" in .groundwork/config.jsonc.
 specs/TESTS.md is the contract.`;
 
-type Ctx = { checkout: string; cfg: Config; values: Record<string, string | boolean | undefined>; rest: string[] };
+type Ctx = { checkout: string; cfg: Config; values: Record<string, string | boolean | undefined>; rest: string[]; command: string[] };
 
 export async function testsCommand(argv: string[]): Promise<number> {
-  const [sub, ...args] = argv;
+  const [sub, ...all] = argv;
+  // Everything after `--` is a command to run, never groundwork's own arguments.
+  const dash = all.indexOf("--");
+  const args = dash === -1 ? all : all.slice(0, dash);
+  const command = dash === -1 ? [] : all.slice(dash + 1);
   if (!sub || sub === "--help" || sub === "-h") {
     console.log(HELP);
     return sub ? 0 : 2;
@@ -59,7 +67,7 @@ export async function testsCommand(argv: string[]): Promise<number> {
       },
     });
     const checkout = checkoutRoot(typeof values.repo === "string" ? values.repo : process.cwd());
-    ctx = { checkout, cfg: readConfig(checkout), values, rest: positionals };
+    ctx = { checkout, cfg: readConfig(checkout), values, rest: positionals, command };
   } catch (e) {
     console.error(`groundwork tests ${sub}: ${(e as Error).message}`);
     return 2;
@@ -150,16 +158,30 @@ function build({ checkout, cfg }: Ctx): number {
   return 0;
 }
 
-function leaseDb({ checkout, cfg, values }: Ctx): number {
+/**
+ * Leases a clone and prints its env; given a command, owns the clone itself, runs the command with that env, and
+ * releases the clone whatever the command did. Were this process killed first, the pool takes the clone back.
+ */
+function leaseDb({ checkout, cfg, values, command }: Ctx): number {
   if (!cfg.tests?.db) throw new Error("tests.db is not configured");
-  const owner = typeof values["owner-pid"] === "string" ? Number(values["owner-pid"]) : process.ppid;
+  if (command.length && values["owner-pid"] !== undefined) throw new Error("a lease that runs a command owns its clone itself; drop --owner-pid");
+  const owner = command.length ? process.pid : typeof values["owner-pid"] === "string" ? Number(values["owner-pid"]) : process.ppid;
   const str = (k: string) => (typeof values[k] === "string" ? (values[k] as string) : undefined);
   const ttl = str("ttl");
   if (ttl !== undefined && !(Number(ttl) > 0)) throw new Error(`--ttl takes minutes, not ${ttl}`);
   const setup = str("setup");
   const l = lease(checkout, cfg.tests.db, owner, { ttl: ttl ? Number(ttl) : undefined, tag: str("tag"), setup: setup ? path.resolve(setup) : undefined });
-  console.log(values.json ? JSON.stringify(l, null, 2) : dotenv(l));
-  return 0;
+  if (!command.length) {
+    console.log(values.json ? JSON.stringify(l, null, 2) : dotenv(l));
+    return 0;
+  }
+  try {
+    const ran = spawnSync(command[0], command.slice(1), { stdio: "inherit", env: { ...process.env, ...l.env } });
+    if (ran.error) throw new Error(`${command[0]} could not start: ${ran.error.message}`);
+    return ran.status ?? 1;
+  } finally {
+    release(checkout, cfg.tests.db, l.identity);
+  }
 }
 
 function releaseDb({ checkout, cfg, rest }: Ctx): number {
