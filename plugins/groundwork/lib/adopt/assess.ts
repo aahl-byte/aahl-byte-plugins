@@ -1,5 +1,6 @@
 // Reads a repo and reports its stack, package manager, commands, test and e2e runners, existing hooks and scripts.
 import fs from "node:fs";
+import { unsetRegistryVars } from "../isolation/registry.ts";
 import path from "node:path";
 import { git, hooksDir } from "../checkout.ts";
 import { configPath, hasConfig } from "../store.ts";
@@ -80,6 +81,10 @@ export interface Assessment {
   };
   /** untracked env files a new worktree needs copied in */
   envFiles: string[];
+  /** env vars the registry config reads that this environment lacks */
+  registryVars: { file: string; name: string }[];
+  /** git-ignored code files tracked code imports, which something must generate in a fresh worktree */
+  generated: string[];
   todo: string[];
 }
 
@@ -155,6 +160,8 @@ export function assess(repo: string): Assessment {
     },
     hints: { base: null, portEnv: null, gateBaseEnv: null },
     envFiles: untrackedEnvFiles(repo),
+    registryVars: unsetRegistryVars(repo),
+    generated: ignoredImports(repo),
     todo: [],
   };
   assessment.hints = hints(repo, assessment);
@@ -211,6 +218,8 @@ function todos(a: Assessment): string[] {
   for (const [guard, s] of Object.entries(a.testCosts.standing)) out.push(`${s.count} standing ${guard} cost${s.count > 1 ? "s" : ""} in the tests, e.g. ${s.first[0]}`);
   if (a.tests.e2e === "playwright" && !a.testCosts.timeouts.e2e)
     out.push(`${a.tests.e2eConfig ?? "the playwright config"} keeps Playwright's 30 s test and 5 s expect timeouts; set timeout, expect.timeout and actionTimeout near what tests cost, so a broken test fails in about a second`);
+  for (const v of a.registryVars) out.push(`${v.file} reads \${${v.name}}, which is not set here; installs in worktrees and harnesses fail with a 401 unless commands.install sets it, e.g. sh -c "${v.name}=$(gh auth token) npm ci"`);
+  for (const f of a.generated) out.push(`${f} is git-ignored and imported by tracked code, so a fresh worktree lacks it; make commands.typecheck, build and test generate it first`);
   if (a.testCosts.e2eTests) out.push(`${a.testCosts.e2eTests} e2e tests in ${a.testCosts.e2eFiles} files; check each needs a browser`);
   return out;
 }
@@ -389,6 +398,19 @@ function gitHooks(repo: string): Assessment["hooks"]["git"] {
 }
 
 /** Env files git ignores at the root, which a fresh worktree would otherwise lack. */
+/** Code files git ignores that tracked code imports: generated files a fresh worktree lacks until something writes them. */
+function ignoredImports(repo: string): string[] {
+  const ignored = (git(repo, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory"]) ?? "")
+    .split("\n")
+    .filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !/(^|\/)(node_modules|\.next|dist|build|out|coverage|test-results)\//.test(f));
+  return ignored.filter((f) => {
+    const stem = f.replace(/\.[cm]?[jt]sx?$/, "").replace(/\/index$/, "");
+    // Matched by its last segment, as a sibling's "./route-manifest" or an alias's "@/lib/errors/route-manifest" ends.
+    const tail = stem.split("/").pop();
+    return !!git(repo, ["grep", "-l", "-F", "-e", `/${tail}'`, "-e", `/${tail}"`, "--", "*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs"]);
+  });
+}
+
 function untrackedEnvFiles(repo: string): string[] {
   const out = git(repo, ["ls-files", "--others", "--ignored", "--exclude-standard", "--", ".env*"]);
   return out ? out.split("\n").filter((f) => !f.includes("/")).sort() : [];

@@ -19,7 +19,9 @@ tags: [worktrees]
   - The base is `--base`, else worktrees.base, else gate.base, else origin's default branch. The
     tree goes on a new branch `<name>` (an existing branch is checked out), `--branch`, or `--detach`.
   - With sharedDeps on, node_modules is hard-linked from `<dir>/.deps/<lockfile hash>`, built once
-    by `commands.install` in a folder holding only the manifest and lockfile.
+    by `commands.install` in a folder holding only the manifest, the lockfile and the registry config
+    (`.npmrc`, `.yarnrc`, `.yarnrc.yml`). An install the registry refuses names the token the
+    registry config reads and this environment lacks.
   - The lease is taken under a lock and recorded as `wt.json` in the worktree's git dir, so it never
     shows as untracked. With no `ports` config there are no ports.
   - A `new` that fails after git made the tree removes the tree, and the branch if it made it.

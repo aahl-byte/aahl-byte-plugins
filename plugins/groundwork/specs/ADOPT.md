@@ -44,6 +44,9 @@ tags: [adopt]
   would refuse today. A runner's reporters count whether its config or its package script names
   them. For Jest, the unit files are those its `testMatch` or `testRegex` selects less its
   `testPathIgnorePatterns`, read from the config text, with Jest's defaults where it names none.
+- **Assess names what breaks a fresh worktree:** a registry config that reads an env var this
+  environment lacks, such as `${GITHUB_TOKEN}` in `.npmrc`, and a git-ignored code file that
+  tracked code imports, which a fresh worktree lacks until something generates it.
 - **Init says how to add the missing reporters** for each runner: `jest-junit` and `jest.mjs` for
   Jest, Vitest's `junit` and `vitest.mjs`, Playwright's `junit` and `playwright.mjs`.
 - **A TODO is settled by deleting its line.** Doctor reports the config broken while any remains.

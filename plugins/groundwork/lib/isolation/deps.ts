@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Refusal, type Place } from "./place.ts";
+import { REGISTRY_CONFIGS, registryRefusal } from "./registry.ts";
 
 const MANIFEST = "package.json";
 const LOCKFILES = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"];
@@ -32,17 +33,20 @@ export function linkDeps(place: Place, treePath: string, install: string[], quie
   return true;
 }
 
-/** Runs the install in a staging folder holding only the manifest and lockfile, then moves it into place. */
+/** Runs the install in a staging folder holding only the manifest, the lockfile and the registry config, then moves it into place. */
 function buildCache(place: Place, treePath: string, cache: string, install: string[], quiet: boolean): void {
   if (!quiet) console.error(`wt: building the deps cache ${path.basename(cache)} with ${install.join(" ")}`);
   fs.mkdirSync(depsDir(place), { recursive: true });
   const stage = fs.mkdtempSync(path.join(depsDir(place), ".build-"));
-  for (const file of [MANIFEST, lockfileIn(treePath)!]) fs.copyFileSync(path.join(treePath, file), path.join(stage, file));
+  const registry = REGISTRY_CONFIGS.filter((f) => fs.existsSync(path.join(treePath, f)));
+  for (const file of [MANIFEST, lockfileIn(treePath)!, ...registry]) fs.copyFileSync(path.join(treePath, file), path.join(stage, file));
   const [program, ...args] = install;
-  const r = spawnSync(program, args, { cwd: stage, stdio: ["ignore", quiet ? "ignore" : 2, quiet ? "ignore" : 2] });
+  const r = spawnSync(program, args, { cwd: stage, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  if (!quiet) process.stderr.write(`${r.stdout ?? ""}${r.stderr ?? ""}`);
   if (r.status !== 0 || !fs.existsSync(path.join(stage, "node_modules"))) {
     fs.rmSync(stage, { recursive: true, force: true });
-    throw new Refusal(`${install.join(" ")} ${r.status === 0 ? "made no node_modules" : "failed"} in a staging folder; fix commands.install, or turn worktrees.sharedDeps off`);
+    const refused = registryRefusal(`${r.stdout}\n${r.stderr}`, treePath);
+    throw new Refusal(`${install.join(" ")} ${r.status === 0 ? "made no node_modules" : "failed"} in a staging folder; ${refused ?? "fix commands.install, or turn worktrees.sharedDeps off"}`);
   }
   try {
     fs.renameSync(stage, cache);
