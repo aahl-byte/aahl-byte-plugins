@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { runCheck } from "../lib/gate/check.ts";
-import { sourcesOf } from "../lib/gate/steps/spec-owner.ts";
+import { sourcesOf, specOwners } from "../lib/gate/steps/spec-owner.ts";
 import type { Config } from "../lib/types.ts";
 import { linkProject, tmpDir } from "./helpers.ts";
 
@@ -78,4 +78,16 @@ test("no spec owns a test, an e2e spec or prose for agents, unless gate.specOwne
     "specs/FORMS.md owns components/form/Field.test.tsx, which changed, and the spec did not",
     "specs/ARCHITECTURE.md owns lib/CLAUDE.md, which changed, and the spec did not",
   ]);
+});
+
+test("specOwners maps each file to its owning specs, read at a ref or in the working tree, leaving out what no spec may own", () => {
+  const repo = repoWithSpecs();
+  fs.writeFileSync(path.join(repo, "specs/FORMS.md"), spec(["components/**"]));
+  const files = ["components/form/Field.tsx", "lib/auth/session.ts", "components/form/Field.test.tsx", "docs/x.md"];
+  assert.deepEqual([...specOwners(repo, {}, files, { ref: "main" })], [
+    ["components/form/Field.tsx", ["specs/FORMS.md"]],
+    ["lib/auth/session.ts", ["specs/AUTH.md"]],
+    ["docs/x.md", []],
+  ]);
+  assert.deepEqual(specOwners(repo, {}, ["components/form/Field.tsx"]).get("components/form/Field.tsx"), ["specs/ARCHITECTURE.md", "specs/FORMS.md"], "the working tree's FORMS.md ties with ARCHITECTURE.md");
 });

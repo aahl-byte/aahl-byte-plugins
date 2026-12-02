@@ -77,6 +77,7 @@ these exports; each changes only with a note in this section.
 | `harness`, `OptimizeParams` / `OptimizeReport` | `rh/optimize.rh.ts` / `lib/optimize/types.ts` | the test optimizer as a harness to run with `runHarness`, and its report; specs/OPTIMIZE.md |
 | `harness`, `ReviewLine` / `reviewMode(cfg, kind)` | `rh/review.rh.ts` / `jobs/shared/review.ts` | the reviewer as a harness for PRs a product opened, and the mode `review.modes` gives a kind; specs/REVIEW.md |
 | `FleetConfig`, `FleetLine`, `claimedByFleet`, `fleetDir` | `lib/fleet/types.ts`, `lib/fleet/store.ts` | the fleet store's config and run lines, and the misses a fleet class claimed; specs/FLEET.md |
+| `specOwners(checkout, cfg, files, { ref? })` | `lib/gate/steps/spec-owner.ts` | each file a spec could own, mapped to its most specific owning specs, read at `ref` or in the working tree; honours `gate.specOwner.specs` and `gate.specOwner.exclude`, as the gate's specOwner step does |
 | `Origin`, `originFromEnv(env)` | `lib/tune/types.ts`, `lib/observe/ledger.ts` | a miss's pipeline origin, from the DEVPIPE_* variables |
 | `lease(checkout, db, ownerPid, options)`, `release`, `Lease` | `lib/tests/db.ts` | a database clone; `tests lease db --json` prints the same `Lease`: `identity`, `env`, `url` and `expiresAt` when the pool gives them, and every pool field in `fields` |
 
