@@ -6,6 +6,7 @@ import { fill, need } from "../../lib/config.mjs";
 import { commandReport, lines, playwrightReport } from "../../lib/shape.mjs";
 import { buildReport } from "../../lib/build.mjs";
 import { onLeasedClone } from "../../lib/lease.mjs";
+import { worktreePort } from "../../lib/port.mjs";
 
 export const meta = {
   why: "Runs one Playwright spec on the worktree's own port, so parallel worktrees never share a server, and returns failures only.",
@@ -43,10 +44,7 @@ export default defineTool({
       throw new Error(`spec must be a *.spec.ts file under ${specDir}/`);
     }
     if (project && e2e.projects && !e2e.projects.includes(project)) throw new Error(`project must be one of ${e2e.projects.join(", ")}`);
-    const [portProgram, ...portArgs] = fill(need(ctx.config, "e2e.port"), ctx.cwd);
-    const found = await ctx.run({ program: portProgram, args: portArgs, timeoutMs: 30_000 });
-    const port = found.stdout.trim();
-    if (found.exit !== 0 || !/^\d+$/.test(port)) throw new Error(`the port command (${[portProgram, ...portArgs].join(" ")}) printed no port: ${found.stderr.trim()}`);
+    const port = await worktreePort(ctx);
     const env = runEnv(e2e);
     if (e2e.build) {
       const [buildProgram, ...buildArgs] = fill(e2e.build, ctx.cwd);

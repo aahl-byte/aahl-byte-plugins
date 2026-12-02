@@ -28,3 +28,4 @@ read-ratchet: Show violation counts against the ratchet's baseline without chang
 report-spinoff: Report a problem a todo does not cover to devpipe's spin-off gate and return its decision.
 scout-code: Ask a cheap read-only model where something lives in a folder and return file:line pointers.
 check-devpipe-work: Hold a QA checklist, handoff page or onboarding file to devpipe's own checks.
+capture-pictures: Capture a project's pictures from its app on the worktree's own port, starting and stopping the app.

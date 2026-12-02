@@ -1,13 +1,46 @@
 {
-  "description": "Changes a todo's code test-first in its worktree: devpipe-write's tools plus Test, Check, Build, single-spec E2E and the migration linter.",
-  "builtins": ["Read", "Write", "Edit", "Grep", "Glob", "Skill"],
+  "description": "Changes a todo's code test-first in its worktree: devpipe-write's tools plus Test, Check, Build, single-spec E2E the migration linter and devpipe's own checks.",
+  "builtins": [
+    "Read",
+    "Write",
+    "Edit",
+    "Grep",
+    "Glob",
+    "Skill"
+  ],
   "servers": {
-    "dev": ["Test", "Check", "Build", "E2E", "Git_Status", "Git_Diff", "Git_Log", "Git_Show", "Git_Blame"],
-    "todo": ["Todo_Get", "Todo_List"],
-    "plugin-scripts": ["Specs_Tree"],
-    "devpipe": ["Devpipe_Spinoff", "Devpipe_Scout"],
-    "explore-db": ["Db_Query", "Db_Schema"],
-    "db-request": ["DbRequest_Lint"],
-    "request": ["RequestTool"]
+    "dev": [
+      "Test",
+      "Check",
+      "Build",
+      "E2E",
+      "Git_Status",
+      "Git_Diff",
+      "Git_Log",
+      "Git_Show",
+      "Git_Blame"
+    ],
+    "todo": [
+      "Todo_Get",
+      "Todo_List"
+    ],
+    "plugin-scripts": [
+      "Specs_Tree"
+    ],
+    "devpipe": [
+      "Devpipe_Spinoff",
+      "Devpipe_Scout",
+      "Devpipe_Check"
+    ],
+    "explore-db": [
+      "Db_Query",
+      "Db_Schema"
+    ],
+    "db-request": [
+      "DbRequest_Lint"
+    ],
+    "request": [
+      "RequestTool"
+    ]
   }
 }

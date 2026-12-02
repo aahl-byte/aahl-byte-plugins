@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
-import { fakeCtx, INJECTION, PLUGIN_ROOT, tmpDir } from "./helpers.mjs";
+import { exampleConfig, fakeCtx, INJECTION, PLUGIN_ROOT, tmpDir } from "./helpers.mjs";
 import { loadServer, serverNames } from "../lib/server.mjs";
 import { buildSpec } from "../lib/call.mjs";
 import { runSpec } from "../lib/exec.mjs";
@@ -14,6 +14,32 @@ const P = (name) => `/plugins/${name}`;
 const DEVPIPE = tmpDir();
 fs.mkdirSync(path.join(DEVPIPE, "tools"));
 fs.writeFileSync(path.join(DEVPIPE, "tools/project.mjs"), 'export const todoDir = (root, id) => "/pipeline/todos/" + id;\n');
+
+const CAPTURES = {
+  "notice-pictures": {
+    build: ["npm", "run", "build"],
+    start: ["npx", "next", "start", "-H", "127.0.0.1", "-p", "{port}"],
+    setup: ["node", "scripts/approve-notices.mjs"],
+    run: ["npx", "playwright", "test", "--config", "scripts/tutorials-walk/notice-pictures.config.ts"],
+    baseUrlEnv: "WALK_BASE_URL",
+    onlyEnv: "CAPTURE_ONLY",
+  },
+};
+const capturePlan = (only, db) => {
+  const plan = {
+    port: "3530",
+    build: ["npm", "run", "build"],
+    start: ["npx", "next", "start", "-H", "127.0.0.1", "-p", "3530"],
+    setup: ["node", "scripts/approve-notices.mjs"],
+    run: ["npx", "playwright", "test", "--config", "scripts/tutorials-walk/notice-pictures.config.ts"],
+    baseUrlEnv: "WALK_BASE_URL",
+    onlyEnv: "CAPTURE_ONLY",
+    only,
+  };
+  const runner = [path.join(PLUGIN_ROOT, "bin/capture.mjs")];
+  const args = db ? [`${P("groundwork")}/bin/groundwork.mjs`, "tests", "lease", "db", "--", process.execPath, ...runner] : runner;
+  return { program: process.execPath, args, stdin: JSON.stringify(plan) };
+};
 
 // [server, tool, input, expected spec fields]
 const CASES = [
@@ -161,6 +187,8 @@ const CASES = [
     { kind: "walk", checks: "docs/handoff/stale-cache/checks.json", todo: "SR-1234" },
     { program: "node", args: [`${DEVPIPE}/tools/walk.mjs`, "--validate=docs/handoff/stale-cache/checks.json", "--art=/pipeline/todos/SR-1234"] },
   ],
+  ["dev", "Capture", { name: "notice-pictures" }, capturePlan(undefined, false)],
+  ["dev", "Capture", { name: "notice-pictures", only: ["dark-mode", "sr-list/filters"], db: true }, capturePlan(["dark-mode", "sr-list/filters"], true)],
   ["devpipe", "Devpipe_Check", { kind: "handoff", slug: "stale-cache" }, { program: "node", args: [`${DEVPIPE}/handoff/scripts/handoff-shape.mjs`, "stale-cache", "--check"] }],
   [
     "devpipe",
@@ -170,7 +198,7 @@ const CASES = [
   ],
 ];
 
-const ctx = { ...fakeCtx({ cwd: WT, env: { DEVPIPE_HOME: DEVPIPE } }), pluginDir: P };
+const ctx = { ...fakeCtx({ cwd: WT, env: { DEVPIPE_HOME: DEVPIPE }, config: { ...exampleConfig, captures: CAPTURES } }), pluginDir: P };
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "/bin/sh", "/bin/bash"]);
 
 async function toolsByName() {
@@ -333,4 +361,12 @@ test("Git_Status with mainCheckout reads the repo's main checkout from inside a 
   const wtCtx = { ...fakeCtx({ cwd: path.join(repo, "wt") }), run: (spec) => runSpec({ cwd: path.join(repo, "wt"), ...spec }) };
   assert.equal((await buildSpec(tool, { mainCheckout: true }, wtCtx)).cwd, fs.realpathSync(repo));
   assert.equal((await buildSpec(tool, {}, wtCtx)).cwd, undefined, "without it, the session's own folder");
+});
+
+test("Capture refuses a capture the config doesn't name, and items when the capture can't take them", async () => {
+  const tool = (await toolsByName()).get("dev/Capture");
+  await assert.rejects(buildSpec(tool, { name: "tutorials" }, ctx), /no capture tutorials; the project config names notice-pictures/);
+  await assert.rejects(buildSpec(tool, { name: "notice-pictures", only: ["a,b"] }, ctx), /comma/);
+  const noOnly = { ...ctx, config: { ...ctx.config, captures: { all: { ...CAPTURES["notice-pictures"], onlyEnv: undefined } } } };
+  await assert.rejects(buildSpec(tool, { name: "all", only: ["x"] }, noOnly), /has no onlyEnv/);
 });

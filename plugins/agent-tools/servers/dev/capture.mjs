@@ -1,0 +1,53 @@
+import path from "node:path";
+import { z } from "zod";
+import { arg, defineTool } from "../../lib/tool.mjs";
+import { fill, need } from "../../lib/config.mjs";
+import { onLeasedClone } from "../../lib/lease.mjs";
+import { worktreePort } from "../../lib/port.mjs";
+import { PLUGIN_ROOT } from "../../lib/plugins.mjs";
+
+export const meta = {
+  why: "Captures a project's pictures from the app on the worktree's own port, starting and stopping the app itself, so no agent runs a server.",
+  layer: "type",
+  takes: ["capture-pictures"],
+};
+
+/** Fills {port} beside {worktree} and {cwd}. */
+const withPort = (argv, cwd, port) => fill(argv, cwd).map((a) => a.replaceAll("{port}", port));
+
+export default defineTool({
+  name: "Capture",
+  description:
+    "Run one of the project's captures, such as release-notice pictures: build the app, start it on this worktree's port, run the capture's setup and the capture against it, and stop it. " +
+    "name: a capture from the project config. only: the items to capture (all when omitted). db: run on a fresh database clone of its own from the repo's pool.",
+  input: {
+    name: arg("a capture the project config names"),
+    only: z.array(arg("one item, e.g. a notice or notice/picture").refine((s) => !s.includes(","), "must not contain a comma")).optional(),
+    db: z.boolean().optional().describe("run on a fresh database clone of its own, released after"),
+  },
+  meta,
+  async command({ name, only, db = false }, ctx) {
+    const captures = need(ctx.config, "captures");
+    const c = captures[name];
+    if (!c) throw new Error(`no capture ${name}; the project config names ${Object.keys(captures).join(", ")}`);
+    const env = c.env ?? {};
+    if (Object.values(env).some((v) => typeof v !== "string")) throw new Error(`captures.${name}.env must map variable names to strings`);
+    if (only?.length && !c.onlyEnv) throw new Error(`capture ${name} has no onlyEnv, so it always captures everything`);
+    const port = await worktreePort(ctx);
+    const argv = (key) => (c[key] ? withPort(c[key], ctx.cwd, port) : undefined);
+    const plan = {
+      port,
+      build: argv("build"),
+      start: argv("start") ?? need(c, "start"),
+      ready: c.ready,
+      readyTimeoutSec: c.readyTimeoutSec,
+      setup: argv("setup"),
+      run: argv("run") ?? need(c, "run"),
+      baseUrlEnv: need(c, "baseUrlEnv"),
+      onlyEnv: c.onlyEnv,
+      only,
+    };
+    const spec = { program: process.execPath, args: [path.join(PLUGIN_ROOT, "bin/capture.mjs")], stdin: JSON.stringify(plan), env, timeoutMs: 60 * 60 * 1000 };
+    return db ? onLeasedClone(spec, ctx) : spec;
+  },
+});
