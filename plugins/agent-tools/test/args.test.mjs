@@ -6,6 +6,8 @@ import { z } from "zod";
 import { fakeCtx, INJECTION, PLUGIN_ROOT, tmpDir } from "./helpers.mjs";
 import { loadServer, serverNames } from "../lib/server.mjs";
 import { buildSpec } from "../lib/call.mjs";
+import { runSpec } from "../lib/exec.mjs";
+import { execFileSync } from "node:child_process";
 
 const WT = "/repo/.claude/worktrees/probe";
 const P = (name) => `/plugins/${name}`;
@@ -30,6 +32,7 @@ const CASES = [
     },
   ],
   ["dev", "Build", {}, { program: "npm", args: ["run", "build"] }],
+  ["dev", "Git_Diff", { base: "origin/master", head: "feature/x" }, { program: "git", args: ["--no-pager", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "origin/master...feature/x"] }],
   ["dev", "Git_Diff", { base: "origin/master", path: "src" }, { program: "git", args: ["--no-pager", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "origin/master...HEAD", "--", "src"] }],
   ["dev", "Git_Log", {}, { program: "git", args: ["--no-pager", "log", "--no-color", "--max-count=20", "--date=short", "--format=%h %ad %an %s"] }],
   [
@@ -230,6 +233,8 @@ test("git revisions refuse dashes, spaces and paths, and only Git_Log's range ta
   await assert.rejects(buildSpec(all.get("dev/Git_Diff"), { base: "--output=/tmp/x" }, ctx));
   await assert.rejects(buildSpec(all.get("dev/Git_Diff"), { base: "a..b" }, ctx));
   await assert.rejects(buildSpec(all.get("dev/Git_Diff"), { base: "main", staged: true }, ctx), /not both/);
+  await assert.rejects(buildSpec(all.get("dev/Git_Diff"), { head: "feature" }, ctx), /head needs a base/);
+  await assert.rejects(buildSpec(all.get("dev/Git_Diff"), { base: "main", head: "--output=/tmp/x" }, ctx));
   await assert.rejects(buildSpec(all.get("dev/Git_Show"), { ref: "HEAD:src/a.ts" }, ctx));
   await assert.rejects(buildSpec(all.get("dev/Git_Show"), { ref: "HEAD", path: "../../x" }, ctx));
   await assert.rejects(buildSpec(all.get("dev/Git_Log"), { range: "a....b" }, ctx));
@@ -271,4 +276,16 @@ test("Specs_Tree runs the project's own specs command when its config has one", 
   const tool = (await toolsByName()).get("plugin-scripts/Specs_Tree");
   const own = { ...ctx, config: { specs: ["python3", "scripts/spec-tree.py"] } };
   assert.deepEqual((await buildSpec(tool, { json: true }, own)).args, ["scripts/spec-tree.py", "--json"]);
+});
+
+test("Git_Status with mainCheckout reads the repo's main checkout from inside a worktree", async () => {
+  const repo = tmpDir();
+  const sh = (cwd, ...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
+  sh(repo, "init", "-q", "-b", "main");
+  sh(repo, "commit", "-q", "--allow-empty", "-m", "init");
+  sh(repo, "worktree", "add", "-q", "-b", "wt", path.join(repo, "wt"));
+  const tool = (await toolsByName()).get("dev/Git_Status");
+  const wtCtx = { ...fakeCtx({ cwd: path.join(repo, "wt") }), run: (spec) => runSpec({ cwd: path.join(repo, "wt"), ...spec }) };
+  assert.equal((await buildSpec(tool, { mainCheckout: true }, wtCtx)).cwd, fs.realpathSync(repo));
+  assert.equal((await buildSpec(tool, {}, wtCtx)).cwd, undefined, "without it, the session's own folder");
 });
