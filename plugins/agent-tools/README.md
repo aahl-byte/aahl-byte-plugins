@@ -43,6 +43,8 @@ The git reads are Git_Status, Git_Diff, Git_Log, Git_Show and Git_Blame. Git_Sta
 
 A role is a JSON file in `roles/`. Each MCP server starts with `--only <its tools>`, so a tool the role lacks is never listed to the model.
 
+Db_Query runs each query with a server-side `statement_timeout`, so a slow query is canceled in seconds and the call says to narrow it. The limit is `dbQuery.timeoutSec` in `.claude/agent-tools.json` (60 s by default); a call's `timeoutSec` asks for more, up to `dbQuery.maxTimeoutSec` (300 s by default).
+
 The `devpipe-*` roles are the ones devpipe's agent types run under. Only they grant `explore-db`, `devpipe` and `db-request`, and of `db-request` only DbRequest_Lint; no role grants a db-request tool that queues or annotates a migration. To grant others, add a role file naming the server, e.g. `"db-request": ["DbRequest_Status", "DbRequest_Lint"]`.
 
 ### devpipe

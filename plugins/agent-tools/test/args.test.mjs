@@ -146,7 +146,7 @@ const CASES = [
   ],
   ["wt-session", "Session_Send", { who: "a1b2", text: "done" }, { program: "wt-session", args: ["send", "a1b2", "-"], stdin: "done" }],
 
-  ["explore-db", "Db_Query", { env: "dev", sql: "SELECT 1" }, { program: "explore-db", args: ["--dev", "--format=table", "--no-pager"], stdin: "SELECT 1" }],
+  ["explore-db", "Db_Query", { env: "dev", sql: "SELECT 1" }, { program: "explore-db", args: ["--dev", "--format=table", "--no-pager"], stdin: "SET LOCAL statement_timeout = '60s';\nSELECT 1", timeoutMs: 120_000 }],
   ["explore-db", "Db_Schema", { env: "staging", action: "show", target: "service.inspection" }, { program: "explore-db", args: ["schema", "show", "--staging", "--", "service.inspection"] }],
   ["explore-db", "Db_Schema", { env: "dev", action: "list" }, { program: "explore-db", args: ["schema", "list", "--dev"] }],
 
@@ -501,4 +501,14 @@ test("a capture flag the config declares sets its variables for that call only; 
   assert.deepEqual((await built(tool, { name: "pics", flags: ["updateCommitted"] }, { ...ctx, config })).env, { A: "1", CAPTURE_UPDATE_COMMITTED: "1" });
   assert.deepEqual((await built(tool, { name: "pics" }, { ...ctx, config })).env, { A: "1" });
   await assert.rejects(buildSpec(tool, { name: "pics", flags: ["anything"] }, { ...ctx, config }), /capture pics declares no flag anything; it declares updateCommitted/);
+});
+
+test("Db_Query caps how long the server runs a query, lets a call ask for more up to the project's cap, and says to narrow a query that ran over", async () => {
+  const tool = (await toolsByName()).get("explore-db/Db_Query");
+  const config = { ...ctx.config, dbQuery: { timeoutSec: 30, maxTimeoutSec: 120 } };
+  assert.match((await built(tool, { env: "production", sql: "SELECT 1" }, { ...ctx, config })).stdin, /^SET LOCAL statement_timeout = '30s';\n/);
+  assert.match((await built(tool, { env: "production", sql: "SELECT 1", timeoutSec: 90 }, { ...ctx, config })).stdin, /'90s'/);
+  await assert.rejects(buildSpec(tool, { env: "production", sql: "SELECT 1", timeoutSec: 600 }, { ...ctx, config }), /timeoutSec 600 is over the 120 s this project allows/);
+  const r = tool.shape({ exit: 1, stdout: "", stderr: "Query failed: canceling statement due to statement timeout" }, {}, { ...ctx, config });
+  assert.deepEqual([r.status, r.failures], ["Db_Query: the query ran past its 30 s limit and the server canceled it", ["narrow it: add a WHERE on an indexed column, a LIMIT, or a date range"]]);
 });
