@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { PLUGIN_ROOT, tmpDir } from "./helpers.mjs";
 import { loadRole, roleNames, resolveRole, claudeArgs } from "../lib/roles.mjs";
+import { loadServer } from "../lib/server.mjs";
 
 const CWD = "/repo/.claude/worktrees/probe";
 
@@ -14,7 +15,7 @@ function fakePlaywrightPlugin() {
 }
 
 test("the presets are cleanup, dev, ops and verify", () => {
-  assert.deepEqual(roleNames(), ["cleanup", "dev", "ops", "verify"]);
+  assert.deepEqual(roleNames(), ["cleanup", "dev", "devpipe-build", "devpipe-investigate", "devpipe-look", "devpipe-read", "devpipe-write", "ops", "verify"]);
 });
 
 test("cleanup gets dev's file tools, Test, Check, Build, E2E, git reads, RequestTool, and the doors check and cleanup report", async () => {
@@ -119,8 +120,9 @@ test("every role that reads diffs also reads history, and every role with Test o
   }
 });
 
-test("no preset grants db-request", () => {
-  for (const name of roleNames()) assert.ok(!("db-request" in loadRole(name).servers), name);
+test("no role grants a db-request tool that queues or annotates a migration, only its reads and lint", async () => {
+  const tools = new Map((await loadServer("db-request")).map((t) => [t.name, t]));
+  for (const name of roleNames()) for (const t of loadRole(name).servers["db-request"] ?? []) assert.ok(tools.get(t).readOnly, `${name}: ${t}`);
 });
 
 test("each server gets the launcher's ledger, config and devpipe install by name, beside its role", async () => {

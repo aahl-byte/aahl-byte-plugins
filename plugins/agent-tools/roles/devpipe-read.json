@@ -1,0 +1,11 @@
+{
+  "description": "Reads a todo, its documents and the code to settle one judgement call, and returns it: file reads and search, git reads, todo reads, the spec tree and the spin-off gate. No file writes.",
+  "builtins": ["Read", "Grep", "Glob", "Skill"],
+  "servers": {
+    "dev": ["Git_Status", "Git_Diff", "Git_Log", "Git_Show", "Git_Blame"],
+    "todo": ["Todo_Get", "Todo_List"],
+    "plugin-scripts": ["Specs_Tree"],
+    "devpipe": ["Devpipe_Spinoff"],
+    "request": ["RequestTool"]
+  }
+}

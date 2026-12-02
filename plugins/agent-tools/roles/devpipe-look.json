@@ -1,0 +1,7 @@
+{
+  "description": "Judges only what its task points it at, cold: the files and frames it names, with no search, no git and no todo.",
+  "builtins": ["Read"],
+  "servers": {
+    "request": ["RequestTool"]
+  }
+}

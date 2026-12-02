@@ -31,12 +31,17 @@ On first use the launcher installs the MCP SDK and zod from the pinned lockfile 
 | `verify` | Read, Grep, Glob | Test, Check, Build, the git reads, E2E, Todo_Get, Todo_List, RequestTool, the Playwright browser tools |
 | `cleanup` | Read, Edit, Write, Grep, Glob | Test, Check, Build, E2E, the git reads, Groundwork_DoorsCheck, Groundwork_CleanupReport, RequestTool |
 | `ops` | Read, Grep, Glob | every todo tool, every jira tool, every wt-session tool, RequestTool |
+| `devpipe-look` | Read | RequestTool |
+| `devpipe-read` | Read, Grep, Glob, Skill | the git reads, Todo_Get, Todo_List, Specs_Tree, Devpipe_Spinoff, RequestTool |
+| `devpipe-investigate` | Read, Grep, Glob, Skill | devpipe-read's, plus Db_Query and Db_Schema |
+| `devpipe-write` | Read, Write, Edit, Grep, Glob, Skill | devpipe-investigate's, plus Devpipe_Scout |
+| `devpipe-build` | Read, Write, Edit, Grep, Glob, Skill | devpipe-write's, plus Test, Check, Build, E2E and DbRequest_Lint |
 
 The git reads are Git_Status, Git_Diff, Git_Log, Git_Show and Git_Blame. `cleanup` is the role groundwork's cleanup harness gives each cleaner session: one triaged item, no shell, and the doors flag checker and cleanup report as typed tools.
 
 A role is a JSON file in `roles/`. Each MCP server starts with `--only <its tools>`, so a tool the role lacks is never listed to the model.
 
-No preset includes `db-request`, `explore-db` or `devpipe`. To grant them, add a role file naming the server, e.g. `"db-request": ["DbRequest_Status", "DbRequest_Lint"]`.
+The `devpipe-*` roles are the ones devpipe's agent types run under. Only they grant `explore-db`, `devpipe` and `db-request`, and of `db-request` only DbRequest_Lint; no role grants a db-request tool that queues or annotates a migration. To grant others, add a role file naming the server, e.g. `"db-request": ["DbRequest_Status", "DbRequest_Lint"]`.
 
 ### devpipe
 
