@@ -190,6 +190,8 @@ export interface Config {
     timeoutMin?: number;
   };
   tests?: TestsConfig;
+  /** the folder of journeys, relative to the checkout */
+  app?: { journeys?: string };
   rules?: Record<string, never>;
   guard?: { protect?: (string | { path: string; editableBy: string[] })[] };
   doors?: { helper?: string };

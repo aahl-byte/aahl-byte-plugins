@@ -20,6 +20,8 @@ Run
   groundwork tests run|report|check|build|lease|release
                                            suites inside their budget, test-cost guards, the shared build, database clones
   groundwork lock <name> -- <cmd> | status run a command holding a machine-wide lock; heavy work takes "heavy"
+  groundwork app open|run|record|list|close, or groundwork app <session> <command>
+                                           drive the running app in a browser: sessions, journeys, recordings
 
 Tune
   groundwork observe [--since <days>]      collect misses from the gate, todo, requests, reviews, transcripts and cleanup
@@ -63,6 +65,7 @@ const COMMANDS: Record<string, Command> = {
   install: async (argv) => (await import("./adopt/cli.ts")).installCommand(argv),
   doctor: async (argv) => (await import("./adopt/cli.ts")).doctorCommand(argv),
   tests: async (argv) => (await import("./tests/cli.ts")).testsCommand(argv),
+  app: async (argv) => (await import("./app/cli.ts")).appCommand(argv),
   rules: async (argv) => (await import("./rules/cli.ts")).rulesCommand(argv),
   ratchet: async (argv) => (await import("./rules/cli.ts")).ratchetCommand(argv),
   wt: async (argv) => (await import("./isolation/wt.ts")).wtCommand(argv),

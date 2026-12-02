@@ -13,6 +13,7 @@
     "test": "tsc -p . && node --test 'test/*.test.ts' 'test/*.test.mjs'"
   },
   "dependencies": {
+    "@playwright/cli": "0.1.25",
     "@typescript-eslint/parser": "8.59.2",
     "eslint": "9.39.4",
     "jscpd": "5.4.3"
