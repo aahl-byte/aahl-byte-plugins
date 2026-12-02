@@ -12,13 +12,13 @@ export default defineTool({
   name: "Devpipe_Check",
   description:
     "Check a piece of your work the way devpipe will, and fix what it reports before you answer. " +
-    "walk: a QA checklist's schema, acceptance coverage and staging fixtures (checks: the checks.json path; todo: its brief's todo). " +
+    "walk: a QA checklist's schema, acceptance coverage and staging fixtures (checks: the checks.json path, in your working directory or the todo's folder; todo: its brief's todo). " +
     "handoff: a QA handoff page's shape (slug: its docs/handoff/<slug> folder). " +
     "onboarding: an onboarding.yaml's fields (file: its path; rework: true for a rework's file).",
   input: {
     kind: z.enum(["walk", "handoff", "onboarding"]).describe("what to check"),
     todo: todoId("the todo the work belongs to, e.g. SR-1234; walk reads its brief, and its folder holds files you may check").optional(),
-    checks: arg("walk: the checks.json path, relative to your working directory").optional(),
+    checks: arg("walk: the checks.json path, in your working directory or the todo's folder").optional(),
     slug: arg("handoff: the page's folder name under docs/handoff").optional(),
     file: arg("onboarding: the onboarding.yaml path, in your working directory or the todo's folder").optional(),
     rework: z.boolean().optional().describe("onboarding: check it as a rework's file"),
@@ -29,8 +29,9 @@ export default defineTool({
     const node = (script, args) => ({ program: "node", args: [script, ...args], timeoutMs: 5 * 60 * 1000 });
     if (kind === "walk") {
       if (!checks) throw new Error("walk needs checks, the checks.json path");
-      within(ctx.cwd, checks);
-      return node(`${devpipeTools(ctx.env)}/walk.mjs`, [`--validate=${checks}`, ...(todo ? [`--art=${await todoArtifacts(ctx, todo)}`] : [])]);
+      const art = todo ? await todoArtifacts(ctx, todo) : undefined;
+      inside([ctx.cwd, ...(art ? [art] : [])], checks, ctx.cwd);
+      return node(`${devpipeTools(ctx.env)}/walk.mjs`, [`--validate=${checks}`, ...(art ? [`--art=${art}`] : [])]);
     }
     if (kind === "handoff") {
       if (!slug) throw new Error("handoff needs slug, the page's folder under docs/handoff");

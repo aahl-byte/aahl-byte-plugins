@@ -49,7 +49,7 @@ The `devpipe` server runs devpipe's own programs from the install named by `DEVP
 
 - **Devpipe_Spinoff** reports a problem the todo doesn't cover to `tools/spinoff.mjs ask`, with the session's folder as `--worktree`, and returns the gate's reply for the agent to follow.
 - **Devpipe_Scout** runs `tools/scout.sh` on a folder inside the session's folder, with haiku or sonnet. Given the todo, it sets `SCOUT_LOG` to the todo's `scouts.jsonl`, so the scout's token use is logged with it.
-- **Devpipe_Check** holds a session's work to devpipe's own checks before it answers: `walk` runs `walk.mjs --validate` on a checks.json in the session's folder, `handoff` runs `handoff-shape.mjs <slug> --check`, and `onboarding` runs `onboarding.mjs check` on a file in the session's folder or the todo's.
+- **Devpipe_Check** holds a session's work to devpipe's own checks before it answers: `walk` runs `walk.mjs --validate` on a checks.json in the session's folder or the todo's, `handoff` runs `handoff-shape.mjs <slug> --check`, and `onboarding` runs `onboarding.mjs check` on a file in the session's folder or the todo's.
 
 A todo's folder is devpipe's own `todoDir` for the repo's main checkout, read from `tools/project.mjs`.
 
@@ -83,7 +83,7 @@ A `specs` command, such as `["npm", "run", "specs:list"]`, is what Specs_Tree ru
 
 ### Database clones
 
-Clones come from the repo's `tests.db` pool in groundwork's config. A session works with two kinds:
+Clones come from the repo's `tests.db` pool in groundwork's config, and each carries the branch's schema when `tests.db.setup` names how to find it. A session works with two kinds:
 
 - **Its own clone,** leased by the `dev` server on first use and held until the session ends, when the pool takes it back. LocalDb_Read runs SQL on it with every transaction read-only; LocalDb_Write runs SQL that changes it, such as a schema script to try or the rows that reproduce a bug; LocalDb_Reset gives it back and leases a fresh one. SQL goes to `psql` on stdin.
 - **A fresh clone per call,** for a run that must start from the pool's base.

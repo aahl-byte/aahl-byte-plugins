@@ -347,7 +347,9 @@ test("E2E reads the worktree's port with the project's port command", async () =
 test("Devpipe_Check refuses a missing field for its kind and a file outside the working directory and the todo's folder", async () => {
   const check = (await toolsByName()).get("devpipe/Devpipe_Check");
   await assert.rejects(buildSpec(check, { kind: "walk" }, ctx), /walk needs checks/);
-  await assert.rejects(buildSpec(check, { kind: "walk", checks: "../x/checks.json" }, ctx), /outside the working directory/);
+  await assert.rejects(buildSpec(check, { kind: "walk", checks: "../x/checks.json" }, ctx), /is outside/);
+  const inTodo = await buildSpec(check, { kind: "walk", checks: "/pipeline/todos/SR-1234/checks.json", todo: "SR-1234" }, ctx);
+  assert.deepEqual(inTodo.args.slice(1), ["--validate=/pipeline/todos/SR-1234/checks.json", "--art=/pipeline/todos/SR-1234"]);
   await assert.rejects(buildSpec(check, { kind: "handoff", slug: "../../../etc" }, ctx), /outside the working directory/);
   await assert.rejects(buildSpec(check, { kind: "onboarding", file: "/pipeline/todos/SR-9/onboarding.yaml", todo: "SR-1234" }, ctx), /is outside/);
   await assert.rejects(buildSpec(check, { kind: "onboarding", file: "/pipeline/todos/SR-1234/onboarding.yaml" }, ctx), /is outside/);
