@@ -6,6 +6,8 @@ import type { Failure } from "../check.ts";
 import { changeGraph, importersOf, isCode } from "../imports.ts";
 import { fileMatcher, testGlobs } from "../test-files.ts";
 import type { ChangeStep } from "./index.ts";
+import type { Change } from "../../diff.ts";
+import type { Config } from "../../types.ts";
 
 const DEFAULT_SOURCES = ["**"];
 const DEFAULT_DEPTH = 2;
@@ -47,6 +49,24 @@ export const relatedTest: ChangeStep = async ({ checkout, cfg, change }) => {
   }
   return failures;
 };
+
+/**
+ * The e2e specs a change reaches: each changed spec file, and every spec `gate.relatedTest.routes` maps to a route
+ * that renders a changed code file. Empty when the change touches no screen, such as a change to prose alone.
+ */
+export function specsReached(checkout: string, cfg: Config, change: Change): string[] {
+  const specDir = (cfg.e2e?.specDir ?? "e2e").replace(/\/$/, "");
+  const isSpec = (f: string) => f.startsWith(`${specDir}/`) && /\.spec\.[cm]?[jt]sx?$/.test(f);
+  const out = new Set(change.files.filter((f) => isSpec(f) && fs.existsSync(path.join(checkout, f))));
+  const isTest = fileMatcher(testGlobs(cfg));
+  const code = change.files.filter((f) => isCode(f) && !isTest(f) && fs.existsSync(path.join(checkout, f)));
+  if (code.length) {
+    const graph = changeGraph(checkout, change);
+    const mappingsOf = routeMappings(cfg.gate?.relatedTest?.routes ?? {}, [...graph.files]);
+    for (const file of code) for (const r of routesReaching(file, importersOf(graph, file))) for (const m of mappingsOf(r.route)) for (const s of m.specs) out.add(s);
+  }
+  return [...out].sort();
+}
 
 /** The routes rendering `file`: itself when it is a route file, then each route file importing it, nearest first. */
 function routesReaching(file: string, importers: Map<string, number>): ReachedRoute[] {

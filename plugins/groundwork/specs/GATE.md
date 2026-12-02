@@ -23,8 +23,11 @@ tags: [gate]
   `ratchet` counts each baselined rule across the repo (RULES.md); `testCost` runs the test-cost guards
   (TESTS.md). `typecheck` and `build` run the repo's command whole. `lint` and `testRelated` are given
   the changed files that `gate.files.<step>` globs let through, and pass as skipped when none are.
-  `test` and `e2e` run through the suite runner when `tests.suites` names them, so each run is timed
-  against its budget. `doors` runs the doors checker on the changed files. The rule steps run first,
+  `test` runs through the suite runner when `tests.suites` names it, so each run is timed against its
+  budget. `e2e` runs only the specs the change reaches: each changed spec, and the specs
+  `gate.relatedTest.routes` maps to each route that renders a changed code file. A change that
+  reaches no screen, such as prose alone, runs none. The specs go through `tests.suites.e2e.files`
+  as a partial run, or appended to `commands.e2e` when the suite has no single-file command. `doors` runs the doors checker on the changed files. The rule steps run first,
   then the others side by side.
 - **redGreen** proves each test file the change adds or modifies: in a throwaway worktree of the merge
   base, holding the change's version of the file and its snapshots and linked to the checkout's
@@ -35,7 +38,9 @@ tags: [gate]
   and exports counts as red. Which files are tests is `gate.redGreen.tests` (`**/*.test.*` by default,
   never under an e2e folder), and `gate.redGreen.command` (by default `commands.testRelated`, then
   `commands.test`) gets them appended and must print Jest's or Vitest's default report; both runs take
-  every file at once. Changes that cannot fail on the base skip it by tag, e.g. `"exempt": {
+  every file at once. A file the runner never reports fails the step; when the unit runner's own
+  config leaves the file out (Jest's `testMatch`, `testRegex` or `testPathIgnorePatterns`), the
+  failure says so. Changes that cannot fail on the base skip it by tag, e.g. `"exempt": {
   "refactor": ["redGreen"], "foundation": ["redGreen"], "test-only": ["redGreen"] }`.
 - **relatedTest** fails each changed code file that `gate.relatedTest.sources` names (every one by
   default) and that no test covers. A unit test covers it by importing it within `depth` imports (2

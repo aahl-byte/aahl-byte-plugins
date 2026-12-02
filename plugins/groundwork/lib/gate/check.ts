@@ -10,7 +10,8 @@ import { baselinedIds, ratchetStatus } from "../rules/ratchet.ts";
 import { loadRules, type Registry } from "../rules/registry.ts";
 import { runProgram } from "../sessions.ts";
 import { checkGuards } from "../tests/guards.ts";
-import { blocks, describe, overSoftBudget, runSuite, verdict } from "../tests/suites.ts";
+import { blocks, describe, filesCommand, overSoftBudget, runSuite, verdict } from "../tests/suites.ts";
+import { specsReached } from "./steps/related-test.ts";
 import { observeOverBudget } from "../tests/observe.ts";
 import { HEAVY, underLock } from "../lock.ts";
 import type { CommandName, Config, GateStep, SuiteName } from "../types.ts";
@@ -172,6 +173,7 @@ async function commandStep(step: GateStep, checkout: string, cfg: Config, change
   const own = CHANGE_STEPS[step];
   if (own) return own({ checkout, cfg, change, opts });
   if (step === "doors") return doorsStep(checkout, cfg, change);
+  if (step === "e2e") return e2eStep(checkout, cfg, change, opts);
   if ((SUITES as GateStep[]).includes(step) && cfg.tests?.suites?.[step as SuiteName]) return suiteStep(step as SuiteName, checkout, cfg, opts);
   const argv = cfg.commands?.[step as CommandName];
   if (!argv?.length) return [{ rule: step, message: `gate.steps names ${step} but commands.${step} is not set`, fix: `add commands.${step} to .groundwork/config.jsonc, or drop ${step} from gate.steps` }];
@@ -208,6 +210,23 @@ async function suiteStep(suite: SuiteName, checkout: string, cfg: Config, opts: 
   if (!blocks(record)) return [];
   const fix = v === "over-hard-budget" ? "bring the suite back inside its hard line; groundwork tests profile shows where the time went" : `fix the failing ${suite} tests`;
   return [{ rule: suite === "test" ? "tests-test" : "tests-e2e", ...(record.slowest[0]?.file ? { file: record.slowest[0].file } : {}), message: describe(record), fix }];
+}
+
+/**
+ * The e2e step runs only the specs the change reaches: none for a change that touches no screen. It runs them through
+ * the e2e suite's single-file command as a partial run, or appended to commands.e2e when the suite has none.
+ */
+async function e2eStep(checkout: string, cfg: Config, change: Change, opts: CheckOptions): Promise<StepOutcome> {
+  const specs = specsReached(checkout, cfg, change);
+  if (!specs.length) return { skipped: "the change reaches no screen a spec covers" };
+  if (cfg.tests?.suites?.e2e && filesCommand(cfg, "e2e")) {
+    const record = await runSuite(checkout, cfg, "e2e", undefined, opts.output ?? "stdout", { files: specs });
+    if (!blocks(record)) return [];
+    return [{ rule: "tests-e2e", ...(record.failed?.[0]?.file ? { file: record.failed[0].file } : {}), message: `${specs.length} spec${specs.length === 1 ? "" : "s"} the change reaches: ${describe(record)}`, fix: "fix the failing e2e tests" }];
+  }
+  const argv = cfg.commands?.e2e;
+  if (!argv?.length) return [{ rule: "e2e", message: "gate.steps names e2e but commands.e2e is not set", fix: "add commands.e2e, or tests.suites.e2e.files for a command that runs the specs appended to it" }];
+  return runCommand("e2e", [...argv, ...specs], checkout, cfg, opts.base);
 }
 
 /** groundwork's doors checker, as its own process, on the changed files. */

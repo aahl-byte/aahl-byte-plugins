@@ -321,17 +321,48 @@ const JEST_DEFAULT_MATCH = ["**/__tests__/**/*.?([mc])[jt]s?(x)", "**/?(*.)+(spe
  * stands in for a key the config text does not name.
  */
 export function jestTestFiles(repo: string, configText: string): string[] {
+  const runs = jestRuns(repo, configText);
+  const tracked = (git(repo, ["ls-files"]) ?? "").split("\n").filter((f) => /\.[cm]?[jt]sx?$/.test(f));
+  return tracked.filter(runs);
+}
+
+/** Whether Jest, with this config text, runs the file at a repo-relative path. */
+export function jestRuns(repo: string, configText: string): (file: string) => boolean {
   const rootDir = (s: string) => s.replaceAll("<rootDir>", repo);
   const regexes = configStrings(configText, "testRegex").map((s) => new RegExp(rootDir(s)));
   const named = configStrings(configText, "testMatch").map(rootDir);
   const globs = named.length ? named : JEST_DEFAULT_MATCH;
   const selected = (abs: string) => (regexes.length ? regexes.some((r) => r.test(abs)) : globs.some((g) => matchesGlobWithDots(abs, g)));
   const ignored = [...configStrings(configText, "testPathIgnorePatterns"), "/node_modules/"].map((s) => new RegExp(rootDir(s)));
-  const tracked = (git(repo, ["ls-files"]) ?? "").split("\n").filter((f) => /\.[cm]?[jt]sx?$/.test(f));
-  return tracked.filter((f) => {
+  return (f) => {
     const abs = path.join(repo, f);
     return selected(abs) && !ignored.some((r) => r.test(abs));
-  });
+  };
+}
+
+/**
+ * Whether the repo's unit runner runs a file, read from its config; null when that can't be told from the config,
+ * as for Vitest, whose include lists may be computed.
+ */
+export function unitRunnerRuns(repo: string): ((file: string) => boolean) | null {
+  const pkg = readPackageJson(repo);
+  const deps = { ...pkg?.dependencies, ...pkg?.devDependencies };
+  if (!deps.jest || deps.vitest) return null;
+  const script = pkg?.scripts?.test ?? "";
+  return jestRuns(repo, configText(repo, { runner: "jest", config: findUnitConfig(repo, "jest", script, pkg), script, pkg }));
+}
+
+/** Where the unit runner runs test files and where its config leaves them out; null when the runner can't be read. */
+export function unitTestFolders(repo: string): { runs: string[]; skips: string[] } | null {
+  const runs = unitRunnerRuns(repo);
+  if (!runs) return null;
+  const tests = (git(repo, ["ls-files", "--", ...TEST_FILES, "**/__tests__/**"]) ?? "").split("\n").filter((f) => /\.[cm]?[jt]sx?$/.test(f));
+  // Top-level folders where tests run, and each two-level folder whose tests the runner leaves out.
+  const top = (f: string) => f.split("/")[0];
+  const two = (f: string) => path.posix.dirname(f).split("/").slice(0, 2).join("/");
+  const ranTwo = new Set(tests.filter(runs).map(two));
+  const skips = new Set(tests.filter((f) => !runs(f)).map(two).filter((d) => !ranTwo.has(d)));
+  return { runs: [...new Set(tests.filter(runs).map(top))].sort(), skips: [...skips].sort() };
 }
 
 /** Jest's globs match dot folders and path.matchesGlob's do not, so both sides hide the leading dots. */

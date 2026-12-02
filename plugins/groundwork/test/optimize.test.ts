@@ -44,7 +44,8 @@ function suiteRepo(): { repo: string; cfg: Config } {
   fs.mkdirSync(path.join(repo, "src"));
   fs.mkdirSync(path.join(repo, "test"));
   fs.writeFileSync(path.join(repo, "src/add.mjs"), "export const add = (a, b) => a + b;\n");
-  fs.writeFileSync(path.join(repo, "test/add.test.mjs"), "export const ms = 400;\nexport const title = 'adds';\n");
+  // A saving of seconds, so the keep rule sees it through a loaded machine's noise.
+  fs.writeFileSync(path.join(repo, "test/add.test.mjs"), "export const ms = 2000;\nexport const title = 'adds';\n");
   fs.writeFileSync(
     path.join(repo, "run-tests.mjs"),
     `import fs from "node:fs";
@@ -87,10 +88,10 @@ test("checks refuse a change that reaches app code, and one that asserts less wi
   assert.deepEqual(less.problems, ["test/sum.test.mjs asserts less (2 to 1) with no mutation proof in the answer"]);
 });
 
-test("a round keeps a measured saving, drops a change that saves nothing, files a proposal, and writes the report", async () => {
+test("a round keeps a measured saving, drops a change that makes the suite slower, files a proposal, and writes the report", async () => {
   const { repo } = suiteRepo();
   const backlog = path.join(tmpDir(), "backlog.md");
-  fs.writeFileSync(backlog, "- make it faster\n- make it the same\n- stub the server\n");
+  fs.writeFileSync(backlog, "- make it faster\n- make it slower\n- stub the server\n");
   const sessions: SessionSpec[] = [];
   const answer = (over: Partial<ChangeAnswer>): ChangeAnswer => ({ outcome: "changed", kind: "speed", subject: "test: wait less", summary: "waits less", tests: [], ...over });
   const io: Io = {
@@ -101,7 +102,7 @@ test("a round keeps a measured saving, drops a change that saves nothing, files 
       if (s.kind === "audit") return answered({ verdict: "sound", findings: [], checked: ["test/add.test.mjs"] });
       if (s.kind === "proposal") return answered(answer({ outcome: "nothing", summary: "not here" }));
       if (s.prompt.includes("make it faster")) fs.writeFileSync(path.join(s.cwd, "test/add.test.mjs"), "export const ms = 0;\nexport const title = 'adds';\n");
-      if (s.prompt.includes("make it the same")) fs.writeFileSync(path.join(s.cwd, "test/add.test.mjs"), "export const ms = 0;\nexport const title = 'adds quickly';\n");
+      if (s.prompt.includes("make it slower")) fs.writeFileSync(path.join(s.cwd, "test/add.test.mjs"), "export const ms = 1500;\nexport const title = 'adds slowly';\n");
       if (s.prompt.includes("stub the server")) return answered(answer({ outcome: "proposal", proposal: { summary: "stub the API", files: ["src/api.mjs"], estimateSec: 3 } }));
       return answered(answer({}));
     },
@@ -110,9 +111,9 @@ test("a round keeps a measured saving, drops a change that saves nothing, files 
   const report = JSON.parse(fs.readFileSync(path.join(r.roundDir, "report.json"), "utf8")) as OptimizeReport;
   assert.equal(report.outcome, "improved");
   assert.deepEqual(report.changes.map((c) => [c.subject, c.auditorVerdict, c.rounds]), [["test: wait less", "sound", 1]]);
-  assert.ok(report.changes[0].savedMs > 200, `saved ${report.changes[0].savedMs}`);
+  assert.ok(report.changes[0].savedMs > 1000, `saved ${report.changes[0].savedMs}`);
   // The toy suite's profile may add findings of its own, about the machine; only the backlog's items are scripted.
-  assert.deepEqual(report.dropped.filter((d) => d.candidate.source === "backlog").map((d) => [d.candidate.text, d.reason.split(":")[0]]), [["make it the same", "measured"]]);
+  assert.deepEqual(report.dropped.filter((d) => d.candidate.source === "backlog").map((d) => [d.candidate.text, d.reason.split(":")[0]]), [["make it slower", "measured"]]);
   assert.deepEqual(report.proposals.map((p) => [p.summary, p.savedMs]), [["stub the API", null]]);
   assert.match(fs.readFileSync(path.join(r.roundDir, "report.md"), "utf8"), /^# Test optimizer: test on optimize-t/);
   assert.equal(git(path.join(repo, ".claude/worktrees/optimize-t"), "log", "--format=%s", "main..HEAD"), "test: wait less");

@@ -168,3 +168,22 @@ test("the Stop hook blocks a writer while the gate fails, up to gate.hookBlocks,
   assert.deepEqual(await stopHook({ cwd: repo, session_id: "s3" }, "verify"), {}, "a role with no file-editing tools is never gated");
   assert.equal(JSON.parse((await stopHook({ cwd: repo, session_id: "s3" }, "dev")).stdout ?? "{}").decision, "block");
 });
+
+test("the e2e step runs nothing for a change that reaches no screen, and only the specs mapped to the screens it changes", async () => {
+  const PRINT = [process.execPath, "-e", "console.log('ran ' + process.argv.slice(1).join(' ')); process.exit(1)"];
+  const cfg: Config = { commands: { e2e: PRINT }, gate: { relatedTest: { routes: { "/history/**": ["e2e/history.spec.ts"], "/": ["e2e/home.spec.ts"] } } } };
+  const repo = gatedRepo(cfg);
+  fs.mkdirSync(path.join(repo, "app/history"), { recursive: true });
+  fs.mkdirSync(path.join(repo, "e2e"));
+  for (const f of ["e2e/history.spec.ts", "e2e/home.spec.ts"]) fs.writeFileSync(path.join(repo, f), "test('x', () => {});\n");
+  fs.writeFileSync(path.join(repo, "app/history/page.tsx"), "export default function Page() { return null; }\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "screens");
+
+  fs.writeFileSync(path.join(repo, "CLAUDE.md"), "Read the brief first.\n");
+  assert.deepEqual((await check(repo, cfg, ["e2e"])).steps[0].skipped, "the change reaches no screen a spec covers");
+
+  fs.writeFileSync(path.join(repo, "app/history/page.tsx"), "export default function Page() { return 'history'; }\n");
+  const [f] = failuresOf(await check(repo, cfg, ["e2e"]), "e2e");
+  assert.match(f.message, /ran e2e\/history\.spec\.ts$/);
+});

@@ -8,6 +8,7 @@ import { exportShapes } from "../exports.ts";
 import { isCode } from "../imports.ts";
 import { mustGit } from "../../isolation/place.ts";
 import { gateEnv, tail } from "../../rh.ts";
+import { unitRunnerRuns } from "../../adopt/assess.ts";
 import { runProgram } from "../../sessions.ts";
 import type { Failure } from "../check.ts";
 import type { Config } from "../../types.ts";
@@ -89,7 +90,8 @@ export async function redGreen({ checkout, cfg, change }: StepContext): Promise<
   const base = await inBaseTree(checkout, cfg, change.base, [...tests, ...snapshots], (tree) => runTests(command, tests, tree, cfg, change.base));
   const head = await runTests(command, tests, checkout, cfg, change.base);
   const added = addedByChange(checkout, change.base, change.files);
-  return tests.flatMap((file) => [...judgeBase(file, base, added), ...judgeHead(file, head)]);
+  const runner = unitRunnerRuns(checkout);
+  return tests.flatMap((file) => [...judgeBase(file, base, added, runner), ...judgeHead(file, head, runner)]);
 }
 
 /** The changed files still on disk that gate.redGreen.tests calls tests, never one under an e2e folder. */
@@ -117,9 +119,9 @@ function addedByChange(checkout: string, base: string, files: string[]): Added {
  * A test file fails on the base when it never reaches an assertion. Code the change adds is the exception: a test
  * of a brand-new module or export cannot import it on the base, so that failure counts as red.
  */
-function judgeBase(file: string, run: TestRun, added: Added): Failure[] {
+function judgeBase(file: string, run: TestRun, added: Added, runner: ((file: string) => boolean) | null): Failure[] {
   const r = run.files.get(file)!;
-  if (r.status === "unreported") return [unreported(file, "on the base", run)];
+  if (r.status === "unreported") return [unreported(file, "on the base", run, runner)];
   if (r.status === "pass") {
     const named = r.passed.length ? ` (${r.passed.join("; ")})` : "";
     return [{ rule: "redGreen", file, message: `passes without the change${named}`, fix: "this test passes without the change, so it proves nothing; assert the behavior the change adds" }];
@@ -138,14 +140,22 @@ function judgeBase(file: string, run: TestRun, added: Added): Failure[] {
   return [];
 }
 
-function judgeHead(file: string, run: TestRun): Failure[] {
+function judgeHead(file: string, run: TestRun, runner: ((file: string) => boolean) | null): Failure[] {
   const r = run.files.get(file)!;
-  if (r.status === "unreported") return [unreported(file, "with the change", run)];
+  if (r.status === "unreported") return [unreported(file, "with the change", run, runner)];
   if (r.status === "pass") return [];
   return [{ rule: "redGreen", file, message: `fails with the change:\n${describeFailures(r)}`, fix: "fix the code or the test until it passes with the change" }];
 }
 
-function unreported(file: string, where: string, run: TestRun): Failure {
+/** The runner said nothing of the file: named as the runner's config leaving it out when that is why. */
+function unreported(file: string, where: string, run: TestRun, runs: ((file: string) => boolean) | null): Failure {
+  if (runs && !runs(file))
+    return {
+      rule: "redGreen",
+      file,
+      message: `the unit runner never runs ${file}: its testMatch or testRegex leaves it out, or its testPathIgnorePatterns excludes it, so the test proved nothing`,
+      fix: "put the test where the unit suite runs, beside the code it tests as the runner's other tests are, or give that folder its own suite and point gate.redGreen at it",
+    };
   return {
     rule: "redGreen",
     file,
