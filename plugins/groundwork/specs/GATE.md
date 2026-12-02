@@ -62,6 +62,13 @@ tags: [gate]
 - Both steps read one import graph of the repo's code files, built once per check, from import,
   export-from, dynamic `import()` and `require` specifiers resolved through relative paths,
   extensions, index files and the root tsconfig's `baseUrl` and `paths`.
+- **testTime** holds each change to the test time its own tests take: the new test files, and each
+  test whose body the change edits (an added line between its line and the next test's, or its title
+  in an added line when the runner records no line). It sums their spans' slot time in each suite's
+  latest run at head and fails above `tests.changeBudgetSec`, naming the costliest five with the
+  fast-tests section that would make each cheaper, read from where its own steps spent the time:
+  page loads, hooks and fixtures, or waiting. A changed test no run at head timed is unmeasured,
+  which fails until `tests run` has run at that commit. Without `tests.changeBudgetSec` it skips.
 - **specOwner** reads each spec's frontmatter `sources:` globs (`gate.specOwner.specs`,
   `specs/**/*.md` by default) and fails when the most specific spec owning a changed file didn't
   change with it; a spec whose glob is broader never has to change, and a file no spec owns passes.

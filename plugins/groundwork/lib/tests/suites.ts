@@ -10,6 +10,7 @@ import { TIMELINE_ENV, readTimeline, recordSpan } from "./timeline.ts";
 import type { Config, SuiteName } from "../types.ts";
 
 export const DEFAULT_BUDGET_SEC = 180;
+export const DEFAULT_HARD_BUDGET_SEC = 360;
 const SLOWEST = 10;
 
 export interface TestTime {
@@ -26,7 +27,10 @@ export interface SuiteRecord {
   commit: string | null;
   checkout: string;
   wallMs: number;
+  /** the soft line */
   budgetMs: number;
+  /** the hard line; a record made before there was one held its suite to budgetMs */
+  hardBudgetMs?: number;
   exit: number;
   /** null when the run left no JUnit report */
   tests: number | null;
@@ -38,21 +42,34 @@ export interface SuiteRecord {
   timedTests: number;
 }
 
-/** What a run came to: passed, failed, over its budget, unmeasured (no JUnit report) or unprofiled (no timeline of its tests). */
-export type Verdict = "pass" | "failed" | "over-budget" | "unmeasured" | "unprofiled";
+/**
+ * What a run came to: failed, unmeasured (no JUnit report), over its hard line, unprofiled (no timeline of its
+ * tests), over its soft line, or passed. Only a soft-line run counts as passing among the rest.
+ */
+export type Verdict = "pass" | "failed" | "unmeasured" | "over-hard-budget" | "unprofiled" | "over-soft-budget";
 
 export function verdict(r: SuiteRecord): Verdict {
   if (r.exit !== 0 || (r.failures ?? 0) > 0) return "failed";
   if (r.tests === null) return "unmeasured";
-  if (r.wallMs > r.budgetMs) return "over-budget";
+  if (r.wallMs > (r.hardBudgetMs ?? r.budgetMs)) return "over-hard-budget";
   if (!r.timedTests) return "unprofiled";
+  if (overSoftBudget(r)) return "over-soft-budget";
   return "pass";
 }
+
+/** A run that fails a gate: anything but a pass or a run over only its soft line. */
+export const blocks = (r: SuiteRecord): boolean => !["pass", "over-soft-budget"].includes(verdict(r));
+
+/** Over the soft line, whatever else the run came to; this is what calls for the optimizer. */
+export const overSoftBudget = (r: SuiteRecord): boolean => r.wallMs > r.budgetMs;
 
 export const suiteNames = (cfg: Config): SuiteName[] => Object.keys(cfg.tests?.suites ?? {}) as SuiteName[];
 
 export const budgetMs = (cfg: Config, suite: SuiteName): number =>
   (cfg.tests?.suites?.[suite]?.budgetSec ?? cfg.tests?.budgetSec ?? DEFAULT_BUDGET_SEC) * 1000;
+
+export const hardBudgetMs = (cfg: Config, suite: SuiteName): number =>
+  (cfg.tests?.suites?.[suite]?.hardBudgetSec ?? cfg.tests?.hardBudgetSec ?? DEFAULT_HARD_BUDGET_SEC) * 1000;
 
 /**
  * Runs one suite's command in `checkout`, sampling the CPU meanwhile, and records the run. Its output goes to the
@@ -100,6 +117,7 @@ export async function runSuite(
     checkout,
     wallMs,
     budgetMs: budgetMs(cfg, suite),
+    hardBudgetMs: hardBudgetMs(cfg, suite),
     exit,
     tests: cases ? cases.length : null,
     failures: cases ? cases.filter((c) => c.failed).length : null,
@@ -119,6 +137,11 @@ export function latestRecords(checkout: string, cfg: Config): Partial<Record<Sui
     if (lines.length) out[suite] = lines[lines.length - 1];
   }
   return out;
+}
+
+/** The suite's latest run at `commit`, or undefined when none ran there. */
+export function latestAt(checkout: string, suite: SuiteName, commit: string): SuiteRecord | undefined {
+  return readRecords(checkout, suite).findLast((r) => r.commit === commit);
 }
 
 export function readRecords(checkout: string, suite: SuiteName): SuiteRecord[] {
@@ -169,10 +192,15 @@ const unescapeXml = (s: string) =>
 export function describe(r: SuiteRecord): string {
   const secs = (ms: number) => `${Math.round(ms / 100) / 10}s`;
   const v = verdict(r);
-  const head = `${r.suite}: ${v}, ${secs(r.wallMs)} of ${secs(r.budgetMs)}, ${r.tests ?? "?"} tests${r.failures ? `, ${r.failures} failed` : ""} (${r.branch ?? "?"} ${r.commit ?? ""})`.trimEnd();
+  const lines = r.hardBudgetMs ? `${secs(r.budgetMs)} soft, ${secs(r.hardBudgetMs)} hard` : secs(r.budgetMs);
+  const head = `${r.suite}: ${v}, ${secs(r.wallMs)} of ${lines}, ${r.tests ?? "?"} tests${r.failures ? `, ${r.failures} failed` : ""} (${r.branch ?? "?"} ${r.commit ?? ""})`.trimEnd();
   const unprofiled = r.timedTests === 0 ? `\n  fix: the run left no test spans in its timeline; add groundwork's timeline reporter (.groundwork/timing/) to the ${r.suite} runner's config` : "";
   if (v === "unmeasured") return `${head}\n  fix: the run wrote no JUnit report; configure the runner's junit reporter to write tests.suites.${r.suite}.junit`;
-  if (v !== "over-budget") return `${head}\n  profile: groundwork tests profile ${r.suite}${unprofiled}`;
+  if (v !== "over-hard-budget" && v !== "over-soft-budget") return `${head}\n  profile: groundwork tests profile ${r.suite}${unprofiled}`;
   const slow = r.slowest.map((t) => `  ${secs(t.ms).padStart(7)}  ${t.name}${t.file ? ` (${path.basename(t.file)})` : ""}`);
-  return [head, "  slowest:", ...slow, "  fix: move these to a cheaper layer, or remove the cost they share (setup, waits, serial settings)", `  profile: groundwork tests profile ${r.suite}${unprofiled}`].join("\n");
+  const fix =
+    v === "over-hard-budget"
+      ? "  fix: move these to a cheaper layer, or remove the cost they share (setup, waits, serial settings)"
+      : "  over the soft line, which passes: the run is recorded for the suite's optimizer, and a change's own tests are held to tests.changeBudgetSec";
+  return [head, "  slowest:", ...slow, fix, `  profile: groundwork tests profile ${r.suite}${unprofiled}`].join("\n");
 }

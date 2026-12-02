@@ -30,7 +30,7 @@ export default class GroundworkTimeline {
       ...(project ? { project } : {}),
       file: path.relative(process.cwd(), test.location.file),
       status: result.status,
-      attrs: { retry: result.retry, timeoutMs: test.timeout },
+      attrs: { retry: result.retry, timeoutMs: test.timeout, line: test.location.line },
     });
     let n = 0;
     const walk = (steps, parent) => {

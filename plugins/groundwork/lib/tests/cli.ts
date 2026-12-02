@@ -10,7 +10,7 @@ import { addedLines } from "../diff.ts";
 import { checkGuards } from "./guards.ts";
 import { observeGuard, observeOverBudget } from "./observe.ts";
 import { describeProfile, profile } from "./profile.ts";
-import { describe, latestRecords, runSuite, suiteNames, verdict } from "./suites.ts";
+import { blocks, describe, latestRecords, overSoftBudget, runSuite, suiteNames, verdict } from "./suites.ts";
 import { readTimeline } from "./timeline.ts";
 import type { Config, SuiteName } from "../types.ts";
 
@@ -106,8 +106,9 @@ async function run({ checkout, cfg, values, rest }: Ctx): Promise<number> {
   for (const suite of suites) {
     const record = await runSuite(checkout, cfg, suite);
     console.error(describe(record));
-    if (verdict(record) === "over-budget") observeOverBudget(checkout, record);
-    if (verdict(record) !== "pass") exit = 1;
+    if (verdict(record) === "over-hard-budget") observeOverBudget(checkout, record, "hard");
+    else if (overSoftBudget(record)) observeOverBudget(checkout, record, "soft");
+    if (blocks(record)) exit = 1;
   }
   return exit;
 }
@@ -116,7 +117,7 @@ function report({ checkout, cfg, values }: Ctx): number {
   const latest = latestRecords(checkout, cfg);
   if (values.json) console.log(JSON.stringify(latest, null, 2));
   else for (const suite of suiteNames(cfg)) console.log(latest[suite] ? describe(latest[suite]) : `${suite}: no run recorded; groundwork tests run ${suite}`);
-  return Object.values(latest).every((r) => verdict(r) === "pass") ? 0 : 1;
+  return Object.values(latest).some(blocks) ? 1 : 0;
 }
 
 /** Profiles the named run, or each named suite's latest run (every suite's when none is named). */

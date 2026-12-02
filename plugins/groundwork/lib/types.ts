@@ -116,17 +116,22 @@ export type GateStep =
   | "redGreen"
   | "relatedTest"
   | "callers"
-  | "specOwner";
+  | "specOwner"
+  | "testTime";
 
 /** A suite is one of the repo's commands whose runs write a JUnit report. */
 export type SuiteName = Extract<CommandName, "test" | "e2e">;
 
 /** The test architecture: suites and their budgets, the shared build, and the database pool. */
 export interface TestsConfig {
-  /** each suite's default wall-time budget */
+  /** each suite's default soft line: a suite over it is recorded for the suite's optimizer, and passes */
   budgetSec?: number;
+  /** each suite's default hard line: a suite over it fails */
+  hardBudgetSec?: number;
+  /** the most test time a change's own new and changed tests may add, in slot-seconds */
+  changeBudgetSec?: number;
   /** heavy: the suite saturates the machine, so it runs holding the machine-wide "heavy" lock */
-  suites?: Partial<Record<SuiteName, { junit: string; budgetSec?: number; heavy?: boolean }>>;
+  suites?: Partial<Record<SuiteName, { junit: string; budgetSec?: number; hardBudgetSec?: number; heavy?: boolean }>>;
   /** unshared: entries of `out` each checkout keeps as its own rather than linking from the cache, ["cache"] by default */
   build?: { command: string[]; out: string; inputs: string[]; env?: Record<string, string>; unshared?: string[] };
   db?: {

@@ -32,7 +32,8 @@ export default class GroundworkTimeline {
         ...(project ? { project } : {}),
         file,
         status: RAN.has(t.status) ? t.status : "skipped",
-        ...(t.invocations > 1 ? { attrs: { invocations: t.invocations } } : {}),
+        // The line needs Jest's --testLocationInResults; a test without it is matched by its title.
+        ...(t.invocations > 1 || t.location ? { attrs: { ...(t.invocations > 1 ? { invocations: t.invocations } : {}), ...(t.location ? { line: t.location.line } : {}) } } : {}),
       });
     });
   }

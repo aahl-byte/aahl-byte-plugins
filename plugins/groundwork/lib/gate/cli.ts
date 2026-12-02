@@ -30,7 +30,7 @@ Every failure names its fix and is appended to .groundwork/observations/gate.jso
 --json prints the report (examples/output/check.json); its version field rises only when a field changes meaning.
 Exit 0 pass, 1 fail, 2 bad arguments.`;
 
-const STEPS: GateStep[] = ["rules", "ratchet", "testCost", "typecheck", "lint", "test", "testRelated", "build", "e2e", "doors", "redGreen", "relatedTest", "callers", "specOwner"];
+const STEPS: GateStep[] = ["rules", "ratchet", "testCost", "typecheck", "lint", "test", "testRelated", "build", "e2e", "doors", "redGreen", "relatedTest", "callers", "specOwner", "testTime"];
 const DEFAULT_HOOK_BLOCKS = 3;
 
 export async function checkCommand(argv: string[]): Promise<number> {

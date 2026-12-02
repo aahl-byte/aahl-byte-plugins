@@ -95,7 +95,17 @@
         "budgetSec": {
           "type": "integer",
           "minimum": 1,
-          "description": "each suite's default wall-time budget; 180 when absent"
+          "description": "each suite's default soft line, 180 when absent: a run over it passes and is recorded as tests-soft-budget for the suite's optimizer"
+        },
+        "hardBudgetSec": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "each suite's default hard line, 360 when absent: a run over it fails"
+        },
+        "changeBudgetSec": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "the most test time, in slot-seconds, that a change's own new and changed tests may take in the latest run at head; the testTime gate step holds a change to it"
         },
         "suites": {
           "type": "object",
@@ -112,7 +122,13 @@
                 },
                 "budgetSec": {
                   "type": "integer",
-                  "minimum": 1
+                  "minimum": 0,
+                  "description": "the soft line: a run over it passes and is recorded as tests-soft-budget for the suite's optimizer"
+                },
+                "hardBudgetSec": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "the hard line: a run over it fails"
                 },
                 "heavy": {
                   "type": "boolean",
@@ -131,7 +147,13 @@
                 },
                 "budgetSec": {
                   "type": "integer",
-                  "minimum": 1
+                  "minimum": 0,
+                  "description": "the soft line: a run over it passes and is recorded as tests-soft-budget for the suite's optimizer"
+                },
+                "hardBudgetSec": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "the hard line: a run over it fails"
                 },
                 "heavy": {
                   "type": "boolean",
@@ -365,7 +387,8 @@
               "redGreen",
               "relatedTest",
               "callers",
-              "specOwner"
+              "specOwner",
+              "testTime"
             ]
           },
           "description": "groundwork check and the Stop hook; e2e here runs only the specs for changed screens"
@@ -387,7 +410,8 @@
               "redGreen",
               "relatedTest",
               "callers",
-              "specOwner"
+              "specOwner",
+              "testTime"
             ]
           },
           "description": "on staged lines"
@@ -409,7 +433,8 @@
               "redGreen",
               "relatedTest",
               "callers",
-              "specOwner"
+              "specOwner",
+              "testTime"
             ]
           },
           "description": "whole repo"
@@ -521,7 +546,8 @@
               "redGreen",
               "relatedTest",
               "callers",
-              "specOwner"
+              "specOwner",
+              "testTime"
             ]
           },
           "description": "the steps the Stop hook runs, when they should be cheaper than gate.steps; gate.steps when absent"

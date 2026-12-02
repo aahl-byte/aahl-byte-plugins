@@ -8,10 +8,11 @@ import { dotenv, lease, verifyLease } from "../lib/tests/db.ts";
 import { addedLines, parseAddedLines } from "../lib/diff.ts";
 import { checkGuards } from "../lib/tests/guards.ts";
 import { describeProfile, profile } from "../lib/tests/profile.ts";
-import { latestRecords, parseJunit, runSuite, verdict } from "../lib/tests/suites.ts";
+import { blocks, latestRecords, parseJunit, runSuite, verdict } from "../lib/tests/suites.ts";
 import { type Span, readTimeline } from "../lib/tests/timeline.ts";
 import type { Config } from "../lib/types.ts";
-import { PLUGIN, linkProject, tmpDir } from "./helpers.ts";
+import { ledgerFile } from "../lib/observe/ledger.ts";
+import { PLUGIN, linkProject, readLines, tmpDir } from "./helpers.ts";
 
 function gitRepo(): string {
   const repo = tmpDir();
@@ -52,7 +53,7 @@ test("a JUnit report gives each test's name, file, time and whether it failed", 
   ]);
 });
 
-test("a run is recorded with its wall time and slowest tests; over budget and unmeasured runs do not pass", async () => {
+test("a run is recorded with its wall time and slowest tests; over the soft line passes, and over the hard line, failed or unmeasured does not", async () => {
   const repo = gitRepo();
   const passing = XML.replace(/<failure[^<]*<\/failure>/, "");
   const cfg: Config = {
@@ -65,12 +66,14 @@ test("a run is recorded with its wall time and slowest tests; over budget and un
   assert.equal(r.slowest[0].name, "review.spec.ts > approve all & send");
   assert.deepEqual(latestRecords(repo, cfg).test, r);
 
-  assert.equal(verdict({ ...r, wallMs: 61_000 }), "over-budget");
+  assert.deepEqual([verdict({ ...r, wallMs: 61_000 }), blocks({ ...r, wallMs: 61_000 })], ["over-soft-budget", false]);
+  assert.deepEqual([verdict({ ...r, wallMs: 361_000 }), blocks({ ...r, wallMs: 361_000 })], ["over-hard-budget", true], "the hard line is 360s by default");
+  assert.equal(verdict({ ...r, wallMs: 61_000, hardBudgetMs: undefined }), "over-hard-budget", "a record from before the hard line held its suite to its one budget");
   assert.equal(verdict(await runSuite(repo, cfg, "e2e")), "unmeasured");
   assert.equal(verdict(await runSuite(repo, { ...cfg, commands: { test: suiteCommand("out/junit.xml", XML) } }, "test")), "failed");
 });
 
-test("the CLI runs the pre-push suites and exits 1 when one goes over its budget", () => {
+test("the CLI passes a suite over its soft line and records it for the optimizer, and fails one over its hard line", () => {
   const repo = gitRepo();
   const cfg: Config = {
     commands: { test: suiteCommand("out/junit.xml", "<testcase name='a' time='0'/>") },
@@ -78,10 +81,19 @@ test("the CLI runs the pre-push suites and exits 1 when one goes over its budget
     gate: { prePush: ["test"] },
   };
   linkProject(repo, cfg);
-  const r = spawnSync(process.execPath, [path.join(PLUGIN, "bin/groundwork.mjs"), "tests", "run", "--pre-push"], { cwd: repo, encoding: "utf8" });
-  assert.equal(r.status, 1);
-  assert.match(r.stderr, /test: over-budget/);
-  assert.match(r.stderr, /slowest:/);
+  const run = () => spawnSync(process.execPath, [path.join(PLUGIN, "bin/groundwork.mjs"), "tests", "run", "--pre-push"], { cwd: repo, encoding: "utf8" });
+  const soft = run();
+  assert.equal(soft.status, 0, soft.stderr);
+  assert.match(soft.stderr, /test: over-soft-budget, [\d.]+s of 0s soft, 360s hard/);
+  assert.match(soft.stderr, /recorded for the suite's optimizer/);
+  assert.deepEqual(readLines(ledgerFile(repo, "gate")).map((o) => o.rule), ["tests-soft-budget"]);
+
+  linkProject(repo, { ...cfg, tests: { ...cfg.tests, hardBudgetSec: 0 } });
+  const hard = run();
+  assert.equal(hard.status, 1);
+  assert.match(hard.stderr, /test: over-hard-budget/);
+  assert.match(hard.stderr, /slowest:/);
+  assert.deepEqual(readLines(ledgerFile(repo, "gate")).map((o) => o.rule), ["tests-soft-budget", "tests-hard-budget"]);
 });
 
 test("each guard fails its added line, and a reason comment on the line or above lets it through", () => {

@@ -55,6 +55,8 @@ export default class GroundworkTimeline {
         parent: id,
         file,
         status: t.result().state,
+        // The line needs Vitest's includeTaskLocation; a test without it is matched by its title.
+        ...(t.location ? { attrs: { line: t.location.line } } : {}),
       });
     }
   }

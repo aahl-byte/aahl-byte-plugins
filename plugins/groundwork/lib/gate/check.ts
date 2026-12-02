@@ -10,7 +10,8 @@ import { baselinedIds, ratchetStatus } from "../rules/ratchet.ts";
 import { loadRules, type Registry } from "../rules/registry.ts";
 import { runProgram } from "../sessions.ts";
 import { checkGuards } from "../tests/guards.ts";
-import { describe, runSuite, verdict } from "../tests/suites.ts";
+import { blocks, describe, overSoftBudget, runSuite, verdict } from "../tests/suites.ts";
+import { observeOverBudget } from "../tests/observe.ts";
 import type { CommandName, Config, GateStep, SuiteName } from "../types.ts";
 
 /** Raised when a field of the report changes meaning or goes away; added fields keep it. */
@@ -198,8 +199,10 @@ async function runCommand(step: GateStep, argv: string[], checkout: string, cfg:
 async function suiteStep(suite: SuiteName, checkout: string, cfg: Config, opts: CheckOptions): Promise<Failure[]> {
   const record = await runSuite(checkout, cfg, suite, undefined, opts.output ?? "stdout");
   const v = verdict(record);
-  if (v === "pass") return [];
-  const fix = v === "over-budget" ? "bring the suite back inside its budget; groundwork tests profile shows where the time went" : `fix the failing ${suite} tests`;
+  if (v === "over-hard-budget") observeOverBudget(checkout, record, "hard");
+  else if (overSoftBudget(record)) observeOverBudget(checkout, record, "soft");
+  if (!blocks(record)) return [];
+  const fix = v === "over-hard-budget" ? "bring the suite back inside its hard line; groundwork tests profile shows where the time went" : `fix the failing ${suite} tests`;
   return [{ rule: suite === "test" ? "tests-test" : "tests-e2e", ...(record.slowest[0]?.file ? { file: record.slowest[0].file } : {}), message: describe(record), fix }];
 }
 

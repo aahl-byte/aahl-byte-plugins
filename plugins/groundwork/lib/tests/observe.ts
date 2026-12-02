@@ -35,17 +35,21 @@ export function observeGuard(checkout: string, f: GuardFailure, at: Date): void 
   });
 }
 
-/** A suite that ran past its budget, filed against its slowest test. */
-export function observeOverBudget(checkout: string, r: SuiteRecord): void {
+/**
+ * A suite that ran past one of its lines, filed against its slowest test: `tests-soft-budget` (the run passed, and it
+ * calls for the suite's optimizer) or `tests-hard-budget` (the run failed).
+ */
+export function observeOverBudget(checkout: string, r: SuiteRecord, line: "soft" | "hard"): void {
   const slowest = r.slowest[0];
+  const limit = line === "soft" ? r.budgetMs : (r.hardBudgetMs ?? r.budgetMs);
   append(checkout, {
     at: r.ts,
     source: "gate",
-    key: `gate:${r.commit ?? "worktree"}:tests-budget-${r.suite}:${r.ts}`,
+    key: `gate:${r.commit ?? "worktree"}:tests-${line}-budget:${r.suite}:${r.ts}`,
     ...where(checkout),
     ...(slowest?.file ? { file: slowest.file } : {}),
-    rule: `tests-budget-${r.suite}`,
-    what: `${r.suite} took ${Math.round(r.wallMs / 1000)}s of a ${Math.round(r.budgetMs / 1000)}s budget; slowest ${slowest ? `${slowest.name} at ${slowest.ms}ms` : "unknown"}`,
+    rule: `tests-${line}-budget`,
+    what: `${r.suite} took ${Math.round(r.wallMs / 1000)}s against its ${Math.round(limit / 1000)}s ${line} line; slowest ${slowest ? `${slowest.name} at ${slowest.ms}ms` : "unknown"}`,
     fix: null,
   });
 }

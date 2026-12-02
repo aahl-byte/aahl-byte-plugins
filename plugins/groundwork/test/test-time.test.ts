@@ -1,0 +1,77 @@
+import { execFileSync } from "node:child_process";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { runCheck, type CheckReport } from "../lib/gate/check.ts";
+import { storePath } from "../lib/store.ts";
+import type { Config } from "../lib/types.ts";
+import { linkProject, tmpDir } from "./helpers.ts";
+
+const git = (repo: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: repo, encoding: "utf8" }).trim();
+
+const SPEC = ["test('lists', async () => {", "  await go('/a');", "});", "", "test('filters', async () => {", "  await go('/b');", "});", ""].join("\n");
+
+/** A repo whose main branch has e2e/a.spec.ts with two tests, checked out on a feature branch. */
+function repo(cfg: Config): string {
+  const r = tmpDir();
+  git(r, "init", "-q", "-b", "main");
+  fs.writeFileSync(path.join(r, ".gitignore"), ".TODO\n");
+  fs.mkdirSync(path.join(r, "e2e"));
+  fs.writeFileSync(path.join(r, "e2e/a.spec.ts"), SPEC);
+  git(r, "add", "-A");
+  git(r, "commit", "-q", "-m", "init");
+  git(r, "checkout", "-q", "-b", "feature");
+  linkProject(r, cfg);
+  return r;
+}
+
+/** Records an e2e run at HEAD whose timeline holds these test spans and their steps. */
+function runAtHead(r: string, spans: object[]): void {
+  const runDir = storePath(r, "timings", "runs", "e2e-1");
+  fs.mkdirSync(runDir, { recursive: true });
+  fs.writeFileSync(path.join(runDir, "timeline.jsonl"), spans.map((s) => JSON.stringify(s)).join("\n") + "\n");
+  const record = { ts: "2026-12-02T08:00:00Z", suite: "e2e", branch: "feature", commit: git(r, "rev-parse", "--short", "HEAD"), checkout: r, wallMs: 1, budgetMs: 1, exit: 0, tests: 3, failures: 0, slowest: [], runDir, timedTests: 3 };
+  fs.appendFileSync(storePath(r, "timings", "e2e.jsonl"), JSON.stringify(record) + "\n");
+}
+
+const span = (name: string, file: string, line: number, ms: number, id = name) => ({ name, cat: "test", start: 0, end: ms, id, file, project: "phone", attrs: { line } });
+const check = (r: string, cfg: Config) => runCheck(r, cfg, { base: "main", baseRef: "main", steps: ["testTime"], output: "stderr" });
+const failures = (rep: CheckReport) => rep.steps[0].failures ?? [];
+const CFG: Config = { commands: { e2e: ["true"] }, tests: { changeBudgetSec: 10, suites: { e2e: { junit: "out/e2e.xml" } } } };
+
+test("a change pays for the tests it adds and the tests whose bodies it edits, and over its allowance names the costliest with the fast-tests step", async () => {
+  const r = repo(CFG);
+  fs.writeFileSync(path.join(r, "e2e/a.spec.ts"), SPEC.replace("go('/b')", "go('/b?x=1')"));
+  fs.writeFileSync(path.join(r, "e2e/b.spec.ts"), "test('new', async () => {});\n");
+  git(r, "add", "-A");
+  git(r, "commit", "-q", "-m", "change");
+  runAtHead(r, [
+    span("lists", "e2e/a.spec.ts", 1, 50_000),
+    span("filters", "e2e/a.spec.ts", 5, 6_000),
+    { name: "Navigate to \"/b?x=1\"", cat: "step", kind: "pw:api", start: 0, end: 4_000, parent: "filters" },
+    span("new", "e2e/b.spec.ts", 1, 5_000),
+  ]);
+  const [f, ...more] = failures(await check(r, CFG));
+  assert.deepEqual(more, []);
+  assert.match(f.message, /^the change's own 2 test runs took 11\.0s of slot time at [0-9a-f]+, over its 10s allowance; the costliest:/);
+  assert.match(f.message, /6\.0s {2}filters \(e2e\/a\.spec\.ts:5 \[phone\]\)\n\s+fast-tests: 4\. A cheap browser test: 67% is page loads/);
+  assert.match(f.message, /5\.0s {2}new \(e2e\/b\.spec\.ts:1 \[phone\]\)\n\s+fast-tests: 1\. The cheapest layer that proves it/);
+  assert.doesNotMatch(f.message, /lists/, "an untouched test in a changed file costs the change nothing");
+
+  const roomy = { ...CFG, tests: { ...CFG.tests, changeBudgetSec: 20 } };
+  linkProject(r, roomy);
+  assert.deepEqual(failures(await check(r, roomy)), []);
+});
+
+test("a changed test no run at head timed is unmeasured, not passed, and with no allowance the step skips", async () => {
+  const r = repo(CFG);
+  fs.writeFileSync(path.join(r, "e2e/b.spec.ts"), "test('new', async () => {});\n");
+  const [f] = failures(await check(r, CFG));
+  assert.match(f.message, /^unmeasured: no e2e run at [0-9a-f]+ timed e2e\/b\.spec\.ts/);
+  assert.equal(f.fix, "run groundwork tests run e2e at this commit, then check again");
+
+  const off: Config = { ...CFG, tests: { suites: CFG.tests!.suites } };
+  linkProject(r, off);
+  assert.deepEqual((await check(r, off)).steps[0].skipped, "no tests.changeBudgetSec");
+});

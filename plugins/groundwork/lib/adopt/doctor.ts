@@ -9,7 +9,7 @@ import { rulesDir } from "../rules/registry.ts";
 import { TODO_MARK } from "./init.ts";
 import { IGNORED_IN_REPO, RECORD_FOLDERS, PRE_PUSH_RUNS, TIMING_DIR, TIMING_FILES } from "./install.ts";
 import { verifyLease } from "../tests/db.ts";
-import { describe, latestRecords, suiteNames, verdict } from "../tests/suites.ts";
+import { blocks, describe, latestRecords, suiteNames } from "../tests/suites.ts";
 import type { Config } from "../types.ts";
 
 export type PartState = "on" | "off" | "broken";
@@ -131,7 +131,7 @@ function testsPart(repo: string, cfg: Config): PartReport {
   const latest = latestRecords(repo, cfg);
   const missing = suites.filter((s) => !latest[s]);
   if (missing.length) return broken("tests", `no run recorded for ${missing.join(", ")}; run groundwork tests run ${missing.join(" ")}`);
-  const bad = suites.map((s) => latest[s]!).find((r) => verdict(r) !== "pass");
+  const bad = suites.map((s) => latest[s]!).find(blocks);
   if (bad) return broken("tests", describe(bad).replace(/\n\s*/g, "; "));
   return on("tests", suites.map((s) => `${s} ${Math.round(latest[s]!.wallMs / 1000)}s of ${Math.round(latest[s]!.budgetMs / 1000)}s`).join(", "));
 }

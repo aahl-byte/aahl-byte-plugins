@@ -36,7 +36,7 @@ otherwise. Three things hold that:
 
 | Command | Does |
 |---|---|
-| `groundwork tests run <suite>...` | runs each suite's command, records its wall time and slowest tests, and fails a suite that fails or runs past its budget |
+| `groundwork tests run <suite>...` | runs each suite's command, records its wall time and slowest tests, and fails a suite that fails or runs past its hard line |
 | `groundwork tests report [--json]` | each suite's latest run against its budget, from the records; runs nothing |
 | `groundwork tests profile [<suite>...] [--run <dir>]` | where a run's time went: setup before the first test, test time against the slots, idle slots, CPU use, worker churn, setup phases, steps by their own time (navigation, clicks, expects, each fixture and hook), server requests, module phases, projects, timeouts, slowest files and tests |
 | `groundwork tests check [--files <f,...>]` | the test-cost guards on changed lines; see below |
@@ -136,15 +136,31 @@ Timeouts sit close to what a test really costs, so a broken test fails in about 
 retried, rather than waiting out a long default. `assess` flags an e2e config left on the runner's
 defaults, and the profile lists tests that timed out or passed using half their timeout or more.
 
-Each refused line and each over-budget run is appended to the store's `observations/gate.jsonl` as
-rule `tests-<guard>` or `tests-budget-<suite>`, so `/groundwork:tune` can turn a recurring cost into
-a repo-specific rule.
+Each refused line is appended to the store's `observations/gate.jsonl` as rule `tests-<guard>`, so
+`/groundwork:tune` can turn a recurring cost into a repo-specific rule.
+
+## Budgets
+
+Each change pays for its own tests, and the whole suite's cost belongs to a dedicated optimizer, so a
+developer's change is never held up by a suite it didn't slow down.
+
+- **The soft line,** `budgetSec` (180 by default), is where the optimizer starts. A run over it
+  passes, says it is over its soft line, and is recorded as rule `tests-soft-budget`, whose
+  `what` names the suite; a consumer that runs the optimizer watches for it.
+- **The hard line,** `hardBudgetSec` (360 by default), fails `tests run`, the gate's suite steps and
+  doctor, and is recorded as rule `tests-hard-budget`.
+- **The change's allowance,** `changeBudgetSec`, is the most slot time the change's own new and
+  edited tests may take; the gate's `testTime` step (specs/GATE.md) holds each change to it.
+
+Both lines are set per suite under `tests.suites.<suite>` or as the default under `tests`.
 
 ## Config
 
 ```jsonc
 "tests": {
-  "budgetSec": 180,
+  "budgetSec": 150,
+  "hardBudgetSec": 360,
+  "changeBudgetSec": 30,
   "suites": {
     "test": { "junit": "test-results/junit-vitest.xml" },
     "e2e": { "junit": "test-results/junit-e2e.xml" }
@@ -161,7 +177,7 @@ a repo-specific rule.
 
 `gate.prePush` names the gate steps to run before a push, suites among them; `groundwork install`
 writes a pre-push hook that runs them with `groundwork check --pre-push`, where each suite runs
-through `tests run` and is timed against its budget.
+through `tests run` and is timed against its lines.
 
 A lease belongs to the process named by `--owner-pid` (the caller's parent by default) and lasts
 until `tests release db`, until that process exits, or until its TTL runs out. `--ttl <min>`,
@@ -181,8 +197,8 @@ command's code. agent-tools' Test and E2E run this way when a call asks for a da
 
 ## Doctor
 
-`tests` is on when every suite has a JUnit path and its latest record is inside budget; broken
-when a suite has no record, failed, or ran over, naming the slowest tests.
+`tests` is on when every suite has a JUnit path and its latest record passed inside its hard line;
+broken when a suite has no record, failed, or ran over its hard line, naming the slowest tests.
 
 `test db` leases one clone, runs `tests.db.verify` against it with the lease's env, and releases
 it. `verify` is the repo's own check that a fresh clone holds every table and column the code
