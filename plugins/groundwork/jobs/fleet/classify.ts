@@ -1,6 +1,6 @@
 // Groups the misses from every repo into mistake classes and names each class's owner: the repo, the pipeline, or
 // groundwork and agent-tools.
-import { classifySchema, checkClasses } from "../tune/classify.ts";
+import { classifySchema, checkClasses, occurrencesOf } from "../tune/classify.ts";
 import { FLEET } from "../../lib/fleet/store.ts";
 import type { JobMeta, Rh, SessionSummary } from "../../lib/types.ts";
 import type { Observation } from "../../lib/tune/types.ts";
@@ -86,11 +86,11 @@ export async function classifyFleet(
       "",
       `The round folder is ${rh.rec.dir}; the observations are ${rh.rec.file("pending.json")}, ${pending.length} of them.`,
       `Each names its project. The projects: ${projects.map((p) => `${p.key} (${p.checkout})`).join(", ")}; "${FLEET}" holds the pipeline's own misses.`,
-      `The pipeline's repo is ${cwd}. A class needs at least ${repeats} observations. Return the classes as structured output.`,
+      `The pipeline's repo is ${cwd}. A class needs at least ${repeats} occurrences: each miss counts its \`occurrences\`, or 1. Return the classes as structured output.`,
     ].join("\n"),
     accept(a) {
       const answer = a as FleetClasses;
-      const errors = [...checkClasses(answer, keys, repeats), ...checkOwners(answer.classes ?? [], pending)];
+      const errors = [...checkClasses(answer, keys, repeats, occurrencesOf(pending)), ...checkOwners(answer.classes ?? [], pending)];
       return errors.length ? { errors } : { value: answer };
     },
   });

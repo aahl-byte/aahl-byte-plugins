@@ -119,7 +119,7 @@ test("every pending miss goes to one read-only classify session, keys pinned, an
   const [s] = w.sessions;
   assert.deepEqual([w.sessions.filter((x) => x.kind === "classify").length, s.kind, s.model, s.effort, s.tools, s.role, s.cwd], [1, "classify", "sonnet", "high", ["Read", "Grep", "Glob"], undefined, w.repo]);
   assert.equal((s.schema as ReturnType<SchemaOf>).properties.classes.items.properties.observations.items.enum.length, 8);
-  assert.match(s.prompt, /A class needs at least 2 observations/);
+  assert.match(s.prompt, /A class needs at least 2 occurrences/);
   const classes = cache.classes as Classes;
   assert.deepEqual(classes.classes.map((c) => c.id), ["tsconfig-rewrite", "no-app-start", "note-input-rebuilt"]);
 });
@@ -146,7 +146,9 @@ test("the example classes pass the check, and each kind of misuse is named", () 
   broken.classes[1].fixture = broken.classes[1].observations[0];
   broken.classes[2].fixture = keys[0];
   const errors = checkClasses(broken, keys, 2);
-  assert.ok(errors.some((e) => /class tsconfig-rewrite: it has 1 observations/.test(e)));
+  assert.ok(errors.some((e) => /class tsconfig-rewrite: its misses happened 1 times, and a class needs at least 2/.test(e)));
+  const once = broken.classes[0].observations[0];
+  assert.ok(!checkClasses(broken, keys, 2, new Map([[once, 3]])).some((e) => /class tsconfig-rewrite: its misses happened/.test(e)), "one miss seen three times is a class");
   assert.ok(errors.some((e) => /class no-app-start: a tool class has no fixture/.test(e)));
   assert.ok(errors.some((e) => /class note-input-rebuilt: the fixture must be one of the class's own/.test(e)));
   assert.ok(errors.some((e) => /is in no class and is not skipped/.test(e)));

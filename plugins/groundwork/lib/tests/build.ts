@@ -180,12 +180,28 @@ export function moveDir(from: string, to: string): void {
   }
 }
 
-/** Makes `out` a folder of links to the cached build's entries, keeping the checkout's own unshared entries. */
-function linkOut(out: string, dir: string, unshared: string[]): void {
+/**
+ * Makes `out` a folder of links to the cached build's entries, keeping the checkout's own unshared entries. Each link
+ * is swapped in with a rename, so a reader of `out` meanwhile, such as typecheck reading generated types, finds the
+ * old entry or the new one and never neither; entries the build no longer has go after.
+ */
+export function linkOut(out: string, dir: string, unshared: string[]): void {
   if (fs.existsSync(out) && !fs.lstatSync(out).isDirectory()) fs.rmSync(out, { force: true });
   fs.mkdirSync(out, { recursive: true });
-  for (const entry of fs.readdirSync(out)) if (!unshared.includes(entry)) fs.rmSync(path.join(out, entry), { recursive: true, force: true });
-  for (const entry of fs.readdirSync(dir)) if (entry !== SENTINEL && !unshared.includes(entry)) fs.symlinkSync(path.join(dir, entry), path.join(out, entry));
+  const entries = fs.readdirSync(dir).filter((e) => e !== SENTINEL && !unshared.includes(e));
+  for (const entry of entries) {
+    const at = path.join(out, entry);
+    const target = path.join(dir, entry);
+    const current = fs.lstatSync(at, { throwIfNoEntry: false });
+    if (current?.isSymbolicLink() && fs.readlinkSync(at) === target) continue;
+    // A rename replaces a link or file in one step; a real folder, left by a build run straight in the checkout, can't be.
+    if (current && !current.isSymbolicLink() && current.isDirectory()) fs.rmSync(at, { recursive: true, force: true });
+    const swap = path.join(out, `.${entry}.groundwork-${process.pid}`);
+    fs.rmSync(swap, { force: true });
+    fs.symlinkSync(target, swap);
+    fs.renameSync(swap, at);
+  }
+  for (const entry of fs.readdirSync(out)) if (!entries.includes(entry) && !unshared.includes(entry)) fs.rmSync(path.join(out, entry), { recursive: true, force: true });
 }
 
 /** Keeps the most recently used builds, and the newest few set aside as broken, for whoever looks into why. */

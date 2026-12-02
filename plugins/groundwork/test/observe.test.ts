@@ -158,3 +158,15 @@ test("a miss made in a pipeline session carries the stage, agent and brief from 
   fs.writeFileSync(ledger, JSON.stringify({ ts: "2026-12-01T00:00:00Z", role: "dev", tool: "RequestTool", args: { what: "Serve()", why: "x" }, cwd: repo, origin }) + "\n");
   assert.deepEqual(requestMisses(ledger, repo)[0].ref, { ledger: "2026-12-01T00:00:00Z", role: "dev", origin });
 });
+
+test("a gate miss keeps the last 20 lines of a multi-line failure as its outputTail", async () => {
+  const { observeFailures } = await import("../lib/gate/observe.ts");
+  const repo = tmpDir();
+  linkProject(repo);
+  const message = ["`npm run type-check` exited 2:", ...Array.from({ length: 25 }, (_, i) => `line ${i + 1}`)].join("\n");
+  const report = { steps: [{ step: "typecheck", ok: false, ms: 1, failures: [{ rule: "typecheck", message, fix: "fix what typecheck reports above" }] }] };
+  observeFailures(repo, report as never, new Date("2026-12-02T00:00:00Z"));
+  const [o] = readLines(ledgerFile(repo, "gate"));
+  assert.equal(o.what, "`npm run type-check` exited 2:");
+  assert.deepEqual([o.outputTail.split("\n").length, o.outputTail.split("\n")[0], o.outputTail.split("\n").at(-1)], [20, "line 6", "line 25"]);
+});

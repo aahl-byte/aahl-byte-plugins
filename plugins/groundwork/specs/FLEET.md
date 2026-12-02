@@ -85,4 +85,5 @@ is the pipeline's job.
   the gate and agent-tools copy into each miss's `ref.origin` (specs/OBSERVE.md); and `ref.origin` on the
   misses it writes itself.
 - Its run audits' findings that belong to no repo, in the fleet store's `observations/audits.jsonl`, one
-  observation per line (`schemas/observation.schema.json`) with `source: "audits"`.
+  observation per line (`schemas/observation.schema.json`) with `source: "audits"`. A finding seen in several
+  sessions is one line with `occurrences` and `sessions`, and counts that many times toward a class.

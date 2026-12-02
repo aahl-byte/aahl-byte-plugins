@@ -72,6 +72,22 @@
     "ref": {
       "type": "object",
       "description": "where the original record is: a todo id, a ledger timestamp and role, a round and item, or a session id; origin names the pipeline stage, agent, brief and tool that made the miss"
+    },
+    "occurrences": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "how many times this miss happened, such as an audit finding seen in several sessions; a class counts it this many times, 1 when absent"
+    },
+    "sessions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "the sessions it happened in"
+    },
+    "outputTail": {
+      "type": "string",
+      "description": "the last lines of the failing command's output, for a gate miss"
     }
   },
   "additionalProperties": false,

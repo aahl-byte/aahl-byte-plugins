@@ -14,8 +14,9 @@ that is known.
 ## What a class is
 
 A class is a set of misses with one cause, where one fix would have stopped all of them. Two misses in
-the same file make a class only when they share a cause. A class needs at least as many misses as the
-round says. Every miss that fits no class goes in `skipped` with its reason, usually "seen once".
+the same file make a class only when they share a cause. A class needs at least as many occurrences as
+the round says: a miss with `occurrences` counts that many times, such as an audit finding seen in
+several sessions, and any other miss counts once. Every miss that fits no class goes in `skipped` with its reason, usually "seen once".
 
 ## Choosing the fix
 

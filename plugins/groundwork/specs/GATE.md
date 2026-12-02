@@ -19,6 +19,10 @@ tags: [gate]
   `gate.steps` it runs rules and the ratchet, the test-cost guards when `tests` is on, each of
   typecheck, lint and testRelated the config has a command for, and doors when doors are on. Every
   failure names its fix.
+- **Order.** The rule steps run first, then the repo's commands side by side, except that `build`, `e2e`
+  and `testTime`, which may rebuild or relink the build output, start once `typecheck` is done, since
+  typecheck reads the build's generated types. A relink swaps each entry of `out` in with a rename, so a
+  reader never finds an entry missing.
 - **Steps.** `rules` runs each rule without a baseline on the change's added lines and files; a
   command rule whose script the checkout lacks is not in force there, and the step names it;
   `ratchet` counts each baselined rule across the repo (RULES.md); `testCost` runs the test-cost guards

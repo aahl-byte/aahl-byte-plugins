@@ -157,3 +157,43 @@ export function verdictReport(name, result, describe) {
   }
   return { ...describe(verdict), isError: false };
 }
+
+/** Lines a failing gate prints that say nothing about why it failed: passing test rows, lock waits, colour warnings. */
+const GATE_NOISE = [/^\s*(PASS|✓|√)\s/, /^groundwork lock \w+: waiting/, /\b(NO_COLOR|FORCE_COLOR)\b/, /^\s*$/];
+const isNoise = (l) => GATE_NOISE.some((re) => re.test(l));
+
+/**
+ * A gate run reduced to what failed. When it printed groundwork check's report, the status is the report's verdict and
+ * the failures are its failing steps with their fixes, so runner output can't push them past the cap; a gate that
+ * failed after groundwork check passed shows the output after the report. Any other gate's output loses its noise.
+ */
+export function checkReport(name, result) {
+  const out = lines(result.stdout);
+  const at = out.findLastIndex((l) => /^check: (pass|FAIL) /.test(l));
+  if (at === -1) {
+    const report = commandReport(name, result);
+    return { ...report, failures: report.failures.filter((l) => !isNoise(l)), lines: report.lines.filter((l) => !isNoise(l) && !/^> /.test(l)) };
+  }
+  const report = out.slice(at);
+  const stepAt = (l) => /^ {2}(ok {2}|FAIL) \S/.test(l);
+  const failures = [];
+  const passed = [];
+  let failing = false;
+  let after = [];
+  for (const l of report.slice(1)) {
+    if (stepAt(l)) {
+      failing = l.startsWith("  FAIL");
+      (failing ? failures : passed).push(l.trim());
+    } else if (/^ {5,}/.test(l) && failing) failures.push(l.trimEnd());
+    else if (!/^ {5,}/.test(l)) after.push(l);
+  }
+  after = after.filter((l) => !isNoise(l));
+  const verdict = report[0];
+  if (result.exit === 0) return { status: `${name}: ok (${verdict})`, failures: [], lines: passed };
+  if (!failures.length) {
+    // groundwork check passed and a later part of the gate failed; its output follows the report, or went to stderr.
+    const rest = [...after, ...lines(result.stderr).filter((l) => !isNoise(l))].slice(-40);
+    return { status: `${name}: failed (exit ${result.exit}) after groundwork check passed`, failures: rest, lines: passed };
+  }
+  return { status: `${name}: failed (${verdict})`, failures, lines: passed };
+}

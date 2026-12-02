@@ -33,6 +33,11 @@ and `examples/records/observations/` has a sample file per source.
 | cleanup | the cleanup round, for each evaluator finding |
 | audits | a pipeline's run audits, for findings that belong to no repo; these go in the fleet store (specs/FLEET.md) |
 
+A line may say how often its miss happened: `occurrences` (1 when absent) and the `sessions` it happened in,
+as for an audit finding seen in several sessions; a class counts each miss's occurrences against
+`observe.repeatsBeforeConvert`. A gate miss from a multi-line failure keeps the failure's last 20 lines as
+`outputTail`.
+
 A miss made inside a pipeline session carries `ref.origin`: the pipeline `stage`, the `agent`, and the
 `brief` it ran on. The gate, the test-budget checks and agent-tools' ledger copy them from the
 `DEVPIPE_STAGE`, `DEVPIPE_AGENT` and `DEVPIPE_BRIEF` variables the pipeline sets on each session; a

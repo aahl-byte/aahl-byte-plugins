@@ -2,10 +2,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "../checkout.ts";
+import { tail } from "../rh.ts";
 import { ledgerFile, originFromEnv } from "../observe/ledger.ts";
 import type { CheckReport } from "./check.ts";
 
 const MAX_WHAT = 300;
+/** How many of a failure's last lines its observation keeps, so a class can be traced to what the command said. */
+const OUTPUT_LINES = 20;
 
 /** Appends a line per failure whose key is not in the ledger yet, and returns how many it appended. */
 export function observeFailures(checkout: string, report: CheckReport, at: Date): number {
@@ -28,7 +31,8 @@ export function observeFailures(checkout: string, report: CheckReport, at: Date)
     if (known.has(key)) continue;
     known.add(key);
     const what = f.message.split("\n")[0].slice(0, MAX_WHAT);
-    lines.push(JSON.stringify({ at: at.toISOString(), source: "gate", key, ...(branch ? { branch } : {}), ...(sha ? { sha } : {}), ...(f.file ? { file: f.file } : {}), ...(f.line ? { line: f.line } : {}), rule: f.rule, what, fix: f.fix, ...(origin ? { ref: { origin } } : {}) }));
+    const outputTail = f.message.includes("\n") ? tail(f.message, OUTPUT_LINES) : undefined;
+    lines.push(JSON.stringify({ at: at.toISOString(), source: "gate", key, ...(branch ? { branch } : {}), ...(sha ? { sha } : {}), ...(f.file ? { file: f.file } : {}), ...(f.line ? { line: f.line } : {}), rule: f.rule, what, fix: f.fix, ...(outputTail ? { outputTail } : {}), ...(origin ? { ref: { origin } } : {}) }));
   }
   if (lines.length) {
     fs.mkdirSync(path.dirname(file), { recursive: true });

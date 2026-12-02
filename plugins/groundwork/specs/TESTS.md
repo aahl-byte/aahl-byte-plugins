@@ -121,7 +121,10 @@ and end in epoch milliseconds, and the worker, project, file and kind it belongs
 A run whose runner wrote no test spans is unprofiled, and `tests run` fails it like a run with no
 JUnit report. A run that exits nonzero before any test runs did not run: its setup failed, such as the
 build, the server or the database lease, so the gate asks for the setup to be fixed and shows the run's
-last 20 lines, which the record keeps as `outputTail`.
+last 20 lines, which the record keeps as `outputTail`. A run that exits nonzero with tests run and none
+failing exited: when its timeline shows a test failing a try and passing a retry, the record keeps it in
+`flaky` and the gate names it, since a runner such as Playwright with `failOnFlakyTests` fails the run for
+it; otherwise the gate shows the run's last lines.
 
 ## Guards
 

@@ -21,8 +21,11 @@ export function classifySchema(keys: string[]) {
   return s;
 }
 
-/** Every problem with a classify answer: each key used once, classes big enough, a fixture drawn from its own class. */
-export function checkClasses(answer: Partial<Classes>, keys: string[], repeats: number): string[] {
+/**
+ * Every problem with a classify answer: each key used once, classes big enough, a fixture drawn from its own class.
+ * A class is big enough when its misses' occurrences reach `repeats`; a miss with no count happened once.
+ */
+export function checkClasses(answer: Partial<Classes>, keys: string[], repeats: number, occurrences: Map<string, number> = new Map()): string[] {
   const errors: string[] = [];
   const known = new Set(keys);
   const usedBy = new Map<string, string>();
@@ -38,7 +41,8 @@ export function checkClasses(answer: Partial<Classes>, keys: string[], repeats: 
     if (ids.has(c.id)) errors.push(`${where}: the id is used twice`);
     ids.add(c.id);
     const own = c.observations ?? [];
-    if (own.length < repeats) errors.push(`${where}: it has ${own.length} observations, and a class needs at least ${repeats}`);
+    const seen = own.reduce((n, k) => n + (occurrences.get(k) ?? 1), 0);
+    if (seen < repeats) errors.push(`${where}: its misses happened ${seen} times, and a class needs at least ${repeats}`);
     own.forEach((k) => use(k, where));
     if (c.fix?.kind === "tool") {
       if (c.fixture !== null) errors.push(`${where}: a tool class has no fixture, so set fixture to null`);
@@ -63,12 +67,15 @@ export async function classify(
       "## This round",
       "",
       `The round folder is ${rh.rec.dir}; the observations are ${rh.rec.file("pending.json")}, ${pending.length} of them.`,
-      `A class needs at least ${repeats} observations. Return the classes as structured output.`,
+      `A class needs at least ${repeats} occurrences: each miss counts its \`occurrences\`, or 1. Return the classes as structured output.`,
     ].join("\n"),
     accept(a) {
-      const errors = checkClasses(a as Partial<Classes>, keys, repeats);
+      const errors = checkClasses(a as Partial<Classes>, keys, repeats, occurrencesOf(pending));
       return errors.length ? { errors } : { value: a as Classes };
     },
   });
   return { ...answer, session };
 }
+
+/** Each miss's occurrence count, for the misses that carry one. */
+export const occurrencesOf = (pending: Observation[]): Map<string, number> => new Map(pending.filter((o) => o.occurrences).map((o) => [o.key, o.occurrences!]));

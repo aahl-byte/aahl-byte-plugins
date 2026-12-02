@@ -17,7 +17,8 @@ the pipeline's own, such as its run audits, and belong to no repo.
 ## What a class is
 
 A class is a set of misses with one cause, where one fix would have stopped all of them. A class needs at
-least as many misses as the round says. Every miss that fits no class goes in `skipped` with its reason.
+least as many occurrences as the round says: a miss with `occurrences` counts that many times, such as an
+audit finding seen in several sessions, and any other miss counts once. Every miss that fits no class goes in `skipped` with its reason.
 
 ## Who owns it
 

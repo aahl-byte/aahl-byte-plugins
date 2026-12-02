@@ -7,7 +7,7 @@ import { git } from "../checkout.ts";
 import { storePath } from "../store.ts";
 import { tail } from "../rh.ts";
 import { sampleCpu } from "./cpu.ts";
-import { TIMELINE_ENV, readTimeline, recordSpan } from "./timeline.ts";
+import { TIMELINE_ENV, readTimeline, recordSpan, type Span } from "./timeline.ts";
 import type { Config, SuiteName } from "../types.ts";
 
 export const DEFAULT_BUDGET_SEC = 180;
@@ -54,18 +54,28 @@ export interface SuiteRecord {
   timedTests: number;
   /** the last lines the run printed, which say where a run that ran no test stopped */
   outputTail?: string;
+  /** tests the timeline shows failing and then passing on a retry */
+  flaky?: FlakyTest[];
+}
+
+/** A test that failed a try and passed a later one. */
+export interface FlakyTest {
+  name: string;
+  file: string | null;
+  project?: string;
 }
 
 /**
- * What a run came to: did not run (it failed before any test ran, so its setup did), failed, unmeasured (no JUnit
- * report), over its hard line, unprofiled (no timeline of its tests), over its soft line, or passed. Only a soft-line
+ * What a run came to: did not run (it failed before any test ran, so its setup did), exited (nonzero with no failing
+ * test, as when the runner fails a run for a flaky test), failed, unmeasured (no JUnit report), over its hard line, unprofiled (no timeline of its tests), over its soft line, or passed. Only a soft-line
  * run counts as passing among the rest.
  */
-export type Verdict = "pass" | "did-not-run" | "failed" | "unmeasured" | "over-hard-budget" | "unprofiled" | "over-soft-budget";
+export type Verdict = "pass" | "did-not-run" | "exited" | "failed" | "unmeasured" | "over-hard-budget" | "unprofiled" | "over-soft-budget";
 
 export function verdict(r: SuiteRecord): Verdict {
   if (r.exit !== 0 && !r.tests) return "did-not-run";
-  if (r.exit !== 0 || (r.failures ?? 0) > 0) return "failed";
+  if ((r.failures ?? 0) > 0) return "failed";
+  if (r.exit !== 0) return r.failures === 0 ? "exited" : "failed";
   if (r.tests === null) return "unmeasured";
   if (r.wallMs > (r.hardBudgetMs ?? r.budgetMs)) return "over-hard-budget";
   if (!r.timedTests) return "unprofiled";
@@ -77,6 +87,8 @@ export function verdict(r: SuiteRecord): Verdict {
 export function suiteFix(r: SuiteRecord): string {
   const v = verdict(r);
   if (v === "did-not-run") return `fix the ${r.suite} run's setup, which stopped it before any test ran; its last lines say where`;
+  if (v === "exited" && r.flaky?.length) return "make the flaky tests named above pass on their first try: the runner fails a run with a flaky test";
+  if (v === "exited") return `the ${r.suite} runner exited ${r.exit} with no failing test in its report; its last lines say why`;
   if (v === "over-hard-budget") return "bring the suite back inside its hard line; groundwork tests profile shows where the time went";
   return `fix the failing ${r.suite} tests`;
 }
@@ -167,6 +179,7 @@ export async function runSuite(
     runDir,
     timedTests: readTimeline(timeline).filter((s) => s.cat === "test").length,
     outputTail: tail(kept.replace(ANSI, ""), OUTPUT_LINES),
+    flaky: flakyTests(readTimeline(timeline)),
   };
   appendRecord(checkout, record);
   return record;
@@ -266,7 +279,10 @@ export function describe(r: SuiteRecord): string {
   const lines = r.hardBudgetMs ? `${secs(r.budgetMs)} soft, ${secs(r.hardBudgetMs)} hard` : secs(r.budgetMs);
   const head = `${r.suite}: ${v}, ${secs(r.wallMs)} of ${lines}, ${r.tests ?? "?"} tests${r.failures ? `, ${r.failures} failed` : ""} (${r.branch ?? "?"} ${r.commit ?? ""})`.trimEnd();
   const unprofiled = r.timedTests === 0 ? `\n  fix: the run left no test spans in its timeline; add groundwork's timeline reporter (.groundwork/timing/) to the ${r.suite} runner's config` : "";
-  if (v === "did-not-run") return `${head}\n  the run exited ${r.exit} before any test ran, so its setup failed: the build, the server or the database lease; its last lines:\n${(r.outputTail ?? "(none kept)").split("\n").map((l) => `    ${l}`).join("\n")}`;
+  const lastLines = (r.outputTail ?? "(none kept)").split("\n").map((l) => `    ${l}`).join("\n");
+  if (v === "exited" && r.flaky?.length) return `${head}\n  no test failed, but these failed a try and passed a retry, and the runner fails a run with a flaky test:\n${r.flaky.map((t) => `    ${t.name}${t.file ? ` (${t.file})` : ""}${t.project ? ` [${t.project}]` : ""}`).join("\n")}`;
+  if (v === "exited") return `${head}\n  the run exited ${r.exit} with no failing test in its report; its last lines:\n${lastLines}`;
+  if (v === "did-not-run") return `${head}\n  the run exited ${r.exit} before any test ran, so its setup failed: the build, the server or the database lease; its last lines:\n${lastLines}`;
   if (v === "unmeasured") return `${head}\n  fix: the run wrote no JUnit report; configure the runner's junit reporter to write tests.suites.${r.suite}.junit`;
   if (v !== "over-hard-budget" && v !== "over-soft-budget") return `${head}\n  profile: groundwork tests profile ${r.suite}${unprofiled}`;
   const slow = r.slowest.map((t) => `  ${secs(t.ms).padStart(7)}  ${t.name}${t.file ? ` (${path.basename(t.file)})` : ""}`);
@@ -275,4 +291,22 @@ export function describe(r: SuiteRecord): string {
       ? "  fix: move these to a cheaper layer, or remove the cost they share (setup, waits, serial settings)"
       : "  over the soft line, which passes: the run is recorded for the suite's optimizer, and a change's own tests are held to tests.changeBudgetSec";
   return [head, "  slowest:", ...slow, fix, `  profile: groundwork tests profile ${r.suite}${unprofiled}`].join("\n");
+}
+
+/** The tests whose timeline shows a failed try followed by a passing one, once each. */
+export function flakyTests(spans: Span[]): FlakyTest[] {
+  const tries = new Map<string, Span[]>();
+  for (const s of spans.filter((s) => s.cat === "test" && s.status)) {
+    const key = `${s.file ?? ""}\0${s.project ?? ""}\0${s.name}`;
+    tries.set(key, [...(tries.get(key) ?? []), s]);
+  }
+  const out: FlakyTest[] = [];
+  for (const runs of tries.values()) {
+    const ordered = runs.sort((a, b) => Number(a.attrs?.retry ?? 0) - Number(b.attrs?.retry ?? 0));
+    const failedFirst = ordered.findIndex((s) => s.status !== "passed" && s.status !== "skipped");
+    if (failedFirst === -1 || !ordered.slice(failedFirst + 1).some((s) => s.status === "passed")) continue;
+    const t = ordered[0];
+    out.push({ name: t.name, file: t.file ?? null, ...(t.project ? { project: t.project } : {}) });
+  }
+  return out;
 }

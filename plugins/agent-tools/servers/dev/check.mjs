@@ -1,6 +1,6 @@
 import { defineTool } from "../../lib/tool.mjs";
 import { need } from "../../lib/config.mjs";
-import { commandReport } from "../../lib/shape.mjs";
+import { checkReport } from "../../lib/shape.mjs";
 
 export const meta = {
   why: "Runs the project's own gate, so an agent checks its work the way the Stop hook will.",
@@ -19,7 +19,6 @@ export default defineTool({
     return { program, args, timeoutMs: 15 * 60 * 1000 };
   },
   shape(result) {
-    const report = commandReport("Check", result);
-    return { ...report, lines: report.lines.filter((l) => l.trim() && !/^> /.test(l)) };
+    return checkReport("Check", result);
   },
 });

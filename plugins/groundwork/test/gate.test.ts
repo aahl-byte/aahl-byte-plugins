@@ -203,3 +203,15 @@ test("a command rule whose script this checkout lacks is not in force here: the 
   fs.writeFileSync(path.join(repo, "scripts/lint-copy.mjs"), "console.log('page.tsx:1 copy: too long'); process.exit(1);\n");
   assert.deepEqual(failuresOf(await check(repo, {}, ["rules"]), "rules").map((f) => f.message), ["copy: too long"], "once the checkout holds it, the rule runs");
 });
+
+test("a step that may rebuild the build starts once typecheck is done; other steps run beside typecheck", async () => {
+  const log = path.join(tmpDir(), "order.log");
+  const step = (name: string, ms: number) => [process.execPath, "-e", `const fs=require("fs");fs.appendFileSync(${JSON.stringify(log)},"${name} start\\n");setTimeout(()=>fs.appendFileSync(${JSON.stringify(log)},"${name} end\\n"),${ms})`];
+  const cfg: Config = { commands: { typecheck: step("typecheck", 400), build: step("build", 10), lint: step("lint", 10) } };
+  const repo = gatedRepo(cfg);
+  const r = await check(repo, cfg, ["typecheck", "build", "lint"]);
+  assert.equal(r.ok, true);
+  const order = fs.readFileSync(log, "utf8").trim().split("\n");
+  assert.ok(order.indexOf("build start") > order.indexOf("typecheck end"), order.join(", "));
+  assert.ok(order.indexOf("lint start") < order.indexOf("typecheck end"), order.join(", "));
+});

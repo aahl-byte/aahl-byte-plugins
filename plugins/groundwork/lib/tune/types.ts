@@ -18,6 +18,12 @@ export interface Observation {
   fix?: string | null;
   evidence?: { kind: "command" | "screenshot" | "behavior"; detail: string };
   ref?: ObservationRef;
+  /** how many times this one line's miss happened, such as an audit finding seen in several sessions; 1 when absent */
+  occurrences?: number;
+  /** the sessions it happened in */
+  sessions?: string[];
+  /** the last lines of the failing command's output, for a gate miss */
+  outputTail?: string;
 }
 
 /** Which part of a pipeline made the miss: its stage, the agent and the brief it ran on, and the tool it used. */

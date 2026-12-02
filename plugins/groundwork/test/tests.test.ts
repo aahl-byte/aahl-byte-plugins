@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { ensureBuild, fingerprint, moveDir } from "../lib/tests/build.ts";
+import { ensureBuild, fingerprint, linkOut, moveDir } from "../lib/tests/build.ts";
 import { dotenv, lease, verifyLease } from "../lib/tests/db.ts";
 import { addedLines, parseAddedLines } from "../lib/diff.ts";
 import { checkGuards } from "../lib/tests/guards.ts";
@@ -83,6 +83,19 @@ test("a run that fails before any test runs did not run: its setup is named, wit
   assert.match(describe(r), /the run exited 1 before any test ran, so its setup failed: the build, the server or the database lease; its last lines:\n    building\n    Error: DATABASE_URL is required/);
   assert.equal(suiteFix(r), "fix the e2e run's setup, which stopped it before any test ran; its last lines say where");
   assert.equal(verdict({ ...r, tests: 4, failures: 1 }), "failed", "a run whose tests ran and failed is a failure");
+});
+
+test("a run that exits nonzero with no failing test exited: a flaky test its timeline shows is named, else its last lines", async () => {
+  const repo = gitRepo();
+  const span = (retry: number, status: string) => JSON.stringify({ name: "cal > loads", cat: "test", start: 0, end: 1, file: "e2e/cal.spec.ts", project: "phone", status, attrs: { retry } });
+  const flaky = [process.execPath, "-e", `const fs=require("fs");fs.mkdirSync("out",{recursive:true});fs.writeFileSync("out/e2e.xml",'<testsuites><testcase name="loads" file="e2e/cal.spec.ts"/></testsuites>');fs.appendFileSync(process.env.GROUNDWORK_TIMELINE,${JSON.stringify(span(0, "failed") + "\n" + span(1, "passed") + "\n")});process.exit(1)`];
+  const cfg: Config = { commands: { e2e: flaky }, tests: { suites: { e2e: { junit: "out/e2e.xml" } } } };
+  const r = await runSuite(repo, cfg, "e2e", undefined, "stderr");
+  assert.deepEqual([verdict(r), blocks(r), r.flaky], ["exited", true, [{ name: "cal > loads", file: "e2e/cal.spec.ts", project: "phone" }]]);
+  assert.match(describe(r), /no test failed, but these failed a try and passed a retry, and the runner fails a run with a flaky test:\n    cal > loads \(e2e\/cal\.spec\.ts\) \[phone\]/);
+  assert.equal(suiteFix(r), "make the flaky tests named above pass on their first try: the runner fails a run with a flaky test");
+  const plain = { ...r, flaky: [], outputTail: "Error: worker teardown timed out" };
+  assert.match(describe(plain), /exited 1 with no failing test in its report; its last lines:\n    Error: worker teardown timed out/);
 });
 
 test("the CLI passes a suite over its soft line and records it for the optimizer, and fails one over its hard line", () => {
@@ -250,6 +263,26 @@ test("a cached build's links to the building checkout's externals lead to the ma
   assert.equal(ensureBuild(wt, build, (l) => lines.push(l)).hit, false);
   assert.match(lines[0], /has links that lead nowhere: node_modules\/pg-587764f7/);
   assert.equal(execFileSync(process.execPath, ["dist/server.js"], { cwd: wt, encoding: "utf8" }).trim(), "pg from the worktree", "with no copy in the main checkout, the link keeps the building checkout's");
+});
+
+test("relinking a build never leaves a reader of its entries without them", async () => {
+  const root = tmpDir();
+  const [a, b] = ["a", "b"].map((n) => {
+    write(root, `cache/${n}/types/routes.d.ts`, `// ${n}\n`);
+    return path.join(root, "cache", n);
+  });
+  const out = path.join(root, ".next");
+  linkOut(out, a, ["cache"]);
+  // A reader in its own process, the way typecheck reads .next/types while the e2e step relinks the build.
+  const reader = spawn(process.execPath, ["-e", `const fs=require("fs");let missing=0;const end=Date.now()+400;while(Date.now()<end){try{fs.readFileSync(${JSON.stringify(path.join(out, "types/routes.d.ts"))})}catch{missing++}}console.log(missing)`]);
+  let said = "";
+  reader.stdout.on("data", (d) => (said += d));
+  const done = new Promise((r) => reader.on("close", r));
+  const end = Date.now() + 300;
+  for (let i = 0; Date.now() < end; i++) linkOut(out, i % 2 ? a : b, ["cache"]);
+  await done;
+  assert.equal(said.trim(), "0");
+  assert.deepEqual(fs.readdirSync(out), ["types"], "no swap link is left behind");
 });
 
 test("a build moves into a cache on another filesystem by copying it", () => {

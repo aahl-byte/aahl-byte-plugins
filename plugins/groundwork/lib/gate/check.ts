@@ -69,6 +69,8 @@ export interface CheckOptions {
 
 const RULE_STEPS: GateStep[] = ["rules", "ratchet", "testCost"];
 const SUITES: SuiteName[] = ["test", "e2e"];
+/** Steps that may rebuild or relink the build output, whose generated types typecheck reads. */
+const WRITES_BUILD: GateStep[] = ["build", "e2e", "testTime"];
 /** Steps whose command is given the changed files it reads. */
 const PER_FILE: GateStep[] = ["lint", "testRelated"];
 const DEFAULT_TIMEOUT_MIN = 30;
@@ -85,7 +87,8 @@ export function defaultSteps(cfg: Config): GateStep[] {
 
 /**
  * Runs every step on the change and returns the report; never throws for a step, since a step that cannot run is a
- * failed step. The rule steps run first in this process; the repo's commands then run side by side.
+ * failed step. The rule steps run first in this process; the repo's commands then run side by side, except that a
+ * step that may rebuild the build starts once typecheck is done.
  */
 export async function runCheck(checkout: string, cfg: Config, opts: CheckOptions): Promise<CheckReport> {
   const change = readChange(checkout, opts.base, { files: opts.files, staged: opts.staged });
@@ -97,7 +100,12 @@ export async function runCheck(checkout: string, cfg: Config, opts: CheckOptions
     results.set(step, await timed(step, () => ruleStep(step, checkout, cfg, change, registry!)));
   }
   const commandSteps = opts.steps.filter((s) => !RULE_STEPS.includes(s) && !exempt.has(s));
-  const ran = await Promise.all(commandSteps.map((step) => timed(step, () => commandStep(step, checkout, cfg, change, opts))));
+  const run = (step: GateStep) => timed(step, () => commandStep(step, checkout, cfg, change, opts));
+  // A step that rebuilds or relinks the build waits for typecheck, which reads the build's generated types.
+  const typecheck = commandSteps.includes("typecheck") ? run("typecheck") : Promise.resolve(null);
+  const ran = await Promise.all(
+    commandSteps.map((step) => (step === "typecheck" ? (typecheck as Promise<StepResult>) : WRITES_BUILD.includes(step) ? typecheck.then(() => run(step)) : run(step)))
+  );
   for (const r of ran) results.set(r.step, r);
   const steps = opts.steps.map((s) => results.get(s)!);
   return {

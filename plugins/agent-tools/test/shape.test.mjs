@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { render, redact, vitestReport, jestReport, playwrightReport, commandReport } from "../lib/shape.mjs";
+import { render, redact, vitestReport, jestReport, playwrightReport, commandReport, checkReport } from "../lib/shape.mjs";
 
 const fixture = (name) => JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "fixtures", name), "utf8"));
 
@@ -99,4 +99,28 @@ test("commandReport lifts FAIL and error lines out of stdout when a failing comm
 test("commandReport names a timeout", () => {
   const r = commandReport("E2E", { exit: null, signal: "SIGKILL", timedOut: true, stdout: "", stderr: "" });
   assert.equal(r.status, "E2E: timed out");
+});
+
+test("Check leads with the gate's failing steps and their fixes, whatever runner output and lock notices came first", () => {
+  const passRows = Array.from({ length: 300 }, (_, i) => `PASS app/api/calendar/route${i}.test.ts`);
+  const stdout = [
+    ...passRows,
+    "check: FAIL against origin/staging, 3 changed file(s)",
+    "  ok   typecheck 41.2s",
+    "  FAIL rules 0.4s",
+    "       [ui-copy-short-and-plain] components/Panel.tsx:12 copy: too long",
+    "       fix: cut the text to 15 words",
+    "  ok   lint 3.0s (skipped: no changed file it reads)",
+  ].join("\n");
+  const stderr = "groundwork lock heavy: waiting to take it shared; held by pid 4 (exclusive)\n(node:9) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.\n";
+  const r = checkReport("Check", { exit: 1, stdout, stderr });
+  assert.equal(r.status, "Check: failed (check: FAIL against origin/staging, 3 changed file(s))");
+  assert.deepEqual(r.failures, ["FAIL rules 0.4s", "       [ui-copy-short-and-plain] components/Panel.tsx:12 copy: too long", "       fix: cut the text to 15 words"]);
+  assert.match(render(r), /^Check: failed[\s\S]*failures \(3\):\nFAIL rules/);
+
+  const later = checkReport("Check", { exit: 1, stdout: "check: pass against main, 1 changed file(s)\n  ok   rules 0.1s\nlint:sql: bad.sql:3 unknown column\n", stderr: "" });
+  assert.deepEqual([later.status, later.failures], ["Check: failed (exit 1) after groundwork check passed", ["lint:sql: bad.sql:3 unknown column"]]);
+
+  const other = checkReport("Check", { exit: 1, stdout: "PASS a.test.ts\n", stderr: "groundwork lock heavy: waiting to take it shared\n[tsc] failed\n" });
+  assert.deepEqual(other.failures, ["[tsc] failed"], "another gate's output loses its noise");
 });
