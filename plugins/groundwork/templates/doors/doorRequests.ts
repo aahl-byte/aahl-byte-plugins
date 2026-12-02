@@ -102,10 +102,13 @@ export function writeRequestLog(dir: string, log: Map<string, DoorRequest>, work
 
 const workerLog = new Map<string, DoorRequest>();
 
-/** The body of an auto fixture: records the context's data-changing requests while the test runs. */
+/**
+ * The body of an auto fixture: records the context's data-changing requests while the test runs. Playwright's fixture
+ * callback is named `provide` here: react-hooks/rules-of-hooks reads a call named `use` inside try as a React hook.
+ */
 export async function recordDoorRequests(
   { context, baseURL }: { context: ContextLike; baseURL?: string },
-  use: () => Promise<void>,
+  provide: () => Promise<void>,
   testInfo: { file: string; title: string },
   dir: string = DEFAULT_LOG_DIR
 ): Promise<void> {
@@ -119,7 +122,7 @@ export async function recordDoorRequests(
   };
   context.on("request", listener);
   try {
-    await use();
+    await provide();
   } finally {
     context.off("request", listener);
     try {

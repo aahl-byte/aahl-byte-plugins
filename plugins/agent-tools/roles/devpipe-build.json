@@ -39,7 +39,8 @@
       "Todo_List"
     ],
     "plugin-scripts": [
-      "Specs_Tree"
+      "Specs_Tree",
+      "Groundwork_DoorsCheck"
     ],
     "devpipe": [
       "Devpipe_Spinoff",

@@ -128,7 +128,7 @@ function main(argv) {
   console.log(`
 next:
   - give each door folder in doors/config.json a one-line why, and settle the TODO on its sources
-  - add the recorder as an auto fixture: recordDoorRequests({ context, baseURL }, use, testInfo)
+  - add the recorder as an auto fixture: recordDoorRequests({ context, baseURL }, provide, testInfo), naming Playwright's fixture callback provide, since react-hooks lint reads use() as a hook
   - run the checker in the gate: groundwork doors check --report-only --files <changed files>`);
   return 0;
 }
