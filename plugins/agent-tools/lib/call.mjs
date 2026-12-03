@@ -1,4 +1,4 @@
-// One tool call: check the input, run the fixed program, shape the output, redact it, and write the ledger line.
+// One tool call: check the input, run the fixed program, shape the output, redact it, add the session clock, and write the ledger line.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -6,6 +6,7 @@ import { inputSchema } from "./tool.mjs";
 import { runSpec } from "./exec.mjs";
 import { commandReport, redact, render } from "./shape.mjs";
 import { appendLedger, originFromEnv } from "./ledger.mjs";
+import { withClock } from "./clock.mjs";
 
 function parseInput(tool, raw) {
   const result = inputSchema(tool).safeParse(raw ?? {});
@@ -49,7 +50,8 @@ export async function callTool(tool, raw, ctx) {
   } finally {
     if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
   }
-  const origin = originFromEnv(ctx.env ?? process.env);
+  const env = ctx.env ?? process.env;
+  const origin = originFromEnv(env);
   appendLedger(ctx.ledger, {
     ts: new Date().toISOString(),
     role: ctx.role,
@@ -62,5 +64,5 @@ export async function callTool(tool, raw, ctx) {
     ...(error ? { error } : {}),
     ...(origin ? { origin } : {}),
   });
-  return { text: redact(text), isError };
+  return { text: withClock(redact(text), env), isError };
 }

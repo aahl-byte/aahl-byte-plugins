@@ -154,6 +154,13 @@ test("each server gets the launcher's ledger, config and devpipe install by name
   assert.deepEqual(r.mcpServers.dev.env, { AGENT_TOOLS_LEDGER: "/tmp/ledger.jsonl", DEVPIPE_HOME: "/opt/devpipe", AGENT_TOOLS_ROLE: "dev" });
 });
 
+test("each server gets the session's start time and budget, so its tool results carry the clock", async () => {
+  const env = { AGENT_TOOLS_SESSION_START: "2026-12-03T10:00:00.000Z", AGENT_TOOLS_BUDGET_MIN: "30" };
+  const r = await resolveRole(loadRole("dev"), { cwd: CWD, env });
+  assert.equal(r.mcpServers.dev.env.AGENT_TOOLS_SESSION_START, "2026-12-03T10:00:00.000Z");
+  assert.equal(r.mcpServers.dev.env.AGENT_TOOLS_BUDGET_MIN, "30");
+});
+
 test("a role naming a tool its server lacks is refused", async () => {
   await assert.rejects(resolveRole({ name: "bad", builtins: [], servers: { dev: ["Deploy"] } }, { cwd: CWD }), /dev has no tool Deploy/);
 });
