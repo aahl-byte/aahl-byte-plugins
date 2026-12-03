@@ -15,7 +15,17 @@ function fakePlaywrightPlugin() {
 }
 
 test("the presets are cleanup, dev, ops and verify", () => {
-  assert.deepEqual(roleNames(), ["audit-tests", "cleanup", "dev", "devpipe-build", "devpipe-investigate", "devpipe-look", "devpipe-read", "devpipe-write", "ops", "optimize", "verify"]);
+  assert.deepEqual(roleNames(), ["audit-tests", "cleanup", "dev", "devpipe-build", "devpipe-investigate", "devpipe-look", "devpipe-read", "devpipe-review", "devpipe-write", "ops", "optimize", "verify"]);
+});
+
+test("devpipe-review is devpipe-build without the Check tool", async () => {
+  const build = await resolveRole(loadRole("devpipe-build"), { cwd: CWD });
+  const review = await resolveRole(loadRole("devpipe-review"), { cwd: CWD });
+  assert.ok(build.allowedTools.includes("mcp__dev__Check"));
+  assert.ok(!review.allowedTools.includes("mcp__dev__Check"));
+  assert.deepEqual(review.allowedTools, build.allowedTools.filter((t) => t !== "mcp__dev__Check"));
+  for (const t of ["mcp__dev__Test", "mcp__dev__E2E", "mcp__dev__Build", "mcp__dev__Git_Diff"]) assert.ok(review.allowedTools.includes(t), t);
+  assert.ok(!review.mcpServers.dev.args.at(-1).split(",").includes("Check"));
 });
 
 test("cleanup gets dev's file tools, Test, Check, Build, E2E, git reads, RequestTool, and the doors check and cleanup report", async () => {

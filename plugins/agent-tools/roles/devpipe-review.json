@@ -1,0 +1,61 @@
+{
+  "description": "Reviews a phase a green gate record covers and fixes what matters: devpipe-build's tools without Check, so the gate after the phase judges its head; it keeps Test, Lint, Build and single-spec E2E for what its own edits touch.",
+  "builtins": [
+    "Read",
+    "Write",
+    "Edit",
+    "Grep",
+    "Glob",
+    "Skill"
+  ],
+  "servers": {
+    "dev": [
+      "Test",
+      "Lint",
+      "Build",
+      "E2E",
+      "Git_Status",
+      "Git_Diff",
+      "Git_Log",
+      "Git_Show",
+      "Git_Blame",
+      "LocalDb_Read",
+      "LocalDb_Write",
+      "LocalDb_Reset",
+      "App_Open",
+      "App_Close",
+      "App_Snapshot",
+      "App_Screenshot",
+      "App_Click",
+      "App_Fill",
+      "App_Press",
+      "App_Goto",
+      "App_Console",
+      "App_Requests",
+      "App_Run"
+    ],
+    "todo": [
+      "Todo_Get", "Todo_Notes", "Todo_Logs",
+      "Todo_List"
+    ],
+    "plugin-scripts": [
+      "Specs_Tree",
+      "Groundwork_DoorsCheck"
+    ],
+    "devpipe": [
+      "Devpipe_Spinoff",
+      "Devpipe_Scout",
+      "Devpipe_Check"
+    ],
+    "explore-db": [
+      "Db_Query",
+      "Db_Schema"
+    ],
+    "db-request": [
+      "DbRequest_Lint"
+    ],
+    "request": [
+      "RequestTool"
+    ]
+  }
+}
