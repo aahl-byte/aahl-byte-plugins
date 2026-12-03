@@ -71,7 +71,7 @@ test("a file whose route maps to an existing e2e spec passes; an unmapped route 
 
   const unmapped: Config = { gate: { relatedTest: { sources: ["components/**"], routes: { "/ro/**": ["e2e/ro-*.spec.ts"] } } } };
   const [f] = failures(await check(repo, unmapped));
-  assert.match(f.message, /none of the routes importing it \(\/sr\/\[sr_id\]\/info\) maps to an e2e spec in gate.relatedTest.routes/);
+  assert.match(f.message, /none of the routes reaching it \(\/sr\/\[sr_id\]\/info\) maps to an e2e spec in gate.relatedTest.routes/);
 
   const empty: Config = { gate: { relatedTest: { sources: ["components/**"], routes: { "/sr/*/info": ["e2e/missing.spec.ts"] } } } };
   const [g] = failures(await check(repo, empty));
@@ -140,4 +140,45 @@ test("the e2e step's specs are the nearest screens a changed file renders on, or
   const change = readChange(repo, "HEAD");
   assert.deepEqual(specsReached(repo, cfg, change), ["e2e/sr-info.spec.ts"], "the page imports it directly; the root layout only through providers");
   assert.deepEqual(specsReached(repo, { gate: { ...cfg.gate, e2eReach: "all" } }, change), ["e2e/home.spec.ts", "e2e/sr-info.spec.ts"]);
+});
+
+/** The repo with a booking API whose SQL a modal on the info page reaches through the route's URL. */
+function bookingRepo(cfg: Config): string {
+  const repo = nextRepo(cfg);
+  write(repo, {
+    "app/api/sr/[sr_id]/booking/save_booking.sql": "update booking set resource_id = $1;\n",
+    "app/api/sr/[sr_id]/booking/config.ts": "export const sqlPath = 'sr/[sr_id]/booking/save_booking.sql';\n",
+    "app/api/sr/[sr_id]/booking/route.ts": 'import { sqlPath } from "./config";\nexport async function PATCH() { return sqlPath; }\n',
+    "components/BookingModal.tsx": "export const save = (id: string) => fetch(`/api/sr/${id}/booking`, { method: 'PATCH' });\n",
+    "components/Card.tsx": 'import { Badge } from "./Badge";\nimport { save } from "./BookingModal";\nexport function Card() { return <Badge onSave={save} />; }\n',
+  });
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "booking");
+  return repo;
+}
+
+test("a changed SQL file is followed through the code loading it and its API route's URL to the screens that call it", async () => {
+  const sources = ["app/**", "components/**"];
+  const mapped: Config = { gate: { relatedTest: { sources, routes: { "/sr/[sr_id]/**": ["e2e/sr-*.spec.ts"] } } } };
+  const repo = bookingRepo(mapped);
+  fs.appendFileSync(path.join(repo, "app/api/sr/[sr_id]/booking/save_booking.sql"), "-- changed\n");
+  assert.equal((await check(repo, mapped)).ok, true, "the SQL reaches the info page through the modal, and the page maps to a spec");
+
+  const unmapped: Config = { gate: { relatedTest: { sources, routes: { "/ro/**": ["e2e/ro-*.spec.ts"] } } } };
+  const [f] = failures(await check(repo, unmapped));
+  assert.equal(f.file, "app/api/sr/[sr_id]/booking/save_booking.sql");
+  assert.match(f.message, /none of the routes reaching it \(\/api\/sr\/\[sr_id\]\/booking, \/sr\/\[sr_id\]\/info\) maps to an e2e spec/);
+  assert.match(f.fix, /^add app\/api\/sr\/\[sr_id\]\/booking\/config\.test\.ts that imports app\/api\/sr\/\[sr_id\]\/booking\/config\.ts, which loads it, or map/);
+
+  const { specsReached } = await import("../lib/gate/steps/related-test.ts");
+  const { readChange } = await import("../lib/diff.ts");
+  assert.deepEqual(specsReached(repo, mapped, readChange(repo, "HEAD")), ["e2e/sr-info.spec.ts"], "the e2e step runs the screen's specs, past the API route, which renders nothing");
+});
+
+test("a changed SQL file no code names by its path is skipped, since nothing ties it to a test", async () => {
+  const cfg: Config = { gate: { relatedTest: { sources: ["app/**"], routes: { "/ro/**": ["e2e/ro-*.spec.ts"] } } } };
+  const repo = bookingRepo(cfg);
+  write(repo, { "app/api/sr/queries/computed.sql": "select 1;\n" });
+  const r = await check(repo, cfg);
+  assert.deepEqual([r.ok, r.steps[0].skipped], [true, "no code names app/api/sr/queries/computed.sql by its path, so nothing ties it to a test"]);
 });

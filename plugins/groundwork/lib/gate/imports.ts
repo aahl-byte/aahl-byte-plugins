@@ -1,5 +1,7 @@
 // The repo's import graph: which code file imports which, read from each file's specifiers and resolved as
-// TypeScript resolves them, so the gate can ask who imports a file and what a file imports.
+// TypeScript resolves them, so the gate can ask who imports a file and what a file imports. Beside the imports it
+// holds links a runner never follows: code naming a linked file such as a .sql by its path, and code calling an API
+// route's URL.
 import fs from "node:fs";
 import path from "node:path";
 import { parseJsonc } from "../config.ts";
@@ -18,11 +20,15 @@ export interface ImportSpec {
   exportedAs?: string[];
 }
 
-/** An import between two of the repo's files. */
+/** An import between two of the repo's files, or a link: `file` when `from` names `to` by its path, `route` when `from` calls the URL route handler `to` serves. */
 export interface ImportEdge extends Omit<ImportSpec, "specifier"> {
   from: string;
   to: string;
+  link?: "file" | "route";
 }
+
+/** The files code names by path that the graph links to, unless gate.relatedTest.linked says otherwise. */
+export const DEFAULT_LINKED = ["**/*.sql"];
 
 export interface ImportGraph {
   files: Set<string>;
@@ -38,33 +44,130 @@ export function codeFiles(root: string): string[] {
   return repoFiles(root).filter(isCode);
 }
 
-/** Reads and resolves every import in `files`; a specifier that resolves outside them, such as a package, is dropped. */
-export function buildImportGraph(root: string, files: string[] = codeFiles(root)): ImportGraph {
-  const graph: ImportGraph = { files: new Set(files), imports: new Map(), importers: new Map(), edges: 0 };
-  const resolve = resolverFor(root, graph.files);
+/**
+ * Reads and resolves every import in the repo's code files; a specifier that resolves outside them, such as a package,
+ * is dropped. Each string a code file holds that names one of the `linked` files, or the URL of one of its route
+ * handlers, becomes a link to it.
+ */
+export function buildImportGraph(root: string, linked: string[] = DEFAULT_LINKED): ImportGraph {
+  const all = repoFiles(root);
+  const files = all.filter(isCode);
+  const linkedFiles = all.filter((f) => !isCode(f) && linked.some((g) => path.matchesGlob(f, g)));
+  const graph: ImportGraph = { files: new Set([...files, ...linkedFiles]), imports: new Map(), importers: new Map(), edges: 0 };
+  const resolve = resolverFor(root, new Set(files));
+  const named = fileNamer(linkedFiles);
+  const handlers = routeHandlers(files);
+  const add = (edge: ImportEdge) => {
+    const into = graph.importers.get(edge.to) ?? [];
+    into.push(edge);
+    graph.importers.set(edge.to, into);
+  };
   for (const from of files) {
+    const text = fs.readFileSync(path.join(root, from), "utf8");
     const out: ImportEdge[] = [];
-    for (const { specifier, ...spec } of scanImports(fs.readFileSync(path.join(root, from), "utf8"))) {
+    for (const { specifier, ...spec } of scanImports(text)) {
       const to = resolve(from, specifier);
       if (!to || to === from) continue;
       const edge = { from, to, ...spec };
       out.push(edge);
-      const into = graph.importers.get(to) ?? [];
-      into.push(edge);
-      graph.importers.set(to, into);
+      add(edge);
     }
     graph.imports.set(from, out);
     graph.edges += out.length;
+    const links = new Map<string, "file" | "route">();
+    for (const literal of stringLiterals(text)) {
+      for (const to of named(from, literal)) links.set(to, "file");
+      for (const to of handlers(literal)) if (to !== from) links.set(to, "route");
+    }
+    for (const [to, link] of links) add({ from, to, names: "*", typeOnly: false, reexport: false, link });
   }
   return graph;
+}
+
+/** Every string a source holds, quoted or a template, with each template substitution read as `${}`. */
+export function stringLiterals(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/(["'])((?:\\.|(?!\1)[^\\\n])*)\1|`((?:\\.|\$\{[^}]*\}|[^`\\])*)`/g)) {
+    out.push(m[3] !== undefined ? m[3].replace(/\$\{[^}]*\}/g, "${}") : m[2]);
+  }
+  return out;
+}
+
+/** Finds the linked files a string names: by its whole path, by a tail of it, or relative to the naming file. */
+function fileNamer(linkedFiles: string[]): (from: string, literal: string) => string[] {
+  const byName = new Map<string, string[]>();
+  for (const f of linkedFiles) byName.set(path.posix.basename(f), [...(byName.get(path.posix.basename(f)) ?? []), f]);
+  return (from, literal) => {
+    if (literal.includes("${}")) return [];
+    const candidates = byName.get(path.posix.basename(literal)) ?? [];
+    if (!candidates.length) return [];
+    const bare = literal.replace(/^\.?\//, "");
+    const relative = path.posix.join(path.posix.dirname(from), literal);
+    return candidates.filter((f) => f === relative || f === bare || f.endsWith(`/${bare}`));
+  };
+}
+
+const ROUTE_HANDLER = /^(?:src\/)?(?:app\/(?:(.*)\/)?route|pages\/(api(?:\/.*)?))\.[cm]?[jt]sx?$/;
+
+/** Whether a file is a Next.js route handler, which serves a URL and renders no screen. */
+export const isRouteHandler = (file: string): boolean => handlerSegments(file) !== null;
+
+/** The URL a route handler file serves, by Next.js's rules, as its path segments; null for any other file. */
+function handlerSegments(file: string): string[] | null {
+  const m = ROUTE_HANDLER.exec(file);
+  if (!m) return null;
+  const segments = (m[1] ?? m[2] ?? "").split("/").filter((s) => s && !/^\(.*\)$/.test(s) && !s.startsWith("@"));
+  if (m[2] && segments[segments.length - 1] === "index") segments.pop();
+  return segments.some((s) => s.startsWith("_")) ? null : segments;
+}
+
+/**
+ * Finds the route handler a string calls: a path starting with `/`, its query and hash left off, whose segments fit a
+ * handler's, a template substitution fitting only a dynamic segment. The handler with the most literal segments wins,
+ * as Next.js routes it.
+ */
+function routeHandlers(files: string[]): (literal: string) => string[] {
+  const handlers = files.flatMap((file) => {
+    const segments = handlerSegments(file);
+    return segments ? [{ file, segments }] : [];
+  });
+  return (literal) => {
+    if (!handlers.length || !/^(?:\$\{\})?\/[^\s]*$/.test(literal)) return [];
+    const wanted = literal.replace(/^\$\{\}/, "").split(/[?#]/)[0].split("/").filter(Boolean);
+    let best = -1;
+    let found: string[] = [];
+    for (const h of handlers) {
+      const score = fitScore(wanted, h.segments);
+      if (score === null || score < best) continue;
+      if (score > best) found = [];
+      best = score;
+      found.push(h.file);
+    }
+    return found;
+  };
+}
+
+/** How many literal segments a called path shares with a handler's when it fits, or null when it does not. */
+function fitScore(wanted: string[], segments: string[]): number | null {
+  let score = 0;
+  for (let i = 0; i < segments.length; i++) {
+    const s = segments[i];
+    if (/^\[\[?\.\.\./.test(s)) return wanted.length >= i + (s.startsWith("[[") ? 0 : 1) ? score : null;
+    const w = wanted[i];
+    if (w === undefined) return null;
+    if (/^\[.+\]$/.test(s)) continue;
+    if (w !== s) return null;
+    score++;
+  }
+  return wanted.length === segments.length ? score : null;
 }
 
 const graphs = new WeakMap<Change, ImportGraph>();
 
 /** The import graph of the checkout as this change leaves it, built once for every step that reads the change. */
-export function changeGraph(checkout: string, change: Change): ImportGraph {
+export function changeGraph(checkout: string, change: Change, linked: string[] = DEFAULT_LINKED): ImportGraph {
   let graph = graphs.get(change);
-  if (!graph) graphs.set(change, (graph = buildImportGraph(checkout)));
+  if (!graph) graphs.set(change, (graph = buildImportGraph(checkout, linked)));
   return graph;
 }
 
@@ -75,16 +178,18 @@ export function importsOf(graph: ImportGraph, file: string): ImportEdge[] {
 
 /**
  * Every file that imports `file`, directly or through others, with the fewest imports between them (1 is direct).
- * `depth` bounds the chain; type-only imports are followed only when `types` is set, since they run nothing.
+ * `depth` bounds the chain; type-only imports are followed only when `types` is set, since they run nothing, and links
+ * only when `links` is set, since no test runner follows them; "file" follows only links to files named by path.
  */
-export function importersOf(graph: ImportGraph, file: string, { depth = Infinity, types = false } = {}): Map<string, number> {
+export function importersOf(graph: ImportGraph, file: string, { depth = Infinity, types = false, links = false }: { depth?: number; types?: boolean; links?: boolean | "file" } = {}): Map<string, number> {
   const found = new Map<string, number>();
   let frontier = [file];
   for (let d = 1; d <= depth && frontier.length; d++) {
     const next: string[] = [];
     for (const target of frontier) {
       for (const edge of graph.importers.get(target) ?? []) {
-        if ((edge.typeOnly && !types) || edge.from === file || found.has(edge.from)) continue;
+        const follows = !edge.link || links === true || links === edge.link;
+        if ((edge.typeOnly && !types) || !follows || edge.from === file || found.has(edge.from)) continue;
         found.set(edge.from, d);
         next.push(edge.from);
       }

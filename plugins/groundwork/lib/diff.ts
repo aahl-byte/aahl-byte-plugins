@@ -48,10 +48,13 @@ export function addedLines(checkout: string, base: string, files?: string[]): Ad
   return readChange(checkout, base, { files }).added;
 }
 
-/** Every file in the checkout that git tracks or would track. */
+/** groundwork's build cache in the repo's tree, which holds copies of the repo's code and is never part of it. */
+const BUILD_CACHE_DIR = ".groundwork/cache/";
+
+/** Every file in the checkout that git tracks or would track, the build cache left out even where .gitignore misses it. */
 export function repoFiles(checkout: string): string[] {
   const tracked = (git(checkout, ["ls-files"]) ?? "").split("\n");
-  return [...new Set([...tracked, ...untrackedFiles(checkout)])].filter((f) => f && fs.existsSync(path.join(checkout, f)));
+  return [...new Set([...tracked, ...untrackedFiles(checkout)])].filter((f) => f && !f.startsWith(BUILD_CACHE_DIR) && fs.existsSync(path.join(checkout, f)));
 }
 
 /** Every line of a file in the checkout, as added lines. */

@@ -198,7 +198,8 @@ export interface Config {
     /** globs naming the unit test files, and the argv that runs the test files appended to it */
     redGreen?: { tests?: string[]; command?: string[] };
     /** which changed files need a test, what counts as one, and which e2e specs cover each route */
-    relatedTest?: { sources?: string[]; tests?: string[]; depth?: number; routes?: Record<string, string[]> };
+    /** linked: the files code names by path, such as SQL, that the graph follows to the code loading them; every .sql file by default */
+    relatedTest?: { sources?: string[]; tests?: string[]; depth?: number; routes?: Record<string, string[]>; linked?: string[] };
     /** which screens' specs the e2e step runs for a changed file: the nearest routes rendering it (the default), or all */
     e2eReach?: "nearest" | "all";
     /** how many callers of each export whose signature changed must be in tests that ran */

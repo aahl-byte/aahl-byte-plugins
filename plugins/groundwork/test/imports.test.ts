@@ -120,3 +120,27 @@ test("importers are found directly and transitively, bounded by depth, with type
   assert.deepEqual(ofDb({ depth: 2 }), { "lib/repo.ts": 1, "app/page.tsx": 2 });
   assert.deepEqual(ofDb({ depth: 1, types: true }), { "lib/repo.ts": 1, "lib/types.ts": 1 });
 });
+
+test("links reach a SQL file from the code naming its path, and an API route from the code calling its URL, followed only on request", () => {
+  const repo = repoWith({
+    "app/api/sr/[sr_id]/booking/save_booking.sql": "update booking set resource_id = $1;\n",
+    "app/api/sr/[sr_id]/booking/config.ts": "export const sqlPath = 'sr/[sr_id]/booking/save_booking.sql';\n",
+    "app/api/sr/[sr_id]/booking/route.ts": 'import { sqlPath } from "./config";\nexport async function PATCH() { return sqlPath; }\n',
+    "app/api/sr/callback/route.ts": "export async function POST() {}\n",
+    "app/api/sr/[sr_id]/route.ts": "export async function GET() {}\n",
+    "components/BookingModal.tsx": "export const save = (id: string) => fetch(`/api/sr/${id}/booking?via=modal`, { method: 'PATCH' });\n",
+    "components/Callbacks.tsx": "export const assign = () => fetch('/api/sr/callback');\n",
+    "app/sr/[sr_id]/info/page.tsx": 'import { save } from "../../../../components/BookingModal";\nexport default function Page() { return save; }\n',
+  });
+  const graph = buildImportGraph(repo);
+  const of = (file: string, opts = {}) => Object.fromEntries(importersOf(graph, file, opts));
+  assert.deepEqual(of("app/api/sr/[sr_id]/booking/save_booking.sql"), {}, "a link is no import");
+  assert.deepEqual(of("app/api/sr/[sr_id]/booking/save_booking.sql", { links: true }), {
+    "app/api/sr/[sr_id]/booking/config.ts": 1,
+    "app/api/sr/[sr_id]/booking/route.ts": 2,
+    "components/BookingModal.tsx": 3,
+    "app/sr/[sr_id]/info/page.tsx": 4,
+  });
+  assert.deepEqual(of("app/api/sr/callback/route.ts", { links: true }), { "components/Callbacks.tsx": 1 }, "a literal segment beats a dynamic one");
+  assert.deepEqual(of("app/api/sr/[sr_id]/route.ts", { links: true }), {});
+});

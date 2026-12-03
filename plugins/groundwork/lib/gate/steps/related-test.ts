@@ -1,9 +1,10 @@
 // The relatedTest step: each changed source file needs a unit test that imports it, or a route that renders it
-// mapped to an e2e spec.
+// mapped to an e2e spec. A linked file, such as SQL, counts as imported by the code naming its path, and an API route
+// as imported by the code calling its URL, so a query reaches the screens that call its route.
 import fs from "node:fs";
 import path from "node:path";
 import type { Failure } from "../check.ts";
-import { changeGraph, importersOf, isCode } from "../imports.ts";
+import { DEFAULT_LINKED, changeGraph, importersOf, isCode, isRouteHandler } from "../imports.ts";
 import { fileMatcher, testGlobs } from "../test-files.ts";
 import { isTypeOnly } from "../exports.ts";
 import type { ChangeStep } from "./index.ts";
@@ -36,23 +37,30 @@ export const relatedTest: ChangeStep = async ({ checkout, cfg, change }) => {
   const isTest = fileMatcher(testGlobs(cfg));
   const isSource = fileMatcher(settings.sources ?? DEFAULT_SOURCES);
   const isRunnerConfig = fileMatcher(RUNNER_CONFIGS);
-  const code = change.files.filter((f) => isCode(f) && isSource(f) && !isTest(f) && fs.existsSync(path.join(checkout, f)));
+  const isLinked = fileMatcher(settings.linked ?? DEFAULT_LINKED);
+  const code = change.files.filter((f) => (isCode(f) || isLinked(f)) && isSource(f) && !isTest(f) && fs.existsSync(path.join(checkout, f)));
   // No runtime test can prove a runner's config or a module of types alone; running the tests and typecheck do.
-  const unprovable = code.filter((f) => isRunnerConfig(f) || isTypeOnly(fs.readFileSync(path.join(checkout, f), "utf8"), f));
-  const sources = code.filter((f) => !unprovable.includes(f));
-  if (!sources.length) return { skipped: unprovable.length ? `no runtime test proves ${unprovable.join(", ")}: runner configs and type-only modules are proven by running the tests and by typecheck` : "no changed source file" };
-  const graph = changeGraph(checkout, change);
+  const unprovable = code.filter((f) => isCode(f) && (isRunnerConfig(f) || isTypeOnly(fs.readFileSync(path.join(checkout, f), "utf8"), f)));
+  const graph = changeGraph(checkout, change, settings.linked);
+  // A linked file no code names by path, such as SQL loaded from a computed path, has nothing to tie it to a test.
+  const unnamed = code.filter((f) => !isCode(f) && !graph.importers.get(f)?.some((e) => e.link === "file"));
+  const sources = code.filter((f) => !unprovable.includes(f) && !unnamed.includes(f));
+  if (!sources.length) {
+    if (unprovable.length) return { skipped: `no runtime test proves ${unprovable.join(", ")}: runner configs and type-only modules are proven by running the tests and by typecheck` };
+    return { skipped: unnamed.length ? `no code names ${unnamed.join(", ")} by its path, so nothing ties it to a test` : "no changed source file" };
+  }
   const depth = settings.depth ?? DEFAULT_DEPTH;
   const mappingsOf = routeMappings(settings.routes ?? {}, [...graph.files]);
   const failures: Failure[] = [];
   for (const file of sources) {
-    const importers = importersOf(graph, file);
-    const unitTested = [...importers].some(([importer, d]) => d <= depth && isTest(importer));
+    // A unit test runs the code loading a linked file, but never the route a component calls: it stubs the request.
+    const loaded = importersOf(graph, file, { depth, links: "file" });
+    const unitTested = [...loaded].some(([importer]) => isTest(importer));
     if (unitTested) continue;
-    const routes = routesReaching(file, importers);
+    const routes = routesReaching(file, importersOf(graph, file, { links: true }));
     const e2eTested = routes.some((r) => mappingsOf(r.route).some((m) => m.specs.length));
     if (e2eTested) continue;
-    failures.push(missingTest(file, depth, routes, mappingsOf));
+    failures.push(missingTest(file, depth, routes, mappingsOf, isCode(file) ? null : nearest(loaded)));
   }
   return failures;
 };
@@ -68,13 +76,15 @@ export function specsReached(checkout: string, cfg: Config, change: Change): str
   const isSpec = (f: string) => f.startsWith(`${specDir}/`) && /\.spec\.[cm]?[jt]sx?$/.test(f);
   const out = new Set(change.files.filter((f) => isSpec(f) && fs.existsSync(path.join(checkout, f))));
   const isTest = fileMatcher(testGlobs(cfg));
-  const code = change.files.filter((f) => isCode(f) && !isTest(f) && fs.existsSync(path.join(checkout, f)));
+  const isLinked = fileMatcher(cfg.gate?.relatedTest?.linked ?? DEFAULT_LINKED);
+  const code = change.files.filter((f) => (isCode(f) || isLinked(f)) && !isTest(f) && fs.existsSync(path.join(checkout, f)));
   if (code.length) {
-    const graph = changeGraph(checkout, change);
+    const graph = changeGraph(checkout, change, cfg.gate?.relatedTest?.linked);
     const mappingsOf = routeMappings(cfg.gate?.relatedTest?.routes ?? {}, [...graph.files]);
     const all = cfg.gate?.e2eReach === "all";
     for (const file of code) {
-      const routes = routesReaching(file, importersOf(graph, file));
+      // Screens only: an API route renders nothing, so the screens calling it stand for it.
+      const routes = routesReaching(file, importersOf(graph, file, { links: true })).filter((r) => !isRouteHandler(r.file));
       const nearest = all ? routes : routes.filter((r) => r.distance === routes[0]?.distance);
       for (const r of nearest) for (const m of mappingsOf(r.route)) for (const s of m.specs) out.add(s);
     }
@@ -139,26 +149,35 @@ function segmentFits(segment: string, pattern: string): boolean {
   return new RegExp(`^${re}$`).test(segment);
 }
 
-/** The failure for an untested file, naming the test to add and the route mapping that would also satisfy it. */
-function missingTest(file: string, depth: number, routes: ReachedRoute[], mappingsOf: (route: string) => RouteMapping[]): Failure {
-  const test = testBeside(file);
+/** The code file loading a linked file most directly, which a unit test imports to run it. */
+function nearest(loaded: Map<string, number>): string | null {
+  return [...loaded].filter(([f]) => isCode(f)).sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
+}
+
+/**
+ * The failure for an untested file, naming the test to add and the route mapping that would also satisfy it. A linked
+ * file's test imports `loader`, the code that loads it.
+ */
+function missingTest(file: string, depth: number, routes: ReachedRoute[], mappingsOf: (route: string) => RouteMapping[], loader: string | null = null): Failure {
+  const target = loader ?? file;
+  const test = `${testBeside(target)} that imports ${target}${loader ? ", which loads it" : ""}`;
   const within = depth === 1 ? "directly" : `within ${depth} imports`;
   const failure = { rule: "relatedTest", file };
-  if (!routes.length) return { ...failure, message: `no test imports ${file} ${within}, and no Next.js route renders it`, fix: `add ${test} that imports ${file}` };
+  if (!routes.length) return { ...failure, message: `no test imports ${file} ${within}, and no Next.js route renders it`, fix: `add ${test}` };
   const emptyMapping = routes.flatMap((r) => mappingsOf(r.route).map((m) => ({ route: r.route, ...m }))).find((m) => !m.specs.length);
   if (emptyMapping) {
     return {
       ...failure,
       message: `no test imports ${file} ${within}; its route ${emptyMapping.route} maps to ${emptyMapping.globs.join(", ")} in gate.relatedTest.routes, which matches no spec file`,
-      fix: `add ${test} that imports ${file}, or point gate.relatedTest.routes["${emptyMapping.pattern}"] at the spec that covers ${emptyMapping.route}`,
+      fix: `add ${test}, or point gate.relatedTest.routes["${emptyMapping.pattern}"] at the spec that covers ${emptyMapping.route}`,
     };
   }
   const named = routes.slice(0, ROUTES_NAMED).map((r) => r.route);
   const more = routes.length > ROUTES_NAMED ? ` and ${routes.length - ROUTES_NAMED} more` : "";
   return {
     ...failure,
-    message: `no test imports ${file} ${within}, and none of the routes importing it (${named.join(", ")}${more}) maps to an e2e spec in gate.relatedTest.routes`,
-    fix: `add ${test} that imports ${file}, or map ${named[0]} in gate.relatedTest.routes to the e2e spec that covers it`,
+    message: `no test imports ${file} ${within}, and none of the routes reaching it (${named.join(", ")}${more}) maps to an e2e spec in gate.relatedTest.routes`,
+    fix: `add ${test}, or map ${named[0]} in gate.relatedTest.routes to the e2e spec that covers it`,
   };
 }
 
