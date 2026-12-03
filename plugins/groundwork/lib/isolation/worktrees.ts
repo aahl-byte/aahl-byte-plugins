@@ -42,11 +42,9 @@ export async function createTree(place: Place, name: string, opts: NewOptions = 
   try {
     const quiet = opts.quiet ?? false;
     copyFiles(place, at, quiet);
-    if (wt.sharedDeps) {
-      const linked = linkDeps(place, at, place.cfg.commands!.install!, quiet);
-      if (!linked && !quiet) console.error(`wt: ${name} has no lockfile; node_modules not linked`);
-    }
-    const lease = { name, base, created: new Date().toISOString() };
+    const deps = wt.sharedDeps ? linkDeps(place, at, place.cfg.commands!.install!, quiet) : null;
+    if (wt.sharedDeps && !deps && !quiet) console.error(`wt: ${name} has no lockfile; node_modules not linked`);
+    const lease = { name, base, created: new Date().toISOString(), ...(deps ? { deps } : {}) };
     let port: number | null = null;
     if (wt.ports) port = await leasePort(place, wt.ports, at, lease);
     else writeLease(at, { ...lease, port: null });

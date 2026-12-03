@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { git, workingTreeId } from "../checkout.ts";
 import { storePath } from "../store.ts";
+import { syncCheckoutDeps } from "../isolation/deps.ts";
 import { tail } from "../rh.ts";
 import { sampleCpu } from "./cpu.ts";
 import { TIMELINE_ENV, readTimeline, recordSpan, type Span } from "./timeline.ts";
@@ -142,6 +143,7 @@ export async function runSuite(
   const slot = suite === "e2e" && !exclusive ? "e2e" : undefined;
   const argv = underLock(HEAVY, full, { shared: !exclusive, polite, slot, timeoutSec: timeoutSec(cfg, suite) });
   if (!junit) throw new Error(`tests.suites.${suite}.junit is not set; name the JUnit report the suite writes`);
+  await syncCheckoutDeps(checkout);
 
   const tree = workingTreeId(checkout);
   const report = path.join(checkout, junit);

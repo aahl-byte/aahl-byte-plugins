@@ -25,6 +25,8 @@ export interface Lease {
   base: string;
   port: number | null;
   created: string;
+  /** the lockfile key node_modules were last linked for, with sharedDeps */
+  deps?: string;
 }
 
 /** A worktree git has registered in the place's folder. */

@@ -1,5 +1,8 @@
 // groundwork wt: a ready-to-run worktree per agent - new, list, rm, gc and port.
+import path from "node:path";
 import { parseArgs } from "node:util";
+import { git } from "../checkout.ts";
+import { syncDeps } from "./deps.ts";
 import { listTrees, placeOf, Refusal, type Place } from "./place.ts";
 import { createTree, gc, removeTarget, treeState } from "./worktrees.ts";
 
@@ -21,6 +24,11 @@ const HELP = `groundwork wt: a ready-to-run worktree per agent, removed once its
       (merged into a mergeTargets entry, or idle idleDays). Never touches dirty or unpushed
       work, a locked tree, or a tree a process has its cwd in. Also removes stray folders and
       deps caches no live tree uses.
+  groundwork wt deps [<name|path>] [--quiet]
+      Relink the worktree's node_modules from the shared cache when its lockfile changed since
+      they were linked, as after a merge or rebase; the cache for a new lockfile is built first.
+      Defaults to the worktree holding the current directory. Prints current, relinked, or
+      unmanaged for a tree groundwork did not link. gate check and tests run do this first.
   groundwork wt port <name> [--json]
       The worktree's leased port; the block is that port and the next step-1.
 
@@ -68,6 +76,7 @@ export async function wtCommand(argv: string[]): Promise<number> {
     if (sub === "list") return list(ctx);
     if (sub === "rm") return rm(ctx);
     if (sub === "gc") return await collect(ctx);
+    if (sub === "deps") return await deps(ctx);
     return port(ctx);
   } catch (e) {
     console.error(`groundwork wt ${sub}: ${(e as Error).message}`);
@@ -78,9 +87,10 @@ export async function wtCommand(argv: string[]): Promise<number> {
 /** Why the arguments don't fit the subcommand, or null when they do. */
 function badUsage(sub: string, values: Values, rest: string[]): string | null {
   const needsTarget: Record<string, string> = { new: "<name>", rm: "<name|path>", port: "<name>" };
-  if (!["new", "list", "rm", "gc", "port"].includes(sub)) return `unknown command ${sub}`;
+  if (!["new", "list", "rm", "gc", "port", "deps"].includes(sub)) return `unknown command ${sub}`;
   if (needsTarget[sub] && rest.length !== 1) return `takes one ${needsTarget[sub]}`;
-  if (!needsTarget[sub] && rest.length) return `takes no ${rest.join(" ")}`;
+  if (sub === "deps" && rest.length > 1) return "takes at most one <name|path>";
+  if (!needsTarget[sub] && sub !== "deps" && rest.length) return `takes no ${rest.join(" ")}`;
   if (values.detach && values.branch) return "--detach and --branch both name what HEAD is; pass one";
   if (values["idle-days"] !== undefined && !(Number(values["idle-days"]) >= 0)) return "--idle-days takes a number of days";
   return null;
@@ -145,6 +155,15 @@ async function collect({ place, values }: Ctx): Promise<number> {
   for (const name of report.strayFolders) console.log(`wt gc: ${verb} unregistered folder ${name}`);
   for (const key of report.depsCaches) console.log(`wt gc: ${verb} deps cache ${key}`);
   for (const k of report.kept) console.error(`wt gc: kept ${k.name}: ${k.why}; push it, or groundwork wt rm ${k.name} --force`);
+  return 0;
+}
+
+async function deps({ place, values, rest }: Ctx): Promise<number> {
+  const target = rest[0] ?? git(process.cwd(), ["rev-parse", "--show-toplevel"]);
+  const tree = target && listTrees(place).find((t) => t.name === target || t.path === path.resolve(target));
+  if (!tree) throw new Refusal(`${target ?? process.cwd()} is not a worktree of ${place.checkout}; groundwork wt list shows them`);
+  const done = await syncDeps(place, tree.path, values.quiet === true);
+  if (!values.quiet) console.log(`wt deps: ${tree.name} ${done}`);
   return 0;
 }
 

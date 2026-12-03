@@ -15,6 +15,7 @@ import { blocks, describe, filesCommand, overSoftBudget, runSuite, suiteFix, ver
 import { specsReached } from "./steps/related-test.ts";
 import { observeOverBudget } from "../tests/observe.ts";
 import { HEAVY, underLock } from "../lock.ts";
+import { syncCheckoutDeps } from "../isolation/deps.ts";
 import type { CommandName, Config, GateStep, SuiteName } from "../types.ts";
 
 /** Raised when a field of the report changes meaning or goes away; added fields keep it. */
@@ -98,6 +99,7 @@ export function defaultSteps(cfg: Config): GateStep[] {
  * a step that may rebuild the build starts once typecheck is done.
  */
 export async function runCheck(checkout: string, cfg: Config, opts: CheckOptions): Promise<CheckReport> {
+  await syncCheckoutDeps(checkout);
   const change = readChange(checkout, opts.base, { files: opts.files, staged: opts.staged });
   const registry = opts.steps.some((s) => s === "rules" || s === "ratchet") ? await loadRules(checkout) : null;
   const results = new Map<GateStep, StepResult>();

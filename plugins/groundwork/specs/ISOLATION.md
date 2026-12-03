@@ -22,6 +22,12 @@ tags: [worktrees]
     by `commands.install` in a folder holding only the manifest, the lockfile and the registry config
     (`.npmrc`, `.yarnrc`, `.yarnrc.yml`). An install the registry refuses names the token the
     registry config reads and this environment lacks.
+  - The lease records the lockfile hash node_modules were linked for. When a merge or rebase
+    changes the lockfile, `groundwork wt deps [<name|path>]` relinks from the cache for the new
+    hash, building it first; `groundwork check` and every suite run do this before they start. A
+    tree whose lease has no hash is relinked once. A run that changes a tree's lockfile outside
+    groundwork, such as a pipeline merging its base in, calls `wt deps` after, since the repo's own
+    git hooks run the tests without groundwork.
   - The lease is taken under a lock and recorded as `wt.json` in the worktree's git dir, so it never
     shows as untracked. With no `ports` config there are no ports.
   - A `new` that fails after git made the tree removes the tree, and the branch if it made it.

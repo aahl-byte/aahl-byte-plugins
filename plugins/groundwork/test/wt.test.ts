@@ -7,6 +7,7 @@ import path from "node:path";
 import { gcInBackground, worktreeCreateHook, worktreeRemoveHook } from "../lib/isolation/hooks.ts";
 import { gitDirOf, listTrees, placeOf, readLease, Refusal } from "../lib/isolation/place.ts";
 import { createTree, gc, removeTarget, treeState } from "../lib/isolation/worktrees.ts";
+import { runCheck } from "../lib/gate/check.ts";
 import type { Config } from "../lib/types.ts";
 import { PLUGIN, linkProject, tmpDir } from "./helpers.ts";
 
@@ -217,6 +218,56 @@ test("sharedDeps builds one cache per lockfile with commands.install, hard-links
   const noInstall = repoWith({ worktrees: { sharedDeps: true } });
   await assert.rejects(createTree(placeOf(noInstall), "x", { quiet: true }), /sharedDeps needs commands.install/);
   assert.equal(fs.existsSync(path.join(noInstall, ".claude/worktrees/x")), false);
+});
+
+test("after the tree's lockfile changes, wt deps relinks node_modules from the cache for the new lockfile, and leaves a current tree alone", async () => {
+  const root = tmpDir();
+  const runs = path.join(root, "installs.log");
+  const install = [process.execPath, "-e", `const fs=require("fs");const lock=fs.readFileSync("package-lock.json","utf8");fs.appendFileSync(${JSON.stringify(runs)},lock+"\\n");fs.mkdirSync("node_modules/fake",{recursive:true});fs.writeFileSync("node_modules/fake/lock",lock)`];
+  const repo = repoWith({ commands: { install }, worktrees: { sharedDeps: true } }, { "package.json": "{}", "package-lock.json": '{"v":1}' });
+  const tree = await createTree(placeOf(repo), "a", { quiet: true });
+  const deps = (...args: string[]) => spawnSync(process.execPath, [path.join(PLUGIN, "bin/groundwork.mjs"), "wt", "deps", ...args], { cwd: tree.path, encoding: "utf8" });
+
+  const current = deps();
+  assert.equal(current.status, 0, current.stderr);
+  assert.match(current.stdout, /current/);
+
+  write(tree.path, "package-lock.json", '{"v":2}');
+  git(tree.path, "commit", "-qam", "a merge brings a new lockfile");
+  const relinked = deps();
+  assert.equal(relinked.status, 0, relinked.stderr);
+  assert.match(relinked.stdout, /relinked/);
+  assert.equal(fs.readFileSync(path.join(tree.path, "node_modules/fake/lock"), "utf8"), '{"v":2}');
+  assert.equal(git(tree.path, "status", "--porcelain"), "", "relinking leaves the tree clean");
+
+  assert.match(deps("a").stdout, /current/, "named from anywhere in the repo");
+  assert.deepEqual(fs.readFileSync(runs, "utf8").trim().split("\n"), ['{"v":1}', '{"v":2}'], "one install per lockfile");
+});
+
+test("a gate check in a tree whose lockfile changed relinks its node_modules before any step runs", async () => {
+  const install = [process.execPath, "-e", `const fs=require("fs");fs.mkdirSync("node_modules/fake",{recursive:true});fs.writeFileSync("node_modules/fake/lock",fs.readFileSync("package-lock.json"))`];
+  const cfg: Config = { commands: { install }, worktrees: { sharedDeps: true } };
+  const repo = repoWith(cfg, { "package.json": "{}", "package-lock.json": '{"v":1}' });
+  const tree = await createTree(placeOf(repo), "a", { quiet: true });
+  write(tree.path, "package-lock.json", '{"v":2}');
+  git(tree.path, "commit", "-qam", "a merge brings a new lockfile");
+
+  await runCheck(tree.path, cfg, { base: "main", baseRef: "main", steps: [], output: "stderr" });
+  assert.equal(fs.readFileSync(path.join(tree.path, "node_modules/fake/lock"), "utf8"), '{"v":2}');
+});
+
+test("wt deps relinks a sharedDeps tree whose lease predates the deps record", async () => {
+  const install = [process.execPath, "-e", `const fs=require("fs");fs.mkdirSync("node_modules/fake",{recursive:true});fs.writeFileSync("node_modules/fake/lock",fs.readFileSync("package-lock.json"))`];
+  const repo = repoWith({ commands: { install }, worktrees: { sharedDeps: true } }, { "package.json": "{}", "package-lock.json": '{"v":1}' });
+  const tree = await createTree(placeOf(repo), "a", { quiet: true });
+  const { deps: _, ...legacy } = readLease(tree.path)!;
+  fs.writeFileSync(path.join(gitDirOf(tree.path)!, "wt.json"), JSON.stringify(legacy));
+  fs.rmSync(path.join(tree.path, "node_modules"), { recursive: true });
+
+  const r = spawnSync(process.execPath, [path.join(PLUGIN, "bin/groundwork.mjs"), "wt", "deps"], { cwd: tree.path, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(fs.readFileSync(path.join(tree.path, "node_modules/fake/lock"), "utf8"), '{"v":1}');
+  assert.match(spawnSync(process.execPath, [path.join(PLUGIN, "bin/groundwork.mjs"), "wt", "deps"], { cwd: tree.path, encoding: "utf8" }).stdout, /current/);
 });
 
 test("the CLI prints the new path last, --json the tree, and exits 1 on a refusal and 2 on bad arguments", () => {
