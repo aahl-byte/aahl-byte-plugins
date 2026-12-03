@@ -53,7 +53,11 @@ JUnit report. Records go to the project store's `timings/<suite>.jsonl`, so ever
 worktree's runs land in one place: when, the branch and commit, wall time, test and failure counts,
 and the ten slowest tests.
 
-`tests build` hashes the tracked and changed files under `inputs`. A hit links the cached build in
+`tests build` hashes the tracked and changed files under `inputs`, with the env the build reads:
+`tests.build.env`, each of `tests.build.envFiles` (Next.js's `.env`, `.env.local`, `.env.production` and
+`.env.production.local` by default, read even when git ignores them, and their absence), and each process env
+value `tests.build.envVars` names (`NEXT_PUBLIC_*` by default), since a build bakes those in. Values enter the key as
+hashes. A hit links the cached build in
 the main checkout's `.groundwork/cache/builds/` (git-ignored) into `out`, which stays in the repo's
 tree so a built server still finds the repo's `node_modules` by walking up; a miss runs the command
 once and moves its output there.

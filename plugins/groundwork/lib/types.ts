@@ -140,7 +140,11 @@ export interface TestsConfig {
   /** timeoutSec: how long a run may take once it holds the lock before its whole process group is stopped */
   suites?: Partial<Record<SuiteName, { junit: string; budgetSec?: number; hardBudgetSec?: number; heavy?: boolean; files?: string[]; timeoutSec?: number }>>;
   /** unshared: entries of `out` each checkout keeps as its own rather than linking from the cache, ["cache"] by default */
-  build?: { command: string[]; out: string; inputs: string[]; env?: Record<string, string>; unshared?: string[] };
+  /**
+   * build: envFiles are the env files the build reads, git-ignored ones included (Next.js's production set by default);
+   * envVars are globs naming the process env values it bakes in (NEXT_PUBLIC_* by default). Both join the cache key.
+   */
+  build?: { command: string[]; out: string; inputs: string[]; env?: Record<string, string>; unshared?: string[]; envFiles?: string[]; envVars?: string[] };
   db?: {
     /** prints the lease as one JSON object; {pid} and {prepareKey} are filled in */
     acquire: string[];

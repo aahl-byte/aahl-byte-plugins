@@ -180,6 +180,38 @@ test("added lines are numbered as in the new file", () => {
   ]);
 });
 
+test("the build's key covers the env it reads: tests.build.env, git-ignored env files, and the NEXT_PUBLIC_ values it bakes in", () => {
+  const repo = gitRepo();
+  fs.appendFileSync(path.join(repo, ".gitignore"), ".env.local\n");
+  write(repo, "src/a.ts", "export const a = 1;");
+  const command = [process.execPath, "-e", `const fs=require("fs");fs.mkdirSync("dist");fs.writeFileSync("dist/out.txt",process.env.NEXT_PUBLIC_RVFIX_URL ?? "")`];
+  const build = { command, out: "dist", inputs: ["src"] };
+  const built = () => ensureBuild(repo, build);
+
+  const bare = built();
+  write(repo, ".env.local", "NEXT_PUBLIC_RVFIX_URL=https://rvfix.example\n");
+  const withEnvFile = built();
+  assert.equal(withEnvFile.hit, false, "an env file appearing changes the key, though git ignores it");
+  assert.notEqual(withEnvFile.fingerprint, bare.fingerprint);
+  write(repo, ".env.local", "NEXT_PUBLIC_RVFIX_URL=https://other.example\n");
+  assert.equal(built().hit, false, "so does its content changing");
+  assert.equal(built().hit, true);
+
+  assert.equal(ensureBuild(repo, { ...build, env: { DATABASE_URL: "postgres://x" } }).hit, false, "tests.build.env is in the key");
+  process.env.NEXT_PUBLIC_RVFIX_URL = "https://from-the-shell.example";
+  try {
+    assert.equal(built().hit, false, "a NEXT_PUBLIC_ value in the process env is in the key");
+  } finally {
+    delete process.env.NEXT_PUBLIC_RVFIX_URL;
+  }
+  process.env.UNRELATED_VALUE = "x";
+  try {
+    assert.equal(built().hit, true, "other process env is not");
+  } finally {
+    delete process.env.UNRELATED_VALUE;
+  }
+});
+
 test("the build is made once per fingerprint and linked into every checkout after", () => {
   const repo = gitRepo();
   write(repo, "src/a.ts", "export const a = 1;");

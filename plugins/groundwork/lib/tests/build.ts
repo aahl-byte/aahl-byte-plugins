@@ -20,8 +20,9 @@ export interface BuildResult {
 }
 
 /**
- * A hash of what the build reads: the command, and the content of every tracked or new file under
- * `inputs`, as the working tree has it. Env files git ignores are not inputs.
+ * A hash of what a command reads: the `salt`, such as the command itself, and the content of every tracked or new
+ * file under `inputs`, as the working tree has it. Files git ignores are not inputs; a build's env reaches its key
+ * through buildEnvSalt.
  */
 export function fingerprint(checkout: string, inputs: string[], salt: string[] = []): string {
   const h = crypto.createHash("sha256");
@@ -35,6 +36,32 @@ export function fingerprint(checkout: string, inputs: string[], salt: string[] =
     h.update(fs.readFileSync(abs));
   }
   return h.digest("hex").slice(0, 16);
+}
+
+/** The env files Next.js reads for a production build, which git usually ignores. */
+const DEFAULT_ENV_FILES = [".env", ".env.local", ".env.production", ".env.production.local"];
+
+/** The process env a build bakes into its output: Next.js inlines every NEXT_PUBLIC_ value. */
+const DEFAULT_ENV_VARS = ["NEXT_PUBLIC_*"];
+
+/**
+ * What a build reads from its environment, as key salt: tests.build.env, each env file's content or its absence, and
+ * the value of each env name the build bakes in. Values go in as hashes, so no secret is written down.
+ */
+export function buildEnvSalt(checkout: string, build: BuildConfig, env: NodeJS.ProcessEnv = process.env): string[] {
+  const hash = (data: string | Buffer) => crypto.createHash("sha256").update(data).digest("hex");
+  const runEnv: NodeJS.ProcessEnv = { ...env, ...build.env };
+  const files = (build.envFiles ?? DEFAULT_ENV_FILES).map((f) => {
+    const abs = path.join(checkout, f);
+    return `file ${f}=${fs.existsSync(abs) ? hash(fs.readFileSync(abs)) : "absent"}`;
+  });
+  const names = (build.envVars ?? DEFAULT_ENV_VARS).map((g) => new RegExp(`^${g.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*")}$`));
+  const vars = Object.keys(runEnv)
+    .filter((k) => names.some((n) => n.test(k)))
+    .sort()
+    .map((k) => `var ${k}=${hash(runEnv[k] ?? "")}`);
+  const own = Object.entries(build.env ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `env ${k}=${hash(v)}`);
+  return [...own, ...files, ...vars];
 }
 
 /**
@@ -66,7 +93,7 @@ export function ensureBuild(checkout: string, build: BuildConfig, log: (line: st
 }
 
 function buildOrLink(checkout: string, build: BuildConfig, log: (line: string) => void): BuildResult {
-  const fp = fingerprint(checkout, build.inputs, build.command);
+  const fp = fingerprint(checkout, build.inputs, [...build.command, ...buildEnvSalt(checkout, build)]);
   const main = mainCheckout(checkout);
   const cache = path.join(main, BUILD_CACHE);
   const dir = path.join(cache, fp);
