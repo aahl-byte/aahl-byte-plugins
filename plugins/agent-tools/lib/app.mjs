@@ -84,6 +84,7 @@ export async function ensureApp(ctx) {
 /**
  * Signs the browser session in, for an app that gates its pages: runs app.signIn.run once per app start against the
  * app on `port`, the way the repo's own e2e setup signs in, then loads the storage state it saved into the browser.
+ * The command gets SIGN_IN_EMAIL as app.signIn.email when that is set, the account the recipe signs in as.
  * Throws with the command's output when sign-in fails, so App_Open never hands back a signed-out page as if it worked.
  */
 export async function signIn(ctx, port) {
@@ -94,7 +95,7 @@ export async function signIn(ctx, port) {
   if (!running?.signedIn) {
     const [program, ...args] = need(signIn, "run").map((a) => a.replaceAll("{port}", port));
     const portEnv = ctx.config.e2e?.portEnv ?? "E2E_PORT";
-    const r = await ctx.run({ program, args, env: { ...(running?.env ?? {}), [portEnv]: port, APP_URL: `http://127.0.0.1:${port}` }, timeoutMs: 10 * 60 * 1000 });
+    const r = await ctx.run({ program, args, env: { ...(running?.env ?? {}), [portEnv]: port, APP_URL: `http://127.0.0.1:${port}`, ...(signIn.email ? { SIGN_IN_EMAIL: signIn.email } : {}) }, timeoutMs: 10 * 60 * 1000 });
     if (r.exit !== 0) throw new Error(`app.signIn.run (${[program, ...args].join(" ")}) exited ${r.exit}: ${`${r.stdout}\n${r.stderr}`.trim().split("\n").slice(-15).join("\n")}`);
     if (running) running.signedIn = true;
   }

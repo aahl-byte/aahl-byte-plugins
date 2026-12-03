@@ -117,7 +117,7 @@ An app that gates its pages behind a sign-in names how its own e2e setup signs i
 }
 ```
 
-Once per app start, App_Open runs `signIn.run` in the worktree against the running app, with the app's env, the port in `e2e.portEnv` (`E2E_PORT` by default) and `APP_URL`; the command signs in as the test user and saves Playwright storage state to `storageState`. Each App_Open then loads that state into the browser before opening the page, so the session lands signed in. A sign-in that fails ends App_Open with its output.
+Once per app start, App_Open runs `signIn.run` in the worktree against the running app, with the app's env, the port in `e2e.portEnv` (`E2E_PORT` by default) and `APP_URL`; the command signs in as the test user and saves Playwright storage state to `storageState`. A recipe signs in as the account in `SIGN_IN_EMAIL`, which App_Open sets to `signIn.email` when the block names one (and which devpipe's walk and handoff runner set to the QA account), and as its own test account when `SIGN_IN_EMAIL` is unset. Each App_Open then loads that state into the browser before opening the page, so the session lands signed in. A sign-in that fails ends App_Open with its output.
 
 An app whose test user starts bare on a clone, because the repo's tests want it that way, names SQL files that make it usable for a person looking at the app, such as copying a QA account's settings to the test user:
 

@@ -97,6 +97,20 @@ test("a gated app signs the browser in once per app start through the repo's own
   ]);
 });
 
+test("app.signIn.email reaches the sign-in command as SIGN_IN_EMAIL, and an app that names none leaves it unset", async () => {
+  const run = (email) => `require("fs").appendFileSync(process.cwd() + "/who.log", (process.env.SIGN_IN_EMAIL ?? "unset") + "\\n"); require("fs").writeFileSync("e2e-auth.json", "{}")`;
+  for (const email of ["qa@acme.test", undefined]) {
+    const port = await freePort();
+    const { ctx } = world(port);
+    ctx.config.app.signIn = { run: [process.execPath, "-e", run(email)], storageState: "e2e-auth.json", ...(email ? { email } : {}) };
+    const tools = new Map((await loadServer("dev")).map((t) => [t.name, t]));
+    const opened = await callTool(tools.get("App_Open"), {}, ctx);
+    assert.equal(opened.isError, false, opened.text);
+    await callTool(tools.get("App_Close"), {}, ctx);
+    assert.equal(fs.readFileSync(path.join(ctx.cwd, "who.log"), "utf8"), `${email ?? "unset"}\n`);
+  }
+});
+
 test("an app with app.seed seeds the session's clone with psql once, before it first starts on it", async () => {
   const port = await freePort();
   const { ctx } = world(port);
