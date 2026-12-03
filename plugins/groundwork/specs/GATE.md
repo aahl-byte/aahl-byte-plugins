@@ -95,7 +95,9 @@ tags: [gate]
   signature, and the untested callers.
 - Both steps read one import graph of the repo's code files, built once per check, from import,
   export-from, dynamic `import()` and `require` specifiers resolved through relative paths,
-  extensions, index files and the root tsconfig's `baseUrl` and `paths`.
+  extensions, index files and the root tsconfig's `baseUrl` and `paths`. A template specifier such
+  as `` `./notices/${name}` `` imports every code file below the folder its static text fixes that
+  the rest of the template fits; one with no fixed folder imports nothing.
 - **testTime** holds each change to the test time its own tests take: the new test files, and each
   test whose body the change edits (an added line between its line and the next test's, or its title
   in an added line when the runner records no line). Each test file belongs to one suite: the e2e
@@ -115,7 +117,8 @@ tags: [gate]
   change with it; a spec whose glob is broader never has to change, and a file no spec owns passes.
   No spec owns the files `gate.specOwner.exclude` names: by default the test files, the e2e specs, and
   `CLAUDE.md`, `AGENTS.md` and `README.md` at any depth, since changing them alters no behavior a spec
-  describes.
+  describes. `gate.specOwner.unowned` adds globs to those, such as content a documented workflow adds
+  without a spec change.
 - **Tags.** `--tags` names what kind of change this is, such as `refactor`, `foundation` or
   `test-only`, and `gate.exempt` maps each tag to the steps it skips; a skipped step passes and
   says `exempt: <tag>`. The steps computed from the change itself live one per file in

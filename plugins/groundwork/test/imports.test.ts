@@ -106,6 +106,26 @@ test("a config with paths and no baseUrl resolves its targets from its own folde
   assert.deepEqual(importsOf(buildImportGraph(repo), "src/a.ts").map((e) => e.to), ["src/b.ts"]);
 });
 
+test("a template import reaches every code file its static part can name, relative or through a tsconfig path", () => {
+  const repo = repoWith({
+    "tsconfig.json": '{ "compilerOptions": { "baseUrl": ".", "paths": { "@/*": ["./*"] } } }',
+    "lib/notices/a.ts": "export default 1;\n",
+    "lib/notices/deep/b.tsx": "export default 2;\n",
+    "lib/notices/c.sql": "select 1;\n",
+    "lib/other.ts": "export const o = 1;\n",
+    "lib/registry.test.ts": [
+      "const load = (file: string) => import(`./notices/${file}`);",
+      "const viaAlias = (file: string) => require(`@/lib/notices/${file}`);",
+      "const anything = (file: string) => import(`${file}`);",
+      "const text = `import(\\`./other\\`)`;",
+    ].join("\n"),
+  });
+  const graph = buildImportGraph(repo);
+  const reached = importsOf(graph, "lib/registry.test.ts").map((e) => `${e.to} ${e.names}`);
+  assert.deepEqual([...new Set(reached)].sort(), ["lib/notices/a.ts *", "lib/notices/deep/b.tsx *"]);
+  assert.deepEqual(Object.keys(Object.fromEntries(importersOf(graph, "lib/notices/a.ts"))), ["lib/registry.test.ts"]);
+});
+
 test("importers are found directly and transitively, bounded by depth, with type-only imports followed only on request", () => {
   const repo = repoWith({
     "lib/db.ts": "export const db = 1;\n",

@@ -196,8 +196,11 @@ export interface Config {
     hookBlocks?: number;
     /** the steps the Stop hook runs, when cheaper than gate.steps */
     hookSteps?: GateStep[];
-    /** the spec files the specOwner step reads, each owning the files its frontmatter `sources:` lists; exclude: files no spec owns */
-    specOwner?: { specs?: string[]; exclude?: string[] };
+    /**
+     * the spec files the specOwner step reads, each owning the files its frontmatter `sources:` lists; exclude: files
+     * no spec owns, in place of the defaults; unowned: more files no spec owns, beside exclude or the defaults
+     */
+    specOwner?: { specs?: string[]; exclude?: string[]; unowned?: string[] };
     /** a change tag, such as refactor, to the steps a change with that tag skips */
     exempt?: Record<string, GateStep[]>;
     /** globs naming the unit test files, and the argv that runs the test files appended to it */

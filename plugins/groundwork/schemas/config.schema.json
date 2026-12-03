@@ -522,7 +522,14 @@
               "items": {
                 "type": "string"
               },
-              "description": "globs of changed files no spec owns; by default the test files, the e2e specs, and CLAUDE.md, AGENTS.md and README.md at any depth"
+              "description": "globs of changed files no spec owns, in place of the defaults: the test files, the e2e specs, and CLAUDE.md, AGENTS.md and README.md at any depth"
+            },
+            "unowned": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "more globs of changed files no spec owns, beside exclude or its defaults"
             }
           },
           "description": "The spec files the specOwner step reads (specs/**/*.md by default); each owns the files its frontmatter sources: globs match."

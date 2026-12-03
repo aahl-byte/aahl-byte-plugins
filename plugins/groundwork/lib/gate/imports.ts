@@ -18,6 +18,8 @@ export interface ImportSpec {
   reexport: boolean;
   /** for a re-export, the name each of `names` leaves under; `export * as ns` leaves under ["ns"] */
   exportedAs?: string[];
+  /** a template specifier, each substitution written `${}`, which may name any file its static text fits */
+  template?: boolean;
 }
 
 /** An import between two of the repo's files, or a link: `file` when `from` names `to` by its path, `route` when `from` calls the URL route handler `to` serves. */
@@ -65,12 +67,14 @@ export function buildImportGraph(root: string, linked: string[] = DEFAULT_LINKED
   for (const from of files) {
     const text = fs.readFileSync(path.join(root, from), "utf8");
     const out: ImportEdge[] = [];
-    for (const { specifier, ...spec } of scanImports(text)) {
-      const to = resolve(from, specifier);
-      if (!to || to === from) continue;
-      const edge = { from, to, ...spec };
-      out.push(edge);
-      add(edge);
+    for (const { specifier, template, ...spec } of scanImports(text)) {
+      const targets = template ? resolve.template(from, specifier) : [resolve(from, specifier)];
+      for (const to of targets) {
+        if (!to || to === from) continue;
+        const edge = { from, to, ...spec };
+        out.push(edge);
+        add(edge);
+      }
     }
     graph.imports.set(from, out);
     graph.edges += out.length;
@@ -219,7 +223,7 @@ const isMemberAccess = (toks: Token[], i: number) => toks[i - 1]?.text === "." &
 
 function readImport(toks: Token[], i: number): ImportSpec | null {
   const next = toks[i + 1];
-  if (next?.text === "(") return toks[i + 2]?.kind === "string" ? { specifier: toks[i + 2].text, names: "*", typeOnly: false, reexport: false } : null;
+  if (next?.text === "(") return callSpecifier(toks, i + 2);
   if (next?.kind === "string") return { specifier: next.text, names: [], typeOnly: false, reexport: false };
   const typeKeyword = next?.text === "type" && toks[i + 2] && toks[i + 2].text !== "from" && toks[i + 2].text !== ",";
   const clause = readClause(toks, typeKeyword ? i + 2 : i + 1);
@@ -244,8 +248,21 @@ function readExportFrom(toks: Token[], i: number): ImportSpec | null {
 }
 
 function readRequire(toks: Token[], i: number): ImportSpec | null {
-  if (toks[i + 1]?.text !== "(" || toks[i + 2]?.kind !== "string" || toks[i + 3]?.text !== ")") return null;
-  return { specifier: toks[i + 2].text, names: "*", typeOnly: false, reexport: false };
+  if (toks[i + 1]?.text !== "(") return null;
+  const spec = callSpecifier(toks, i + 2);
+  return spec && (spec.template || toks[i + 3]?.text === ")") ? spec : null;
+}
+
+/** The specifier an `import(` or `require(` call opens with at `j`: a string, or a template with each substitution as `${}`. */
+function callSpecifier(toks: Token[], j: number): ImportSpec | null {
+  const first = toks[j];
+  if (first?.kind === "string") return { specifier: first.text, names: "*", typeOnly: false, reexport: false };
+  if (first?.kind !== "template") return null;
+  const parts = [first];
+  for (let k = j + 1; !parts[parts.length - 1].closes && k < toks.length; k++) if (toks[k].kind === "template") parts.push(toks[k]);
+  if (!parts[parts.length - 1].closes) return null;
+  const specifier = parts.map((p) => p.text).join("${}");
+  return { specifier, names: "*", typeOnly: false, reexport: false, ...(parts.length > 1 ? { template: true } : {}) };
 }
 
 interface Clause {
@@ -299,8 +316,10 @@ function readClause(toks: Token[], j: number): Clause | null {
 // ---- tokens ----
 
 interface Token {
-  kind: "word" | "string" | "punct" | "other";
+  kind: "word" | "string" | "template" | "punct" | "other";
   text: string;
+  /** for a template's text: whether it ends the template, rather than opening a `${` substitution */
+  closes?: boolean;
 }
 
 /** Keywords after which a `/` starts a regular expression rather than a division. */
@@ -384,11 +403,11 @@ function templateEnd(src: string, i: number, substitutions: number[], out: Token
     const ch = src[j];
     if (ch === "\\") j += 2;
     else if (ch === "`") {
-      out.push({ kind: "other", text: "`" });
+      out.push({ kind: "template", text: src.slice(i, j), closes: true });
       return j + 1;
     } else if (ch === "$" && src[j + 1] === "{") {
       substitutions.push(0);
-      out.push({ kind: "other", text: "`" });
+      out.push({ kind: "template", text: src.slice(i, j), closes: false });
       return j + 2;
     } else j++;
   }
@@ -426,29 +445,53 @@ function regexEnd(src: string, i: number): number {
 
 // ---- resolving specifiers ----
 
-type Resolver = (from: string, specifier: string) => string | null;
+type Resolver = ((from: string, specifier: string) => string | null) & {
+  /** every file a template specifier, its substitutions written `${}`, can name */
+  template: (from: string, specifier: string) => string[];
+};
+
+/** Stands for a template substitution while a template specifier is mapped to paths. */
+const SUBSTITUTION = "\u0000";
 
 /** Resolves relative specifiers, tsconfig `paths` aliases and `baseUrl` imports to files in `files`. */
 export function resolverFor(root: string, files: Set<string>): Resolver {
   const { baseUrl, paths } = compilerPaths(root);
   const aliases = Object.entries(paths).map(([pattern, targets]) => ({ pattern, star: pattern.indexOf("*"), targets }));
-  const fileAt = (candidate: string) => firstFile(path.posix.normalize(candidate), files);
-  return (from, specifier) => {
+  /** The paths a specifier may name, in the order TypeScript tries them, before extensions and index files. */
+  const candidates = (from: string, specifier: string): string[] => {
     if (specifier.startsWith("./") || specifier.startsWith("../") || specifier === "." || specifier === "..") {
-      return fileAt(path.posix.join(path.posix.dirname(from), specifier));
+      return [path.posix.join(path.posix.dirname(from), specifier)];
     }
-    if (specifier.startsWith("/")) return null;
-    for (const { pattern, star, targets } of aliases) {
+    if (specifier.startsWith("/")) return [];
+    const aliased = aliases.flatMap(({ pattern, star, targets }) => {
       const rest = aliasMatch(specifier, pattern, star);
-      if (rest === null) continue;
-      for (const target of targets) {
-        const found = fileAt(path.posix.join(baseUrl ?? "", target.replace("*", rest)));
-        if (found) return found;
-      }
-    }
-    return baseUrl !== null ? fileAt(path.posix.join(baseUrl, specifier)) : null;
+      return rest === null ? [] : targets.map((target) => path.posix.join(baseUrl ?? "", target.replace("*", rest)));
+    });
+    return [...aliased, ...(baseUrl !== null ? [path.posix.join(baseUrl, specifier)] : [])];
   };
+  const resolve = (from: string, specifier: string): string | null => {
+    for (const candidate of candidates(from, specifier)) {
+      const found = firstFile(path.posix.normalize(candidate), files);
+      if (found) return found;
+    }
+    return null;
+  };
+  // A template names files only below a folder its static text fixes, as a bundler reads one.
+  const template = (from: string, specifier: string): string[] => {
+    const found = new Set<string>();
+    for (const candidate of candidates(from, specifier.replaceAll("${}", SUBSTITUTION))) {
+      const fixed = path.posix.normalize(candidate);
+      const folder = fixed.slice(0, fixed.indexOf(SUBSTITUTION));
+      if (!folder.endsWith("/") || folder.startsWith("..")) continue;
+      const fits = new RegExp(`^${fixed.split(SUBSTITUTION).map(escapeRegex).join(".+")}(?:/index)?(?:${RESOLVE_EXTENSIONS.map(escapeRegex).join("|")})?$`);
+      for (const f of files) if (f.startsWith(folder) && fits.test(f)) found.add(f);
+    }
+    return [...found].sort();
+  };
+  return Object.assign(resolve, { template });
 }
+
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** What `*` stands for when `specifier` fits `pattern`, "" for an exact pattern, or null when it doesn't fit. */
 function aliasMatch(specifier: string, pattern: string, star: number): string | null {

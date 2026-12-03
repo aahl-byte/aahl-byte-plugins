@@ -14,10 +14,11 @@ const PROSE = ["**/CLAUDE.md", "**/AGENTS.md", "**/README.md"];
 
 /**
  * The files no spec owns: gate.specOwner.exclude, else tests, the e2e specs and prose for agents and readers, since
- * changing them alters no behavior a spec describes.
+ * changing them alters no behavior a spec describes; and gate.specOwner.unowned beside either.
  */
 export function unowned(cfg: Config): string[] {
-  return cfg.gate?.specOwner?.exclude ?? [...testGlobs(cfg), `${(cfg.e2e?.specDir ?? "e2e").replace(/\/$/, "")}/**`, ...PROSE];
+  const base = cfg.gate?.specOwner?.exclude ?? [...testGlobs(cfg), `${(cfg.e2e?.specDir ?? "e2e").replace(/\/$/, "")}/**`, ...PROSE];
+  return [...base, ...(cfg.gate?.specOwner?.unowned ?? [])];
 }
 
 /** A spec file and the globs its frontmatter `sources:` lists. */

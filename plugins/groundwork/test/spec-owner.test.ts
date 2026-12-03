@@ -80,6 +80,17 @@ test("no spec owns a test, an e2e spec or prose for agents, unless gate.specOwne
   ]);
 });
 
+test("gate.specOwner.unowned adds globs no spec owns to the defaults, so a listed file passes while the rest stay owned", async () => {
+  const repo = repoWithSpecs();
+  for (const f of ["lib/notices/new-thing.ts", "components/form/Field.test.tsx"]) {
+    fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
+    fs.writeFileSync(path.join(repo, f), "x\n");
+  }
+  touch(repo, "lib/auth/session.ts");
+  const r = await check(repo, { gate: { specOwner: { unowned: ["lib/notices/*.ts"] } } });
+  assert.deepEqual(r.steps[0].failures?.map((f) => f.message), ["specs/AUTH.md owns lib/auth/session.ts, which changed, and the spec did not"]);
+});
+
 test("specOwners maps each file to its owning specs, read at a ref or in the working tree, leaving out what no spec may own", () => {
   const repo = repoWithSpecs();
   fs.writeFileSync(path.join(repo, "specs/FORMS.md"), spec(["components/**"]));
