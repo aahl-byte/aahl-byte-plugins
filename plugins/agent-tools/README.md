@@ -36,8 +36,8 @@ On first use the launcher installs the MCP SDK and zod from the pinned lockfile 
 | `devpipe-look` | Read | RequestTool |
 | `devpipe-read` | Read, Grep, Glob, Skill | the git reads, Todo_Get, Todo_Notes, Todo_Logs, Todo_List, Specs_Tree, Devpipe_Spinoff, RequestTool |
 | `devpipe-investigate` | Read, Grep, Glob, Skill | devpipe-read's, plus Db_Query, Db_Schema and the LocalDb tools |
-| `devpipe-write` | Read, Write, Edit, Grep, Glob, Skill | devpipe-read's, plus Db_Query, Db_Schema, LocalDb_Read, LocalDb_Write and LocalDb_Reset on its own clone, Devpipe_Scout, Devpipe_Check, Capture and Groundwork_DoorsCheck |
-| `devpipe-build` | Read, Write, Edit, Grep, Glob, Skill | devpipe-investigate's, plus Devpipe_Scout, Devpipe_Check, Test, Check, Build, E2E, DbRequest_Lint, Groundwork_DoorsCheck and the App tools |
+| `devpipe-write` | Read, Write, Edit, Grep, Glob, Skill | devpipe-read's, plus Db_Query, Db_Schema, LocalDb_Read, LocalDb_Write and LocalDb_Reset on its own clone, Devpipe_Scout, Devpipe_Check, Capture, Lint and Groundwork_DoorsCheck |
+| `devpipe-build` | Read, Write, Edit, Grep, Glob, Skill | devpipe-investigate's, plus Devpipe_Scout, Devpipe_Check, Test, Check, Lint, Build, E2E, DbRequest_Lint, Groundwork_DoorsCheck and the App tools |
 
 The git reads are Git_Status, Git_Diff, Git_Log, Git_Show and Git_Blame. Git_Status with `mainCheckout` reads the repo's main checkout, so a worktree session can confirm it left that untouched; Git_Diff with `base` and `head` reads another branch against a base. `cleanup` is the role groundwork's cleanup harness gives each cleaner session: one triaged item, no shell, and the doors flag checker and cleanup report as typed tools.
 
@@ -82,6 +82,14 @@ Each repo states its own commands in `.claude/agent-tools.json`. A worktree with
   }
 }
 ```
+
+`lint` names the project's own lint commands for the Lint tool, one entry per name. `run` is the argv; `filter`, when the command takes one, is the flag words that carry the tool's `filter` value:
+
+```json
+"lint": { "sql": { "run": ["npm", "run", "--silent", "lint:sql", "--"], "filter": ["--filter"] } }
+```
+
+Lint `{ "name": "sql", "filter": "calendar/appointment/tags" }` runs `npm run --silent lint:sql -- --filter calendar/appointment/tags` and returns its output. A name the project does not list, or a filter on a command with none, is refused. Check runs the repo's gate, which may include a linter on a whole-repo run; Lint runs one linter, narrowed.
 
 A `specs` command, such as `["npm", "run", "specs:list"]`, is what Specs_Tree runs for the project's spec tree; without one it runs spec-management's `spec-tree.py`.
 

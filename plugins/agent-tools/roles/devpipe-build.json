@@ -12,6 +12,7 @@
     "dev": [
       "Test",
       "Check",
+      "Lint",
       "Build",
       "E2E",
       "Git_Status",

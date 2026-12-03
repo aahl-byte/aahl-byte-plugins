@@ -1,6 +1,9 @@
 {
   "gate": ["npm", "run", "check"],
   "build": ["npm", "run", "build"],
+  "lint": {
+    "sql": { "run": ["npm", "run", "--silent", "lint:sql", "--"], "filter": ["--filter"] }
+  },
   "test": {
     "run": ["npx", "vitest", "run"],
     "related": ["npx", "vitest", "related", "--run"]

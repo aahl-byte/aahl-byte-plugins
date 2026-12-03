@@ -99,6 +99,8 @@ const CASES = [
     },
   ],
   ["dev", "Build", {}, { program: "npm", args: ["run", "build"] }],
+  ["dev", "Lint", { name: "sql" }, { program: "npm", args: ["run", "--silent", "lint:sql", "--"] }],
+  ["dev", "Lint", { name: "sql", filter: "calendar/appointment/tags" }, { program: "npm", args: ["run", "--silent", "lint:sql", "--", "--filter", "calendar/appointment/tags"] }],
   ["dev", "Git_Diff", { base: "origin/master", head: "feature/x" }, { program: "git", args: ["--no-pager", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "origin/master...feature/x"] }],
   ["dev", "Git_Diff", { base: "origin/master", path: "src" }, { program: "git", args: ["--no-pager", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "origin/master...HEAD", "--", "src"] }],
   ["dev", "Git_Log", {}, { program: "git", args: ["--no-pager", "log", "--no-color", "--max-count=20", "--date=short", "--format=%h %ad %an %s"] }],
@@ -517,4 +519,12 @@ test("Db_Query caps how long the server runs a query, lets a call ask for more u
   await assert.rejects(buildSpec(tool, { env: "production", sql: "SELECT 1", timeoutSec: 600 }, { ...ctx, config }), /timeoutSec 600 is over the 120 s this project allows/);
   const r = tool.shape({ exit: 1, stdout: "", stderr: "Query failed: canceling statement due to statement timeout" }, {}, { ...ctx, config });
   assert.deepEqual([r.status, r.failures], ["Db_Query: the query ran past its 30 s limit and the server canceled it", ["narrow it: add a WHERE on an indexed column, a LIMIT, or a date range"]]);
+});
+
+test("dev Lint refuses a name the project does not list and a filter its command does not take", async () => {
+  const tool = (await toolsByName()).get("dev/Lint");
+  await assert.rejects(built(tool, { name: "css" }, ctx), /no lint command "css".*sql/);
+  const noFilter = { ...ctx, config: { ...exampleConfig, lint: { sql: { run: ["npm", "run", "lint:sql"] } } } };
+  await assert.rejects(built(tool, { name: "sql", filter: "a" }, noFilter), /takes no filter/);
+  await assert.rejects(built(tool, { name: "constructor" }, ctx), /no lint command/);
 });

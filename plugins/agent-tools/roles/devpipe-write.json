@@ -11,6 +11,7 @@
   "servers": {
     "dev": [
       "Capture",
+      "Lint",
       "Git_Status",
       "Git_Diff",
       "Git_Log",

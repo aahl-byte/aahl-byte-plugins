@@ -5,6 +5,7 @@ typed-tools: Give agent sessions typed tools whose limits live in code, in place
 run-unit-tests: Run the unit tests and return only the failures, each with file:line.
 run-gate: Run the project's gate command and return what fails.
 run-build: Run the project's build command and return what fails.
+run-lint: Run one of the project's named lint commands, narrowed by a filter, and return its output.
 read-git-state: Show the working tree's status and diff without changing anything.
 read-git-history: Show commits, one commit or a file at a ref, and who last changed each line, without changing anything.
 run-e2e: Run one end-to-end spec on the worktree's own port and return the failures.
