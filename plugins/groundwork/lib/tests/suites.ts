@@ -1,7 +1,7 @@
 // Runs a repo's test suites, times them from their JUnit reports, and keeps one record per run.
 import { spawn } from "node:child_process";
-import { HEAVY, TIMED_OUT_EXIT, underLock } from "../lock.ts";
-import { track, untrack } from "../reaper.ts";
+import { HEAVY, KILL_GRACE_MS, TIMED_OUT_EXIT, underLock } from "../lock.ts";
+import { signalGroup, track, untrack } from "../reaper.ts";
 import { testRunners } from "../adopt/assess.ts";
 import fs from "node:fs";
 import path from "node:path";
@@ -121,6 +121,9 @@ export const hardBudgetMs = (cfg: Config, suite: SuiteName): number =>
 export const timeoutSec = (cfg: Config, suite: SuiteName): number =>
   cfg.tests?.suites?.[suite]?.timeoutSec ?? cfg.tests?.timeoutSec ?? Math.max(MIN_DEFAULT_TIMEOUT_SEC, (5 * hardBudgetMs(cfg, suite)) / 1000);
 
+/** Whether tests.suites.<suite>.light marks the suite's file runs as too small to take the heavy lock. */
+export const lightSuite = (cfg: Config, suite: SuiteName): boolean => cfg.tests?.suites?.[suite]?.light === true;
+
 /**
  * Runs one suite's command in `checkout`, sampling the CPU meanwhile, and records the run. Its output goes to the
  * terminal's stdout, or to stderr when stdout carries a report.
@@ -141,7 +144,9 @@ export async function runSuite(
   // it, and a shared browser run also holds one of the machine's few e2e slots.
   const exclusive = (cfg.tests?.suites?.[suite]?.heavy && !files) || exclusiveRun;
   const slot = suite === "e2e" && !exclusive ? "e2e" : undefined;
-  const argv = underLock(HEAVY, full, { shared: !exclusive, polite, slot, timeoutSec: timeoutSec(cfg, suite) });
+  // A light suite's file run is too small to load the machine, so it never queues behind a full browser run.
+  const unlocked = !!files && lightSuite(cfg, suite) && !exclusive && !slot;
+  const argv = unlocked ? full : underLock(HEAVY, full, { shared: !exclusive, polite, slot, timeoutSec: timeoutSec(cfg, suite) });
   if (!junit) throw new Error(`tests.suites.${suite}.junit is not set; name the JUnit report the suite writes`);
   await syncCheckoutDeps(checkout);
 
@@ -168,10 +173,23 @@ export async function runSuite(
     track(child.pid);
     child.stdout.on("data", keep);
     child.stderr.on("data", keep);
+    // A locked run's timeout is the lock's; an unlocked run keeps its own.
+    let timedOut = false;
+    let force: NodeJS.Timeout | undefined;
+    const stop = unlocked
+      ? setTimeout(() => {
+          timedOut = true;
+          signalGroup(child.pid, "SIGTERM");
+          force = setTimeout(() => signalGroup(child.pid, "SIGKILL"), KILL_GRACE_MS);
+        }, timeoutSec(cfg, suite) * 1000)
+      : undefined;
     child.on("error", () => resolve(127));
     child.on("close", (code) => {
+      clearTimeout(stop);
+      clearTimeout(force);
+      if (timedOut) signalGroup(child.pid, "SIGKILL");
       untrack(child.pid);
-      resolve(code ?? 1);
+      resolve(timedOut ? TIMED_OUT_EXIT : (code ?? 1));
     });
   });
   const ended = Date.now();

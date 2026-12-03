@@ -12,6 +12,7 @@ import { blocks, describe, latestRecords, parseJunit, runSuite, suiteFix, verdic
 import { type Span, readTimeline } from "../lib/tests/timeline.ts";
 import type { Config } from "../lib/types.ts";
 import { ledgerFile } from "../lib/observe/ledger.ts";
+import { runCheck } from "../lib/gate/check.ts";
 import { PLUGIN, linkProject, readLines, tmpDir } from "./helpers.ts";
 
 function gitRepo(): string {
@@ -142,6 +143,58 @@ test("a heavy suite's wall time leaves out its wait for the lock, and --no-obser
   const quiet = spawnSync(node, [cli, "tests", "run", "test", "--no-observe"], { cwd: repo, encoding: "utf8" });
   assert.equal(quiet.status, 1, "the failed test still fails the run");
   assert.equal(fs.existsSync(ledgerFile(repo, "gate")), false);
+});
+
+/** Holds the heavy lock exclusively for `ms` in another process; resolves once it holds it, with its exit. */
+async function holdHeavy(ms: number): Promise<{ released: Promise<unknown> }> {
+  const holder = spawn(process.execPath, [path.join(PLUGIN, "bin/groundwork.mjs"), "lock", "heavy", "--", process.execPath, "-e", `setTimeout(() => {}, ${ms})`], { stdio: "ignore" });
+  const released = new Promise((done) => holder.on("exit", done));
+  const holders = path.join(process.env.GROUNDWORK_DATA!, "locks/heavy.holders");
+  for (let i = 0; i < 100 && !(fs.existsSync(holders) && fs.readdirSync(holders).length); i++) await new Promise((r) => setTimeout(r, 20));
+  return { released };
+}
+
+/** How long `fn` took, in ms, with its result. */
+async function timed<T>(fn: () => Promise<T>): Promise<{ ms: number; result: T }> {
+  const started = Date.now();
+  const result = await fn();
+  return { ms: Date.now() - started, result };
+}
+
+test("a light suite's file runs skip the heavy lock while an exclusive holder has it; its full runs and measured runs still wait", async () => {
+  const repo = gitRepo();
+  const command = suiteCommand("out/junit.xml", "<testcase name='a' time='0'/>");
+  const cfg: Config = { commands: { test: command }, tests: { suites: { test: { junit: "out/junit.xml", light: true, files: command } } } };
+  linkProject(repo, cfg);
+
+  const whileHeld = async (opts: { files?: string[]; exclusive?: boolean }) => {
+    const { released } = await holdHeavy(2000);
+    const { ms } = await timed(() => runSuite(repo, cfg, "test", undefined, "stderr", opts));
+    await released;
+    return ms;
+  };
+  assert.ok((await whileHeld({ files: ["a.test.ts"] })) < 1000, "a file run takes no lock");
+  assert.ok((await whileHeld({})) > 1000, "a full run waits for the holder");
+  assert.ok((await whileHeld({ files: ["a.test.ts"], exclusive: true })) > 1000, "a measured file run waits for the holder");
+});
+
+test("the gate's testRelated step skips the heavy lock when the unit suite is light, and waits for it otherwise", async () => {
+  const repo = gitRepo();
+  write(repo, "src/a.ts", "export const a = 1;\n");
+  const related = [process.execPath, "-e", "0"];
+  const check = (light: boolean) => {
+    const cfg: Config = { commands: { testRelated: related }, tests: { suites: { test: { junit: "out/junit.xml", light } } } };
+    return runCheck(repo, cfg, { base: "main", baseRef: "main", steps: ["testRelated"], output: "stderr", reuse: false });
+  };
+  const whileHeld = async (light: boolean) => {
+    const { released } = await holdHeavy(2000);
+    const { ms, result } = await timed(() => check(light));
+    await released;
+    assert.equal(result.ok, true, JSON.stringify(result));
+    return ms;
+  };
+  assert.ok((await whileHeld(true)) < 1000, "light: no wait");
+  assert.ok((await whileHeld(false)) > 1000, "not light: waits for the holder");
 });
 
 test("each guard fails its added line, and a reason comment on the line or above lets it through", () => {

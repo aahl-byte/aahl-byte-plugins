@@ -22,7 +22,7 @@ export type LockMode = "exclusive" | "shared";
 export const TIMED_OUT_EXIT = 124;
 
 /** How long a timed-out command's group gets after SIGTERM before SIGKILL. */
-const KILL_GRACE_MS = 10_000;
+export const KILL_GRACE_MS = 10_000;
 
 /** Slots each class has when the machine config names no count. */
 const DEFAULT_SLOTS = 2;

@@ -19,7 +19,8 @@ const HELP = `groundwork lock: machine-wide locks, so heavy work from different 
 "heavy" is taken exclusively by a full run of a suite marked heavy and by check --pre-push, and shared by every
 other CPU-heavy step: check's typecheck, lint, testRelated and build, tests run of any other suite, tests build on a
 miss, and agent-tools' Test, E2E, App and Capture. A browser suite run shared, and agent-tools' E2E, also hold an e2e
-slot.`;
+slot. A suite marked light (tests.suites.<suite>.light) runs a few of its files without it, and so does check's
+testRelated when the unit suite is light; their full and --exclusive runs still take it.`;
 
 export async function lockCommand(argv: string[]): Promise<number> {
   const dash = argv.indexOf("--");

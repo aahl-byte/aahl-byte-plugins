@@ -138,7 +138,8 @@ export interface TestsConfig {
   /** heavy: the suite saturates the machine, so it runs holding the machine-wide "heavy" lock */
   /** files: the command that runs only the test files appended to it, for timing a change's own tests */
   /** timeoutSec: how long a run may take once it holds the lock before its whole process group is stopped */
-  suites?: Partial<Record<SuiteName, { junit: string; budgetSec?: number; hardBudgetSec?: number; heavy?: boolean; files?: string[]; timeoutSec?: number }>>;
+  /** light: a run of a few of its files, and the gate's testRelated for the unit suite, take no heavy lock; full and --exclusive runs still do */
+  suites?: Partial<Record<SuiteName, { junit: string; budgetSec?: number; hardBudgetSec?: number; heavy?: boolean; light?: boolean; files?: string[]; timeoutSec?: number }>>;
   /** unshared: entries of `out` each checkout keeps as its own rather than linking from the cache, ["cache"] by default */
   /**
    * build: envFiles are the env files the build reads, git-ignored ones included (Next.js's production set by default);

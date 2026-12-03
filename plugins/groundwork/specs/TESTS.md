@@ -116,6 +116,10 @@ so every exclusive take beneath them, a heavy suite or a pre-push gate inside th
 polite, and a ticket's gate or E2E never queues behind them. Check's CPU-heavy steps, other suite runs, builds
 on a cache miss, and agent-tools' Test, E2E and Capture hold it shared. A browser suite run shared and
 agent-tools' E2E also hold an `e2e` slot, since one browser run can take a third of the machine's memory.
+A suite marked `tests.suites.<suite>.light` runs a few of its files without the lock, and so does check's
+`testRelated` when the unit suite is light, so a small run never queues behind a full browser run; it still
+stops at its timeout. A full run of a light suite, or one with `--exclusive`, takes the lock as before.
+A browser suite's file runs keep the lock and their `e2e` slot whether or not it is light.
 
 ## Timelines
 

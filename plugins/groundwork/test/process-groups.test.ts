@@ -77,6 +77,15 @@ test("a suite run's process group ends with the groundwork process that started 
   await until(() => pidsIn(pids).every((p) => !alive(p)), 10_000, "the suite to stop");
 });
 
+test("a light suite's file run, which takes no lock, is still stopped whole at its timeout", async () => {
+  const repo = gitRepo();
+  const pids = path.join(tmpDir(), "suite.pids");
+  const cfg: Config = { commands: { test: lingerer(pids) }, tests: { suites: { test: { junit: "out/junit.xml", timeoutSec: 1, light: true, files: ["sh", "-c", 'exec "$0" "$1" "$2"', ...lingerer(pids)] } } } };
+  const r = await runSuite(repo, cfg, "test", undefined, "stderr", { files: ["a.test.ts"] });
+  assert.equal(r.timedOut, true);
+  await until(() => pidsIn(pids).every((p) => !alive(p)), 3000, "the suite to stop");
+});
+
 test("a suite run past its timeout is stopped whole and recorded as timed out, which blocks the gate", async () => {
   const repo = gitRepo();
   const pids = path.join(tmpDir(), "suite.pids");

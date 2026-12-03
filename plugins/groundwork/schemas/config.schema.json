@@ -151,6 +151,10 @@
                   "type": "boolean",
                   "description": "the suite saturates the machine, so tests run holds the machine-wide heavy lock while it runs"
                 },
+                "light": {
+                  "type": "boolean",
+                  "description": "a run of a few of the suite's files, and check's testRelated for the unit suite, take no heavy lock; full runs and --exclusive runs still do"
+                },
                 "files": {
                   "type": "array",
                   "items": {
@@ -182,6 +186,10 @@
                 "heavy": {
                   "type": "boolean",
                   "description": "the suite saturates the machine, so tests run holds the machine-wide heavy lock while it runs"
+                },
+                "light": {
+                  "type": "boolean",
+                  "description": "a run of a few of the suite's files, and check's testRelated for the unit suite, take no heavy lock; full runs and --exclusive runs still do"
                 },
                 "files": {
                   "type": "array",
