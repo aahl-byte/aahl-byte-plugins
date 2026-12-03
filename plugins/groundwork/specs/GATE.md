@@ -50,7 +50,7 @@ tags: [gate]
   changed file newly exports, cannot import it on the base, so a failure naming only such modules
   and exports counts as red. Which files are tests is `gate.redGreen.tests` (`**/*.test.*` by default,
   never under an e2e folder), and `gate.redGreen.command` (by default `commands.testRelated`, then
-  `commands.test`) gets them appended and must print Jest's or Vitest's default report; both runs take
+  `commands.test`, with `--runTestsByPath` on Jest) gets them appended and must print Jest's or Vitest's default report; both runs take
   every file at once, with `AI_AGENT` and `CLAUDECODE` unset, under which Jest 30 picks a terse reporter
   that prints no per-file lines. A file the runner never reports fails the step; when the unit runner's own
   config leaves the file out (Jest's `testMatch`, `testRegex` or `testPathIgnorePatterns`), the
@@ -72,6 +72,16 @@ tags: [gate]
   or a type-only export; typecheck proves those. A failure names
   the test to add beside the file and the nearest unmapped routes, or the mapping whose globs find
   no spec.
+- **Links** carry a change past imports. A changed SQL file (`gate.relatedTest.linked`, `**/*.sql` by
+  default) is judged like code when a code file names it by its path, whole or as a tail such as
+  `'sr/[sr_id]/booking/save.sql'`; that file loads it, one import away. Code holding a URL a Next.js
+  route handler serves, such as ``fetch(`/api/sr/${id}/booking`)``, calls that handler, one import
+  away, a template substitution fitting a dynamic segment and the handler with the most literal
+  segments winning. A unit test covers a linked file through the code loading it, never through a
+  route call, which unit tests stub; routes reach through both, so a query is covered by the spec of a
+  screen whose components call its route, and the e2e step runs those screens' specs. A linked file no
+  code names, such as SQL loaded from a computed path, is skipped. No test runner follows a link, so
+  testRelated and callers leave them out.
 - **callers** compares each changed code file's exports at the base (`git show <base>:<file>`) with
   the working tree. An export changed when it is gone, or when its type parameters, its parameters'
   count, rest, optionality or types, or its declared return type differ; parameter names, spacing and
@@ -90,7 +100,8 @@ tags: [gate]
   test whose body the change edits (an added line between its line and the next test's, or its title
   in an added line when the runner records no line). Each test file belongs to one suite: the e2e
   suite's folder, or the unit suite for the rest. The step times the files itself, running only them
-  through the suite's `tests.suites.<suite>.files` command (the unit suite's own command by default),
+  through the suite's `tests.suites.<suite>.files` command (the unit suite's own command by default,
+  given `--runTestsByPath` when it runs Jest, which otherwise reads a path such as `app/[loc]/x.test.ts` as a regex),
   as a partial run that is never held to the suite's budgets. A suite with no such command uses its
   latest run at HEAD, which holds only for files committed as they are; otherwise the files are
   unmeasured, which fails. A file no test runs in costs nothing: a file under a test folder that the

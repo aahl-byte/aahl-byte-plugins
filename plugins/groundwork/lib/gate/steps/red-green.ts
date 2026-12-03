@@ -10,6 +10,7 @@ import { mustGit } from "../../isolation/place.ts";
 import { gateEnv, tail } from "../../rh.ts";
 import { unitRunnerRuns } from "../../adopt/assess.ts";
 import { runProgram } from "../../sessions.ts";
+import { takingPaths } from "../../tests/suites.ts";
 import type { Failure } from "../check.ts";
 import type { Config } from "../../types.ts";
 import type { StepContext, StepOutcome } from "./index.ts";
@@ -84,7 +85,7 @@ export async function redGreen({ checkout, cfg, change: gated, opts }: StepConte
   const change = opts.redBase ? changeSince(checkout, opts.redBase, opts.files) : gated;
   const tests = changedTests(checkout, cfg, change.files);
   if (!tests.length) return { skipped: "no changed test file" };
-  const command = cfg.gate?.redGreen?.command ?? cfg.commands?.testRelated ?? cfg.commands?.test;
+  const command = cfg.gate?.redGreen?.command ?? cfg.commands?.testRelated ?? (cfg.commands?.test && takingPaths(checkout, cfg.commands.test));
   if (!command?.length) {
     return [{ rule: "redGreen", message: "no command runs the test files", fix: "set gate.redGreen.command, commands.testRelated or commands.test to a command the test files can be appended to" }];
   }

@@ -2,6 +2,7 @@
 import { spawn } from "node:child_process";
 import { HEAVY, TIMED_OUT_EXIT, underLock } from "../lock.ts";
 import { track, untrack } from "../reaper.ts";
+import { testRunners } from "../adopt/assess.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { git, workingTreeId } from "../checkout.ts";
@@ -131,7 +132,7 @@ export async function runSuite(
   output: "stdout" | "stderr" = "stdout",
   { files, exclusive: exclusiveRun = false, polite = false }: { files?: string[]; exclusive?: boolean; polite?: boolean } = {},
 ): Promise<SuiteRecord> {
-  const command = files ? filesCommand(cfg, suite) : cfg.commands?.[suite];
+  const command = files ? filesCommand(cfg, suite, checkout) : cfg.commands?.[suite];
   const junit = cfg.tests?.suites?.[suite]?.junit;
   if (!command?.length) throw new Error(files ? `tests.suites.${suite}.files is not set; name the command that runs only the test files appended to it` : `commands.${suite} is not set; name the command that runs the ${suite} suite`);
   const full = files ? [...command, ...files] : command;
@@ -220,10 +221,26 @@ export function latestRecords(checkout: string, cfg: Config): Partial<Record<Sui
 
 /**
  * The command that runs only the test files appended to it: tests.suites.<suite>.files, else for the unit suite its
- * own command, since Jest and Vitest take file paths; undefined when the suite has neither.
+ * own command, taking the files as paths in `checkout`; undefined when the suite has neither.
  */
-export function filesCommand(cfg: Config, suite: SuiteName): string[] | undefined {
-  return cfg.tests?.suites?.[suite]?.files ?? (suite === "test" ? cfg.commands?.test : undefined);
+export function filesCommand(cfg: Config, suite: SuiteName, checkout?: string): string[] | undefined {
+  const own = cfg.tests?.suites?.[suite]?.files;
+  if (own || suite !== "test" || !cfg.commands?.test) return own;
+  return checkout ? takingPaths(checkout, cfg.commands.test) : cfg.commands.test;
+}
+
+/** Jest reads bare arguments as path regexes, where a route folder such as [loc] is a character class; this makes it take them as the files named. */
+const JEST_BY_PATH = "--runTestsByPath";
+
+/**
+ * `command` ready for unit test files appended to it: a command that runs Jest, by its own words or the repo's
+ * dependencies, gets --runTestsByPath unless it already picks files its own way; Vitest takes paths as they are.
+ */
+export function takingPaths(checkout: string, command: string[]): string[] {
+  const names = (runner: string) => command.some((a) => path.basename(a) === runner);
+  const jest = names("jest") || (!names("vitest") && testRunners(checkout).unit === "jest");
+  const picksFiles = command.some((a) => a === JEST_BY_PATH || a.startsWith("--findRelatedTests"));
+  return jest && !picksFiles ? [...command, JEST_BY_PATH] : command;
 }
 
 /** The suite's latest run on exactly `tree` that ran every one of `files`: a full run, or a partial run given them all. */

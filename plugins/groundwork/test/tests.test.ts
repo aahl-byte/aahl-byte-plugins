@@ -475,3 +475,18 @@ test("the timeout guard fails a raised timeout without a slow: reason", () => {
   const failures = checkGuards(repo, { e2e: { specDir: "e2e" } }, addedLines(repo, "HEAD")).filter((f) => f.guard === "timeout");
   assert.deepEqual(failures.map((f) => `${f.file}:${f.line}`), ["e2e/a.spec.ts:1", "playwright.config.ts:1"]);
 });
+
+test("a partial unit run on Jest through commands.test takes its files as paths, so a bracketed route folder still names its file", async () => {
+  const argvLog = path.join(tmpDir(), "argv.json");
+  /** Stands in for the unit command: records its argv and writes an empty JUnit report. */
+  const unit = [process.execPath, "-e", `require("fs").writeFileSync(${JSON.stringify(argvLog)}, JSON.stringify(process.argv.slice(1)));require("fs").mkdirSync("out",{recursive:true});require("fs").writeFileSync("out/junit.xml","<testsuites/>")`, "--", "--maxWorkers=50%"];
+  const file = "app/ro/[loc]/[rono]/info/infoPanelConfig.test.ts";
+  const argsFor = async (devDependencies: Record<string, string>) => {
+    const repo = gitRepo();
+    write(repo, "package.json", JSON.stringify({ devDependencies }));
+    await runSuite(repo, { commands: { test: unit }, tests: { suites: { test: { junit: "out/junit.xml" } } } }, "test", undefined, "stderr", { files: [file] });
+    return JSON.parse(fs.readFileSync(argvLog, "utf8")) as string[];
+  };
+  assert.deepEqual((await argsFor({ jest: "30.0.0" })).slice(-3), ["--maxWorkers=50%", "--runTestsByPath", file]);
+  assert.deepEqual((await argsFor({ vitest: "3.0.0" })).slice(-2), ["--maxWorkers=50%", file], "Vitest takes paths as they are");
+});
