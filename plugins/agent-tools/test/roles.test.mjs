@@ -15,7 +15,14 @@ function fakePlaywrightPlugin() {
 }
 
 test("the presets are cleanup, dev, ops and verify", () => {
-  assert.deepEqual(roleNames(), ["audit-tests", "cleanup", "dev", "devpipe-build", "devpipe-investigate", "devpipe-look", "devpipe-read", "devpipe-review", "devpipe-write", "ops", "optimize", "verify"]);
+  assert.deepEqual(roleNames(), ["audit-tests", "cleanup", "dev", "devpipe-build", "devpipe-investigate", "devpipe-look", "devpipe-plan", "devpipe-read", "devpipe-review", "devpipe-write", "ops", "optimize", "verify"]);
+});
+
+test("devpipe-plan is devpipe-write with the plan check", async () => {
+  const write = await resolveRole(loadRole("devpipe-write"), { cwd: CWD });
+  const plan = await resolveRole(loadRole("devpipe-plan"), { cwd: CWD });
+  assert.ok(plan.allowedTools.includes("mcp__devpipe__Devpipe_PlanCheck"));
+  assert.deepEqual(plan.allowedTools.filter((t) => t !== "mcp__devpipe__Devpipe_PlanCheck").sort(), [...write.allowedTools].sort());
 });
 
 test("devpipe-review is devpipe-build without the Check tool", async () => {

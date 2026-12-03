@@ -1,0 +1,46 @@
+{
+  "description": "Plans a todo's Design: devpipe-write's tools, plus the plan check on a draft plan.",
+  "builtins": [
+    "Read",
+    "Write",
+    "Edit",
+    "Grep",
+    "Glob",
+    "Skill"
+  ],
+  "servers": {
+    "dev": [
+      "Capture",
+      "Lint",
+      "Git_Status",
+      "Git_Diff",
+      "Git_Log",
+      "Git_Show",
+      "Git_Blame",
+      "LocalDb_Read",
+      "LocalDb_Write",
+      "LocalDb_Reset"
+    ],
+    "todo": [
+      "Todo_Get", "Todo_Notes", "Todo_Logs",
+      "Todo_List"
+    ],
+    "plugin-scripts": [
+      "Specs_Tree",
+      "Groundwork_DoorsCheck"
+    ],
+    "devpipe": [
+      "Devpipe_Spinoff",
+      "Devpipe_Scout",
+      "Devpipe_Check",
+      "Devpipe_PlanCheck"
+    ],
+    "explore-db": [
+      "Db_Query",
+      "Db_Schema"
+    ],
+    "request": [
+      "RequestTool"
+    ]
+  }
+}

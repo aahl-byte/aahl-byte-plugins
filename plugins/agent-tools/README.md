@@ -37,6 +37,7 @@ On first use the launcher installs the MCP SDK and zod from the pinned lockfile 
 | `devpipe-read` | Read, Grep, Glob, Skill | the git reads, Todo_Get, Todo_Notes, Todo_Logs, Todo_List, Specs_Tree, Devpipe_Spinoff, RequestTool |
 | `devpipe-investigate` | Read, Grep, Glob, Skill | devpipe-read's, plus Db_Query, Db_Schema and the LocalDb tools |
 | `devpipe-write` | Read, Write, Edit, Grep, Glob, Skill | devpipe-read's, plus Db_Query, Db_Schema, LocalDb_Read, LocalDb_Write and LocalDb_Reset on its own clone, Devpipe_Scout, Devpipe_Check, Capture, Lint and Groundwork_DoorsCheck |
+| `devpipe-plan` | Read, Write, Edit, Grep, Glob, Skill | devpipe-write's, plus Devpipe_PlanCheck |
 | `devpipe-build` | Read, Write, Edit, Grep, Glob, Skill | devpipe-investigate's, plus Devpipe_Scout, Devpipe_Check, Test, Check, Lint, Build, E2E, DbRequest_Lint, Groundwork_DoorsCheck and the App tools |
 | `devpipe-review` | Read, Write, Edit, Grep, Glob, Skill | devpipe-build's without Check: the reviewer works from the gate record the harness ran at the implementer's head, and the gate after the phase judges its own |
 
@@ -54,6 +55,7 @@ The `devpipe` server runs devpipe's own programs from the install named by `DEVP
 
 - **Devpipe_Spinoff** reports a problem the todo doesn't cover to `tools/spinoff.mjs ask`, with the session's folder as `--worktree`, and returns the gate's reply for the agent to follow.
 - **Devpipe_Scout** runs `tools/scout.sh` on a folder inside the session's folder, with haiku or sonnet. Given the todo, it sets `SCOUT_LOG` to the todo's `scouts.jsonl`, so the scout's token use is logged with it.
+- **Devpipe_PlanCheck** runs `tools/plan-check.mjs check` on a draft Design plan for the todo, against the repo's main checkout and the in-flight file the design stage wrote, and returns each failure as its id and text, as the stage's own run of the check finds them.
 - **Devpipe_Check** holds a session's work to devpipe's own checks before it answers: `walk` runs `walk.mjs --validate` on a checks.json in the session's folder or the todo's, `handoff` runs `handoff-shape.mjs <slug> --check`, and `onboarding` runs `onboarding.mjs check` on a file in the session's folder or the todo's.
 
 A todo's folder is devpipe's own `todoDir` for the repo's main checkout, read from `tools/project.mjs`.

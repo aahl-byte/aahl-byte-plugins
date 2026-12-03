@@ -29,6 +29,7 @@ read-ratchet: Show violation counts against the ratchet's baseline without chang
 report-spinoff: Report a problem a todo does not cover to devpipe's spin-off gate and return its decision.
 scout-code: Ask a cheap read-only model where something lives in a folder and return file:line pointers.
 check-devpipe-work: Hold a QA checklist, handoff page or onboarding file to devpipe's own checks.
+check-devpipe-plan: Hold a draft Design plan to devpipe's plan check, as the stage will run it.
 capture-pictures: Capture a project's pictures from its app on the worktree's own port, starting and stopping the app.
 query-local-db: Run read-only SQL on the session's own database clone.
 write-local-db: Change the session's own throwaway database clone with SQL.

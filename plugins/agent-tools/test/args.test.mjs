@@ -217,6 +217,12 @@ const CASES = [
     { kind: "walk", checks: "docs/handoff/stale-cache/checks.json", todo: "SR-1234" },
     { program: "node", args: [`${DEVPIPE}/tools/walk.mjs`, "--validate=docs/handoff/stale-cache/checks.json", "--art=/pipeline/todos/SR-1234"] },
   ],
+  [
+    "devpipe",
+    "Devpipe_PlanCheck",
+    { todo: "SR-1234", plan: { phases: [{ title: "Route", tasks: ["t"], files: ["app/route.ts"], pins: [] }], classCheck: { class: "PATCH" } } },
+    { program: "node", stdin: JSON.stringify({ phases: [{ title: "Route", tasks: ["t"], files: ["app/route.ts"], pins: [] }], classCheck: { class: "PATCH" } }) },
+  ],
   ["dev", "Capture", { name: "notice-pictures" }, capturePlan(undefined, false)],
   ["dev", "Capture", { name: "notice-pictures", only: ["dark-mode", "sr-list/filters"], db: "fresh" }, capturePlan(["dark-mode", "sr-list/filters"], true)],
   ["devpipe", "Devpipe_Check", { kind: "handoff", slug: "stale-cache" }, { program: "node", args: [`${DEVPIPE}/handoff/scripts/handoff-shape.mjs`, "stale-cache", "--check"] }],
@@ -404,6 +410,19 @@ test("Devpipe_Check refuses a missing field for its kind and a file outside the 
   await assert.rejects(buildSpec(check, { kind: "handoff", slug: "../../../etc" }, ctx), /outside the working directory/);
   await assert.rejects(buildSpec(check, { kind: "onboarding", file: "/pipeline/todos/SR-9/onboarding.yaml", todo: "SR-1234" }, ctx), /is outside/);
   await assert.rejects(buildSpec(check, { kind: "onboarding", file: "/pipeline/todos/SR-1234/onboarding.yaml" }, ctx), /is outside/);
+});
+
+test("Devpipe_PlanCheck checks the plan against the main checkout, and reports each failure as the CLI prints it", async () => {
+  const tool = (await toolsByName()).get("devpipe/Devpipe_PlanCheck");
+  const main = { ...ctx, run: async () => ({ exit: 0, stdout: "/repo/.git\n", stderr: "" }) };
+  const spec = await buildSpec(tool, { todo: "SR-1234", plan: { phases: [{ title: "P", tasks: ["t"], files: ["a.ts"] }] } }, main);
+  assert.deepEqual(spec.args, [`${DEVPIPE}/tools/plan-check.mjs`, "check", "SR-1234", "--root", "/repo"]);
+  await assert.rejects(buildSpec(tool, { todo: "SR-1234", plan: { phases: [] } }, main), /phases/);
+  const failures = [{ id: "spec-1-specs/A.md", text: "phase 1 (P) changes a.ts, which specs/A.md owns" }];
+  const shaped = tool.shape({ exit: 0, stdout: `${JSON.stringify({ failures })}\n`, stderr: "" });
+  assert.deepEqual([shaped.failures, shaped.isError], [["spec-1-specs/A.md: phase 1 (P) changes a.ts, which specs/A.md owns"], false]);
+  assert.equal(tool.shape({ exit: 0, stdout: '{"failures":[]}', stderr: "" }).status, "Devpipe_PlanCheck: the plan passes");
+  assert.equal(tool.shape({ exit: 1, stdout: '{"error":"no todo SR-1234 in /repo"}', stderr: "" }).isError, true);
 });
 
 test("the devpipe tools are refused without DEVPIPE_HOME, and the scout is refused a folder outside the working directory", async () => {
