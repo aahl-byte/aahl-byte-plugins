@@ -26,6 +26,8 @@ const HELP = `agent-tools: headless claude sessions with typed tools and no shel
 
 Roles: roles/*.json. Servers: servers/<name>/, one tool per file.
 Project values (gate, tests, e2e, port) come from <dir>/.claude/agent-tools.json.
+$AGENT_TOOLS_PLUGINS, a path-list of plugin names beside agent-tools and plugin folders, opens the session on
+project and local settings only and loads each plugin with --plugin-dir.
 Each tool call appends a line to $AGENT_TOOLS_LEDGER (default ~/.local/state/agent-tools/ledger.jsonl).`;
 
 /** The SDK and zod are installed on first use, from the pinned lockfile. */
@@ -77,7 +79,8 @@ async function run(argv) {
   const role = loadRole(opts.role);
   const port = role.playwright ? await portFor(opts.cwd) : undefined;
   const resolved = await resolveRole(role, { cwd: opts.cwd, port });
-  const args = claudeArgs(resolved, opts);
+  const { launchPlugins } = await import("../lib/plugins.mjs");
+  const args = claudeArgs(resolved, { ...opts, plugins: launchPlugins() });
   if (opts.dryRun) {
     process.stdout.write(`cd ${quote(opts.cwd)} && claude ${args.map(quote).join(" ")}\n`);
     return 0;

@@ -57,10 +57,14 @@ export async function resolveRole(role, { cwd, port, playwrightPlugin = PLAYWRIG
   return { name: role.name, builtins, allowedTools, disallowedTools: role.disallowedTools ?? [], mcpServers, appendSystemPrompt: prompt.length ? prompt.join("\n") : undefined };
 }
 
-/** The headless claude arguments for a resolved role: only its built-ins, only its MCP servers, everything else denied, and its disallowedTools denied even where a setting allows them. */
-export function claudeArgs(resolved, { model, effort, rest = [] }) {
+/**
+ * The headless claude arguments for a resolved role: only its built-ins, only its MCP servers, everything else denied, and its disallowedTools denied even where a setting allows them.
+ * Given `plugins`, the session reads only the project's and local settings, so the user's plugins, hooks and skills stay out, and loads each listed plugin folder.
+ */
+export function claudeArgs(resolved, { model, effort, plugins, rest = [] }) {
   return [
     "-p",
+    ...(plugins ? ["--setting-sources", "project,local", ...plugins.flatMap((dir) => ["--plugin-dir", dir])] : []),
     "--tools",
     resolved.builtins.join(","),
     "--strict-mcp-config",

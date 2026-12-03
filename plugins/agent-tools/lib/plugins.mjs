@@ -21,3 +21,21 @@ export function pluginDir(name, root = PLUGIN_ROOT) {
   }
   throw new Error(`plugin ${name} is not installed next to agent-tools (looked in ${sibling} and ${cached})`);
 }
+
+export const PLUGINS_ENV = "AGENT_TOOLS_PLUGINS";
+
+/**
+ * The plugin folders a session loads when its launcher names them in AGENT_TOOLS_PLUGINS, a path-list of plugin
+ * names beside agent-tools and plugin folders; undefined when the launcher names none.
+ */
+export function launchPlugins(env = process.env, root = PLUGIN_ROOT) {
+  if (env[PLUGINS_ENV] === undefined) return undefined;
+  return env[PLUGINS_ENV]
+    .split(path.delimiter)
+    .filter(Boolean)
+    .map((entry) => {
+      if (!path.isAbsolute(entry)) return pluginDir(entry, root);
+      if (!isPlugin(entry)) throw new Error(`${PLUGINS_ENV} names ${entry}, which holds no .claude-plugin/plugin.json`);
+      return entry;
+    });
+}

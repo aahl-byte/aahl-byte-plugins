@@ -5,6 +5,8 @@ import path from "node:path";
 import { PLUGIN_ROOT, tmpDir } from "./helpers.mjs";
 import { loadRole, roleNames, resolveRole, claudeArgs } from "../lib/roles.mjs";
 import { loadServer } from "../lib/server.mjs";
+import { launchPlugins } from "../lib/plugins.mjs";
+import { spawnSync } from "node:child_process";
 
 const CWD = "/repo/.claude/worktrees/probe";
 
@@ -192,4 +194,44 @@ test("devpipe-build denies the general test-driven-development skill, so its ses
   const args = claudeArgs(r, {});
   assert.equal(args[args.indexOf("--disallowedTools") + 1], "Skill(test-driven-development)");
   assert.equal(claudeArgs(await resolveRole(loadRole("dev"), { cwd: CWD }), {}).includes("--disallowedTools"), false);
+});
+
+test("claudeArgs given plugins opens on project and local settings and loads one --plugin-dir per plugin", async () => {
+  const r = await resolveRole(loadRole("dev"), { cwd: CWD });
+  const args = claudeArgs(r, { plugins: ["/p/groundwork", "/p/thinking"] });
+  assert.deepEqual(args.slice(0, 7), ["-p", "--setting-sources", "project,local", "--plugin-dir", "/p/groundwork", "--plugin-dir", "/p/thinking"]);
+  assert.equal(claudeArgs(r, { plugins: [] }).slice(0, 3).join(" "), "-p --setting-sources project,local");
+  assert.equal(claudeArgs(r, {}).includes("--setting-sources"), false);
+});
+
+function fakePlugins(names) {
+  const root = tmpDir();
+  for (const name of names) {
+    fs.mkdirSync(path.join(root, name, ".claude-plugin"), { recursive: true });
+    fs.writeFileSync(path.join(root, name, ".claude-plugin", "plugin.json"), JSON.stringify({ name }));
+  }
+  return root;
+}
+
+test("launchPlugins resolves a name beside agent-tools and keeps a plugin folder, from AGENT_TOOLS_PLUGINS", () => {
+  const root = fakePlugins(["agent-tools", "thinking", "elsewhere"]);
+  const own = path.join(root, "agent-tools");
+  const env = { AGENT_TOOLS_PLUGINS: ["thinking", path.join(root, "elsewhere")].join(path.delimiter) };
+  assert.deepEqual(launchPlugins(env, own), [path.join(root, "thinking"), path.join(root, "elsewhere")]);
+  assert.deepEqual(launchPlugins({ AGENT_TOOLS_PLUGINS: "" }, own), []);
+  assert.equal(launchPlugins({}, own), undefined);
+});
+
+test("launchPlugins refuses a plugin it cannot find", () => {
+  const own = path.join(fakePlugins(["agent-tools"]), "agent-tools");
+  assert.throws(() => launchPlugins({ AGENT_TOOLS_PLUGINS: "nowhere" }, own), /plugin nowhere is not installed/);
+  assert.throws(() => launchPlugins({ AGENT_TOOLS_PLUGINS: tmpDir() }, own), /holds no .claude-plugin\/plugin.json/);
+});
+
+test("agent-tools run puts the plugins AGENT_TOOLS_PLUGINS names on the claude command line", () => {
+  const bin = path.join(PLUGIN_ROOT, "bin", "agent-tools.mjs");
+  const groundwork = path.resolve(PLUGIN_ROOT, "..", "groundwork");
+  const r = spawnSync(process.execPath, [bin, "run", "--role", "dev", "--cwd", CWD, "--model", "haiku", "--effort", "low", "--dry-run"], { encoding: "utf8", env: { ...process.env, AGENT_TOOLS_PLUGINS: "groundwork" } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, new RegExp(`claude -p --setting-sources project,local --plugin-dir ${groundwork} --tools`));
 });

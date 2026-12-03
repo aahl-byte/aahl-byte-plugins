@@ -51,6 +51,8 @@ The `devpipe-*` roles are the ones devpipe's agent types run under. Only they gr
 
 ### devpipe
 
+A launcher that sets `AGENT_TOOLS_PLUGINS`, a path-list of plugin names and plugin folders, keeps the operator's setup out of the session: `run` opens claude on the project's and local settings only (`--setting-sources project,local`), which drops the user's plugins, hooks and skills, and loads each listed plugin with `--plugin-dir`. A name is the plugin of that name beside this agent-tools, so a pinned copy of the plugins loads its own; a folder must hold `.claude-plugin/plugin.json`. Left unset, the session reads every setting source.
+
 The `devpipe` server runs devpipe's own programs from the install named by `DEVPIPE_HOME`; each tool refuses with that fix when it is unset. The launcher passes `DEVPIPE_HOME`, `AGENT_TOOLS_LEDGER`, `AGENT_TOOLS_CONFIG` and the `DEVPIPE_PROJECT`, `DEVPIPE_STAGE`, `DEVPIPE_AGENT` and `DEVPIPE_BRIEF` origin from its own environment to every server, so a harness sets them once on `agent-tools run`. Each ledger line records the stage, agent and brief as its `origin`, which groundwork's fleet round reads to route a miss to the pipeline.
 
 - **Devpipe_Spinoff** reports a problem the todo doesn't cover to `tools/spinoff.mjs ask`, with the session's folder as `--worktree`, and returns the gate's reply for the agent to follow.
