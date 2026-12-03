@@ -87,36 +87,77 @@ test("an E2E run that passed on this exact code returns its report without runni
   assert.equal(runs(), 4, "an edit runs it, and a failure is never kept");
 });
 
-test("E2E builds first only when the code changed since the checkout's last build, or another build ran since", async () => {
+/** A git checkout whose E2E build logs "build" and writes dist/, and whose spec logs "spec" and fails, so no pass is kept. */
+async function builtCheckout() {
   const { execFileSync } = await import("node:child_process");
   const cwd = tmpDir();
   execFileSync("git", ["init", "-q", "-b", "main"], { cwd });
   fs.mkdirSync(path.join(cwd, "e2e"));
   fs.writeFileSync(path.join(cwd, "e2e/a.spec.ts"), "test('a', () => {});\n");
+  fs.writeFileSync(path.join(cwd, ".gitignore"), "dist/\n");
   const log = path.join(tmpDir(), "steps.log");
   const node = process.execPath;
-  const step = (name) => [node, "-e", `require("fs").appendFileSync(${JSON.stringify(log)}, "${name}\\n")`];
-  // Stands in for Playwright: logs the run and fails, so no passing run is kept to skip the next call.
+  const step = (name) => [node, "-e", `const fs=require("fs");fs.appendFileSync(${JSON.stringify(log)}, "${name}\\n");fs.mkdirSync("dist",{recursive:true});fs.writeFileSync("dist/app.js","built")`];
   const playwright = `require("fs").appendFileSync(${JSON.stringify(log)},"spec\\n");require("fs").writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME,JSON.stringify({stats:{expected:0,unexpected:1,flaky:0,skipped:0},suites:[]}));process.exit(1)`;
   const gw = tmpDir();
   fs.mkdirSync(path.join(gw, "bin"));
   fs.writeFileSync(path.join(gw, "bin/groundwork.mjs"), `import { spawnSync } from "node:child_process"; const a = process.argv.slice(process.argv.indexOf("--") + 1); process.exit(spawnSync(a[0], a.slice(1), { stdio: "inherit" }).status ?? 1);`);
   const runner = path.join(tmpDir(), "playwright.cjs");
   fs.writeFileSync(runner, playwright);
-  const config = { build: step("build-tool"), e2e: { run: [node, runner], port: [node, "-e", "console.log(3530)"], build: step("build") } };
+  const config = { build: step("build-tool"), e2e: { run: [node, runner], port: [node, "-e", "console.log(3530)"], build: step("build"), buildOut: "dist" } };
   const ctx = { ...fakeCtx({ cwd, config }), tmp: undefined, pluginDir: () => gw, run: (s) => runSpec({ cwd, ...s }) };
-  const steps = () => fs.readFileSync(log, "utf8").trim().split("\n");
-  const e2e = () => callTool(e2eTool, { spec: "e2e/a.spec.ts" }, ctx);
+  return {
+    cwd,
+    ctx,
+    steps: () => fs.readFileSync(log, "utf8").trim().split("\n"),
+    e2e: () => callTool(e2eTool, { spec: "e2e/a.spec.ts" }, ctx),
+    commit: () => {
+      execFileSync("git", ["add", "-A"], { cwd });
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "head"], { cwd });
+    },
+  };
+}
 
+test("E2E builds first only when the code changed since the checkout's last build, or another build ran since", async () => {
+  const { cwd, ctx, steps, e2e, commit } = await builtCheckout();
   await e2e();
   await e2e();
   assert.deepEqual(steps(), ["build", "spec", "spec"], "the same code is not built again");
   fs.writeFileSync(path.join(cwd, "src.ts"), "export const a = 1;\n");
-  execFileSync("git", ["add", "-A"], { cwd });
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "newer head"], { cwd });
+  commit();
   await e2e();
   assert.deepEqual(steps().slice(3), ["build", "spec"], "a newer head builds before the spec");
   await callTool((await loadServer("dev")).find((t) => t.name === "Build"), {}, ctx);
   await e2e();
   assert.deepEqual(steps().slice(5), ["build-tool", "build", "spec"], "another build in the checkout since has E2E build again");
+});
+
+test("E2E builds again when its build output is gone, though the code is the same", async () => {
+  const { cwd, steps, e2e } = await builtCheckout();
+  await e2e();
+  fs.rmSync(path.join(cwd, "dist"), { recursive: true, force: true });
+  await e2e();
+  assert.deepEqual(steps(), ["build", "spec", "build", "spec"]);
+});
+
+test("E2E builds again when the output was rebuilt outside agent-tools, though the code is the same", async () => {
+  const { cwd, steps, e2e } = await builtCheckout();
+  await e2e();
+  // A build that empties its output first, as Next's does.
+  fs.rmSync(path.join(cwd, "dist"), { recursive: true, force: true });
+  fs.mkdirSync(path.join(cwd, "dist"));
+  fs.writeFileSync(path.join(cwd, "dist/app.js"), "rebuilt");
+  await e2e();
+  // A build that leaves the output in place and adds to it.
+  fs.writeFileSync(path.join(cwd, "dist/chunk.js"), "more");
+  await e2e();
+  assert.deepEqual(steps(), ["build", "spec", "build", "spec", "build", "spec"]);
+});
+
+test("E2E with no buildOut builds before every call, having no output to check", async () => {
+  const { ctx, steps, e2e } = await builtCheckout();
+  delete ctx.config.e2e.buildOut;
+  await e2e();
+  await e2e();
+  assert.deepEqual(steps(), ["build", "spec", "build", "spec"]);
 });

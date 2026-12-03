@@ -29,6 +29,9 @@ const RUNNERS = {
 export const WHOLE_SUITE_REFUSAL =
   "the harness runs the whole suite at its gate, so Test runs only what an edit touched: name the test files your edit touched in files, or the source files it touched with related: true";
 
+/** The devpipe roles' sessions are gated by devpipe's harness, which runs the whole suite itself. */
+const harnessRunsSuite = (role) => Boolean(role?.startsWith("devpipe-"));
+
 /** test.runner from the project config, vitest when unset. */
 function runnerOf(config) {
   const name = config.test?.runner ?? "vitest";
@@ -40,7 +43,7 @@ export default defineTool({
   name: "Test",
   description:
     "Run the project's unit tests (vitest, or jest when the project config says so) and return only the failures, each as file:line, test name and assertion message. " +
-    "files: the test files the edit touched, relative to the repo root; at least one, since the harness runs the whole suite at its gate. related: treat files as source files and run the tests that import them. " +
+    "files: test files to run, relative to the repo root (all tests when empty; a devpipe session must name the files its edit touched, since devpipe's harness runs the whole suite at its gate). related: treat files as source files and run the tests that import them. " +
     "db: run them on a database clone, fresh or the session's.",
   input: {
     files: z.array(arg("a path relative to the repo root")).optional(),
@@ -50,8 +53,9 @@ export default defineTool({
   meta,
   readOnly: true,
   async command({ files = [], related = false, db }, ctx) {
-    if (!files.length) throw new Error(WHOLE_SUITE_REFUSAL);
+    if (!files.length && harnessRunsSuite(ctx.role)) throw new Error(WHOLE_SUITE_REFUSAL);
     for (const f of files) within(ctx.cwd, f);
+    if (related && !files.length) throw new Error("related needs at least one file");
     const runner = runnerOf(ctx.config);
     const [program, ...args] = need(ctx.config, related ? "test.related" : "test.run");
     const spec = {

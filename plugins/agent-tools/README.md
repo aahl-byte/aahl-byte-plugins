@@ -173,10 +173,11 @@ Two optional `e2e` keys prepare the app before the specs:
 }
 ```
 
-- **Adding `e2e.build`** runs it before an E2E call whenever the working tree changed since the checkout's last build, or Build, App_Open or a Capture built in the checkout since; a failed build ends the call with the build's errors and runs no spec. With no `e2e.build`, E2E goes straight to the specs.
+- **Adding `e2e.build`** runs it before every E2E call; a failed build ends the call with the build's errors and runs no spec. With no `e2e.build`, E2E goes straight to the specs.
+- **Adding `e2e.buildOut`**, the folder the build writes (`.next`, `dist`), skips the build when the last one ran the same command and env on the same working tree and its output is still there as that build left it: a marker E2E writes inside it, and the folder's mtime. A deleted or rebuilt output, an edit, or Build, App_Open or a Capture building since all build again.
 - **Adding `e2e.env`** sets those variables for both the build and the specs. `portEnv` and Playwright's report path win over a key of the same name.
 
-`test.runner` names the unit test runner: `vitest` when unset, or `jest`. For Jest, Test adds `--json --outputFile=<file> --testLocationInResults` and passes files after `--runTestsByPath`, so each is the file named rather than a path pattern; `related` passes them as they are, after the config's `--findRelatedTests`. The agent gets the same status line and `file:line` failures either way. Test runs only the files a call names, and refuses a call that names none: the harness runs the whole suite at its gate. The `test` section for a Jest repo, in `examples/jest.agent-tools.json`:
+`test.runner` names the unit test runner: `vitest` when unset, or `jest`. For Jest, Test adds `--json --outputFile=<file> --testLocationInResults` and passes files after `--runTestsByPath`, so each is the file named rather than a path pattern; `related` passes them as they are, after the config's `--findRelatedTests`. The agent gets the same status line and `file:line` failures either way. Test with no files runs the whole suite, except under a `devpipe-*` role, where it refuses and asks for the files the edit touched: devpipe's harness runs the whole suite at its gate. The `test` section for a Jest repo, in `examples/jest.agent-tools.json`:
 
 ```json
 {

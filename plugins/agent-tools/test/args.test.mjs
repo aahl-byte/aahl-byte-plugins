@@ -330,10 +330,10 @@ test("Test refuses a runner it does not know, naming the ones it does", async ()
   await assert.rejects(buildSpec(tool, { files: ["src/lib/a.test.ts"] }, { ...fakeCtx({ cwd: WT, config }), pluginDir: P }), /test.runner is "mocha"; use one of vitest, jest/);
 });
 
-test("Test with no files is refused: the harness runs the whole suite, and the call asks for the paths the edit touched", async () => {
+test("Test with no files under a devpipe role is refused: the harness runs the whole suite, and the call asks for the paths the edit touched", async () => {
   const tool = (await toolsByName()).get("dev/Test");
   const ran = [];
-  const ctx = { ...fakeCtx({ cwd: WT, config: jestConfig, run: async (s) => (ran.push(s), { exit: 0, stdout: "", stderr: "" }) }), pluginDir: P };
+  const ctx = { ...fakeCtx({ cwd: WT, config: jestConfig, run: async (s) => (ran.push(s), { exit: 0, stdout: "", stderr: "" }) }), pluginDir: P, role: "devpipe-build" };
   for (const input of [{}, { files: [] }, { related: true }]) {
     const result = await callTool(tool, input, ctx);
     assert.equal(result.isError, true);
@@ -341,6 +341,15 @@ test("Test with no files is refused: the harness runs the whole suite, and the c
     assert.match(result.text, /name the test files your edit touched in files, or the source files it touched with related: true/);
   }
   assert.deepEqual(ran, []);
+});
+
+test("Test with no files under any other role runs the whole suite", async () => {
+  const tool = (await toolsByName()).get("dev/Test");
+  for (const role of ["dev", "optimize", undefined]) {
+    const all = await built(tool, {}, { ...jestCtx, role });
+    assert.deepEqual(all.args, ["jest", "--ci", "--json", "--outputFile=/tmp/T/jest.json", "--testLocationInResults"]);
+  }
+  await assert.rejects(buildSpec(tool, { related: true }, { ...jestCtx, role: "dev" }), /related needs at least one file/);
 });
 
 test("a value starting with a dash is refused, so it can never become a flag", async () => {

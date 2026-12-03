@@ -36,27 +36,42 @@ export function buildReport(name, result) {
 /** Kept beside the ledger, one file per checkout. */
 const lastBuildFile = (ctx) => path.join(path.dirname(ctx.ledger), "built", `${passKey([ctx.cwd])}.json`);
 
+/** Written inside the build output, so an output deleted or emptied by another build loses it. */
+const MARKER = ".agent-tools-build.json";
+
+const readJson = (file) => {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+};
+
 /** What a build is kept under: the checkout's working tree, the command and its env; null when git can't name the tree. */
 export function buildKey(ctx, argv, env = {}) {
   const tree = workingTreeId(ctx.cwd);
   return tree ? passKey([tree, argv, env]) : null;
 }
 
-/** Whether the checkout's build output came from the build `key` names, with nothing built in the checkout since. */
-export function builtAlready(ctx, key) {
-  if (!key) return false;
-  try {
-    return JSON.parse(fs.readFileSync(lastBuildFile(ctx), "utf8")).key === key;
-  } catch {
-    return false;
-  }
+/**
+ * Whether the output folder `out` still holds the build `key` names: the checkout's record, the marker inside the
+ * output and the output's mtime all agree. False with no `out`, since then nothing shows the output survived.
+ */
+export function builtAlready(ctx, key, out) {
+  if (!key || !out) return false;
+  const dir = path.resolve(ctx.cwd, out);
+  const kept = readJson(lastBuildFile(ctx));
+  const stat = fs.statSync(dir, { throwIfNoEntry: false });
+  return kept?.key === key && readJson(path.join(dir, MARKER))?.key === key && stat?.mtimeMs === kept.outMtimeMs;
 }
 
-/** Records the build just run in the checkout under `key`. */
-export function keepBuild(ctx, key) {
-  if (!key) return forgetBuild(ctx);
+/** Records the build just run in the checkout under `key`, marking its output folder `out`; with no output, forgets instead. */
+export function keepBuild(ctx, key, out) {
+  const dir = out && path.resolve(ctx.cwd, out);
+  if (!key || !dir || !fs.existsSync(dir)) return forgetBuild(ctx);
+  fs.writeFileSync(path.join(dir, MARKER), JSON.stringify({ key }));
   fs.mkdirSync(path.dirname(lastBuildFile(ctx)), { recursive: true });
-  fs.writeFileSync(lastBuildFile(ctx), JSON.stringify({ key }));
+  fs.writeFileSync(lastBuildFile(ctx), JSON.stringify({ key, outMtimeMs: fs.statSync(dir).mtimeMs }));
 }
 
 /** Drops the checkout's record, so the next build-first call builds: a failed build, or one another tool ran. */

@@ -48,7 +48,7 @@ export default defineTool({
   name: "E2E",
   description:
     "Run one Playwright spec file on this worktree's port and return the failed and flaky tests, each with file:line, project and error. " +
-    "When the project configures an E2E build, it builds first whenever the code changed since the checkout's last build, so it needs no Build before it; a failed build ends the call with the build's errors. That build may skip type checks, so a green E2E proves behavior, and Check proves types. " +
+    "When the project configures an E2E build, it builds first unless its last build of this exact code is still the build output, so it needs no Build before it; a failed build ends the call with the build's errors. That build may skip type checks, so a green E2E proves behavior, and Check proves types. " +
     "spec: a spec file under the e2e directory, e.g. e2e/access.spec.ts. project: one Playwright project (all when omitted). grep: run only the tests whose title contains this text. " +
     "db: run the app and the spec on a database clone, fresh or the session's. A run that passed on this exact code before, with the same spec, project, grep and db, returns its report without running; a run on the session's clone always runs.",
   input: {
@@ -79,9 +79,9 @@ export default defineTool({
     if (e2e.build) {
       const [buildProgram, ...buildArgs] = fill(e2e.build, ctx.cwd);
       const argv = [buildProgram, ...buildArgs];
-      if (!builtAlready(ctx, buildKey(ctx, argv, env))) {
+      if (!builtAlready(ctx, buildKey(ctx, argv, env), e2e.buildOut)) {
         const built = await ctx.run({ program: buildProgram, args: buildArgs, env, timeoutMs: 15 * 60 * 1000 });
-        keepBuild(ctx, built.exit === 0 ? buildKey(ctx, argv, env) : null);
+        keepBuild(ctx, built.exit === 0 ? buildKey(ctx, argv, env) : null, e2e.buildOut);
         if (built.exit !== 0) return { done: { ...built, step: "build" } };
       }
     }
