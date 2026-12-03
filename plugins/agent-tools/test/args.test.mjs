@@ -560,6 +560,19 @@ test("Db_Query caps how long the server runs a query, lets a call ask for more u
   assert.deepEqual([r.status, r.failures], ["Db_Query: the query ran past its 30 s limit and the server canceled it", ["narrow it: add a WHERE on an indexed column, a LIMIT, or a date range"]]);
 });
 
+test("dev Lint strips the entry's filterRelativeTo folder from a filter and leaves other paths", async () => {
+  const tool = (await toolsByName()).get("dev/Lint");
+  const relative = { ...ctx, config: { ...exampleConfig, lint: { sql: { run: ["lint"], filter: ["--filter"], filterRelativeTo: "app/api/" } } } };
+  const filterOf = async (filter) => (await built(tool, { name: "sql", filter }, relative)).args.at(-1);
+  assert.equal(await filterOf("app/api/x/y.sql"), "x/y.sql");
+  assert.equal(await filterOf("./app/api/x/y.sql"), "x/y.sql");
+  assert.equal(await filterOf("x/y.sql"), "x/y.sql");
+  assert.equal(await filterOf("app/apiary/y.sql"), "app/apiary/y.sql");
+  assert.equal(await filterOf("other/x.sql"), "other/x.sql");
+  const bare = { ...ctx, config: { ...exampleConfig, lint: { sql: { run: ["lint"], filter: ["--filter"], filterRelativeTo: "app/api" } } } };
+  assert.equal((await built(tool, { name: "sql", filter: "app/api/x.sql" }, bare)).args.at(-1), "x.sql");
+});
+
 test("dev Lint refuses a name the project does not list and a filter its command does not take", async () => {
   const tool = (await toolsByName()).get("dev/Lint");
   await assert.rejects(built(tool, { name: "css" }, ctx), /no lint command "css".*sql/);

@@ -92,6 +92,12 @@ Each repo states its own commands in `.claude/agent-tools.json`. A worktree with
 "lint": { "sql": { "run": ["npm", "run", "--silent", "lint:sql", "--"], "filter": ["--filter"] } }
 ```
 
+A linter that matches the filter against paths relative to a subfolder can declare `filterRelativeTo`, that folder: Lint strips it, and a leading `./`, from the filter before passing it on, so a full repo path such as `app/api/x/y.sql` reaches the linter as `x/y.sql`. A path outside the folder is passed as given. `emptyPattern` is a regex for the output a run prints when the filter selected no files, such as `audited 0\b`; when the output of a filtered run matches it, Lint returns an error naming the filter instead of a pass.
+
+```json
+"lint": { "sql": { "run": ["npm", "run", "--silent", "lint:sql", "--"], "filter": ["--filter"], "filterRelativeTo": "app/api", "emptyPattern": "audited 0\\b" } }
+```
+
 Lint `{ "name": "sql", "filter": "calendar/appointment/tags" }` runs `npm run --silent lint:sql -- --filter calendar/appointment/tags` and returns its output. A name the project does not list, or a filter on a command with none, is refused. Check runs the repo's gate, which may include a linter on a whole-repo run; Lint runs one linter, narrowed.
 
 A `specs` command, such as `["npm", "run", "specs:list"]`, is what Specs_Tree runs for the project's spec tree; without one it runs spec-management's `spec-tree.py`.

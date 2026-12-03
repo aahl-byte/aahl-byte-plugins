@@ -21,6 +21,14 @@ function linterOf(config, name) {
   return linters[name];
 }
 
+/** The filter without the entry's `filterRelativeTo` folder, for a linter that matches paths relative to it. */
+function relativeFilter(filter, dir) {
+  if (typeof dir !== "string" || dir === "") return filter;
+  const base = dir.replace(/^\.\//, "").replace(/\/+$/, "");
+  const path = filter.replace(/^\.\//, "");
+  return path.startsWith(`${base}/`) ? path.slice(base.length + 1) : filter;
+}
+
 export default defineTool({
   name: "Lint",
   description:
@@ -34,12 +42,16 @@ export default defineTool({
   meta,
   readOnly: true,
   command({ name, filter }, ctx) {
-    const { run, filter: filterArgs } = linterOf(ctx.config, name);
+    const { run, filter: filterArgs, filterRelativeTo } = linterOf(ctx.config, name);
     if (filter !== undefined && !Array.isArray(filterArgs)) throw new Error(`lint "${name}" takes no filter; its entry in ${CONFIG_FILE} has no "filter"`);
     const [program, ...args] = run;
-    return { program, args: [...args, ...(filter === undefined ? [] : [...filterArgs, filter])], timeoutMs: 15 * 60 * 1000 };
+    return { program, args: [...args, ...(filter === undefined ? [] : [...filterArgs, relativeFilter(filter, filterRelativeTo)])], timeoutMs: 15 * 60 * 1000 };
   },
-  shape(result) {
-    return commandReport("Lint", result);
+  shape(result, { name, filter }, ctx) {
+    const report = commandReport("Lint", result);
+    const { emptyPattern } = linterOf(ctx.config, name);
+    if (filter === undefined || !emptyPattern || result.exit !== 0) return report;
+    if (!new RegExp(emptyPattern).test(`${result.stdout}\n${result.stderr}`)) return report;
+    return { status: `Lint: no files matched the filter "${filter}"; nothing was linted`, failures: [], lines: report.lines, isError: true };
   },
 });
