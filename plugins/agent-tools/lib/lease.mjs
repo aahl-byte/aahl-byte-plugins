@@ -33,10 +33,11 @@ export async function resetSessionClone(ctx) {
 
 /**
  * The spec run holding groundwork's machine-wide heavy lock shared: beside other builds and test runs, never on top
- * of a full heavy suite. Outermost, so a run waiting its turn holds no database clone.
+ * of a full heavy suite. Outermost, so a run waiting its turn holds no database clone. A `slot`, such as e2e, also
+ * holds one of the machine's few slots of that class, so only so many browser runs go at once.
  */
-export function sharingHeavy(spec, ctx) {
-  return { ...spec, program: process.execPath, args: [groundworkBin(ctx), "lock", "heavy", "--shared", "--", spec.program, ...spec.args] };
+export function sharingHeavy(spec, ctx, { slot } = {}) {
+  return { ...spec, program: process.execPath, args: [groundworkBin(ctx), "lock", "heavy", "--shared", ...(slot ? ["--slot", slot] : []), "--", spec.program, ...spec.args] };
 }
 
 /**

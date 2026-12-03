@@ -1,8 +1,10 @@
-// Runs programs and headless Claude sessions for a runner harness: each in its own process group, killed by PID on timeout.
+// Runs programs and headless Claude sessions for a runner harness: each in its own process group, killed by PID on
+// timeout, and ended with this process however it ends.
 import { spawn, type ChildProcess, type ChildProcessByStdio } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 import fs from "node:fs";
 import path from "node:path";
+import { track, untrack } from "./reaper.ts";
 import type { Io, RunOptions, RunResult, SessionResult, SessionSpec, SessionSummary, Verdict } from "./types.ts";
 
 const PLUGINS = path.resolve(import.meta.dirname, "..", "..");
@@ -35,6 +37,7 @@ export function runProgram(program: string, args: string[], { cwd, env, stdin, t
       return;
     }
     active.add(child);
+    track(child.pid);
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
@@ -48,6 +51,7 @@ export function runProgram(program: string, args: string[], { cwd, env, stdin, t
     child.on("close", (code) => {
       clearTimeout(timer);
       active.delete(child);
+      untrack(child.pid);
       const finish = () =>
         resolve({ exit: code, timedOut, stdout: Buffer.concat(out).toString("utf8"), stderr: Buffer.concat(err).toString("utf8"), ms: Date.now() - start });
       if (log) log.end(finish);

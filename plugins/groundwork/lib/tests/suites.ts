@@ -1,6 +1,7 @@
 // Runs a repo's test suites, times them from their JUnit reports, and keeps one record per run.
 import { spawn } from "node:child_process";
-import { HEAVY, underLock } from "../lock.ts";
+import { HEAVY, TIMED_OUT_EXIT, underLock } from "../lock.ts";
+import { track, untrack } from "../reaper.ts";
 import fs from "node:fs";
 import path from "node:path";
 import { git, workingTreeId } from "../checkout.ts";
@@ -12,6 +13,7 @@ import type { Config, SuiteName } from "../types.ts";
 
 export const DEFAULT_BUDGET_SEC = 180;
 export const DEFAULT_HARD_BUDGET_SEC = 360;
+const MIN_DEFAULT_TIMEOUT_SEC = 30 * 60;
 const SLOWEST = 10;
 
 export interface TestTime {
@@ -58,6 +60,8 @@ export interface SuiteRecord {
   outputTail?: string;
   /** tests the timeline shows failing and then passing on a retry */
   flaky?: FlakyTest[];
+  /** the run passed its timeout and its process group was stopped */
+  timedOut?: boolean;
 }
 
 /** A test that failed a try and passed a later one. */
@@ -68,13 +72,14 @@ export interface FlakyTest {
 }
 
 /**
- * What a run came to: did not run (it failed before any test ran, so its setup did), exited (nonzero with no failing
+ * What a run came to: timed out (stopped at its timeout), did not run (it failed before any test ran, so its setup did), exited (nonzero with no failing
  * test, as when the runner fails a run for a flaky test), failed, unmeasured (no JUnit report), over its hard line, unprofiled (no timeline of its tests), over its soft line, or passed. Only a soft-line
  * run counts as passing among the rest.
  */
-export type Verdict = "pass" | "did-not-run" | "exited" | "failed" | "unmeasured" | "over-hard-budget" | "unprofiled" | "over-soft-budget";
+export type Verdict = "pass" | "timed-out" | "did-not-run" | "exited" | "failed" | "unmeasured" | "over-hard-budget" | "unprofiled" | "over-soft-budget";
 
 export function verdict(r: SuiteRecord): Verdict {
+  if (r.timedOut) return "timed-out";
   if (r.exit !== 0 && !r.tests) return "did-not-run";
   if ((r.failures ?? 0) > 0) return "failed";
   if (r.exit !== 0) return r.failures === 0 ? "exited" : "failed";
@@ -88,6 +93,7 @@ export function verdict(r: SuiteRecord): Verdict {
 /** What a run that blocks the gate asks for: its setup fixed, its time brought back inside its hard line, or its failing tests fixed. */
 export function suiteFix(r: SuiteRecord): string {
   const v = verdict(r);
+  if (v === "timed-out") return `find where the ${r.suite} run hung, which its last lines show; if it is only slow, tests.suites.${r.suite}.timeoutSec raises its timeout`;
   if (v === "did-not-run") return `fix the ${r.suite} run's setup, which stopped it before any test ran; its last lines say where`;
   if (v === "exited" && r.flaky?.length) return "make the flaky tests named above pass on their first try: the runner fails a run with a flaky test";
   if (v === "exited") return `the ${r.suite} runner exited ${r.exit} with no failing test in its report; its last lines say why`;
@@ -109,6 +115,10 @@ export const budgetMs = (cfg: Config, suite: SuiteName): number =>
 export const hardBudgetMs = (cfg: Config, suite: SuiteName): number =>
   (cfg.tests?.suites?.[suite]?.hardBudgetSec ?? cfg.tests?.hardBudgetSec ?? DEFAULT_HARD_BUDGET_SEC) * 1000;
 
+/** How long a run may take once it holds the lock: the suite's timeoutSec, the tests' default, else 5 times its hard line, at least 30 min. */
+export const timeoutSec = (cfg: Config, suite: SuiteName): number =>
+  cfg.tests?.suites?.[suite]?.timeoutSec ?? cfg.tests?.timeoutSec ?? Math.max(MIN_DEFAULT_TIMEOUT_SEC, (5 * hardBudgetMs(cfg, suite)) / 1000);
+
 /**
  * Runs one suite's command in `checkout`, sampling the CPU meanwhile, and records the run. Its output goes to the
  * terminal's stdout, or to stderr when stdout carries a report.
@@ -125,9 +135,11 @@ export async function runSuite(
   const junit = cfg.tests?.suites?.[suite]?.junit;
   if (!command?.length) throw new Error(files ? `tests.suites.${suite}.files is not set; name the command that runs only the test files appended to it` : `commands.${suite} is not set; name the command that runs the ${suite} suite`);
   const full = files ? [...command, ...files] : command;
-  // A full run of a heavy suite, or any run the caller measures, holds the machine to itself; every other run shares it.
+  // A full run of a heavy suite, or any run the caller measures, holds the machine to itself; every other run shares
+  // it, and a shared browser run also holds one of the machine's few e2e slots.
   const exclusive = (cfg.tests?.suites?.[suite]?.heavy && !files) || exclusiveRun;
-  const argv = underLock(HEAVY, full, { shared: !exclusive, polite });
+  const slot = suite === "e2e" && !exclusive ? "e2e" : undefined;
+  const argv = underLock(HEAVY, full, { shared: !exclusive, polite, slot, timeoutSec: timeoutSec(cfg, suite) });
   if (!junit) throw new Error(`tests.suites.${suite}.junit is not set; name the JUnit report the suite writes`);
 
   const tree = workingTreeId(checkout);
@@ -148,11 +160,16 @@ export async function runSuite(
     kept = (kept + chunk.toString("utf8")).slice(-OUTPUT_KEPT);
   };
   const exit = await new Promise<number>((resolve) => {
-    const child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: ["inherit", "pipe", "pipe"], env });
+    // Its own process group, ended with this process however this process ends.
+    const child = spawn(argv[0], argv.slice(1), { cwd: checkout, stdio: ["ignore", "pipe", "pipe"], env, detached: true });
+    track(child.pid);
     child.stdout.on("data", keep);
     child.stderr.on("data", keep);
     child.on("error", () => resolve(127));
-    child.on("close", (code) => resolve(code ?? 1));
+    child.on("close", (code) => {
+      untrack(child.pid);
+      resolve(code ?? 1);
+    });
   });
   const ended = Date.now();
   for (const sample of stopSampling()) recordSpan(sample, env);
@@ -184,6 +201,7 @@ export async function runSuite(
     timedTests: readTimeline(timeline).filter((s) => s.cat === "test").length,
     outputTail: tail(kept.replace(ANSI, ""), OUTPUT_LINES),
     flaky: flakyTests(readTimeline(timeline)),
+    ...(exit === TIMED_OUT_EXIT ? { timedOut: true } : {}),
   };
   appendRecord(checkout, record);
   return record;
@@ -290,6 +308,7 @@ export function describe(r: SuiteRecord): string {
   const unprofiled = r.timedTests === 0 ? `\n  fix: the run left no test spans in its timeline; add groundwork's timeline reporter (.groundwork/timing/) to the ${r.suite} runner's config` : "";
   const lastLines = (r.outputTail ?? "(none kept)").split("\n").map((l) => `    ${l}`).join("\n");
   if (v === "exited" && r.flaky?.length) return `${head}\n  no test failed, but these failed a try and passed a retry, and the runner fails a run with a flaky test:\n${r.flaky.map((t) => `    ${t.name}${t.file ? ` (${t.file})` : ""}${t.project ? ` [${t.project}]` : ""}`).join("\n")}`;
+  if (v === "timed-out") return `${head}\n  the run passed its timeout and its process group was stopped; its last lines:\n${lastLines}`;
   if (v === "exited") return `${head}\n  the run exited ${r.exit} with no failing test in its report; its last lines:\n${lastLines}`;
   if (v === "did-not-run") return `${head}\n  the run exited ${r.exit} before any test ran, so its setup failed: the build, the server or the database lease; its last lines:\n${lastLines}`;
   if (v === "unmeasured") return `${head}\n  fix: the run wrote no JUnit report; configure the runner's junit reporter to write tests.suites.${r.suite}.junit`;

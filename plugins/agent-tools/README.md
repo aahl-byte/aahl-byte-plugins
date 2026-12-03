@@ -127,7 +127,7 @@ An app whose test user starts bare on a clone, because the repo's tests want it 
 
 The App tools run each file with psql on the session's clone before the app first starts on it, once per clone, and Capture runs them on its clone, fresh or the session's, before it builds. Test, E2E and groundwork's gate never apply them. The session's clone is shared with LocalDb and with Test or E2E run with `db: "session"`, so those see the seed once the app has started. A failed seed ends App_Open or Capture with psql's output.
 
-`captures` names the project's picture captures, which the Capture tool runs. Each starts the app on the worktree's `e2e.port`, waits for it to answer, runs the capture against it and stops it, so no agent starts or kills a server. A capture holds groundwork's machine-wide `heavy` lock shared, as Test and E2E do, so it runs beside other builds and test runs and waits out a full heavy suite:
+`captures` names the project's picture captures, which the Capture tool runs. Each starts the app on the worktree's `e2e.port`, waits for it to answer, runs the capture against it and stops it, so no agent starts or kills a server. A capture holds groundwork's machine-wide `heavy` lock shared, as Test and E2E do, so it runs beside other builds and test runs and waits out a full heavy suite. E2E also holds one of groundwork's `e2e` slots, two by default, so only so many browser runs go at once:
 
 ```json
 "captures": {

@@ -231,8 +231,13 @@ const CLONE = { identity: "pool-7", url: "postgres://u:p@127.0.0.1:5999/clone", 
 const fakeRun = async ({ args = [] }) => ({ exit: 0, stdout: args.includes("lease") ? JSON.stringify(CLONE) : "3530\n", stderr: "" });
 /** The command a spec runs inside groundwork's shared heavy lock, or the spec itself when it takes no lock. */
 const LOCK = [`${P("groundwork")}/bin/groundwork.mjs`, "lock", "heavy", "--shared", "--"];
-const inner = (spec) =>
-  spec.program === process.execPath && LOCK.every((a, i) => spec.args[i] === a) ? { ...spec, program: spec.args[LOCK.length], args: spec.args.slice(LOCK.length + 1) } : spec;
+const SLOT = ["--slot", "e2e"];
+/** The spec's lock flags: the heavy lock shared, with an e2e slot for a browser run. */
+const lockOf = (spec) => (spec.args[LOCK.length - 1] === SLOT[0] ? [...LOCK.slice(0, -1), ...SLOT, "--"] : LOCK);
+const inner = (spec) => {
+  const lock = lockOf(spec);
+  return spec.program === process.execPath && lock.every((a, i) => spec.args[i] === a) ? { ...spec, program: spec.args[lock.length], args: spec.args.slice(lock.length + 1) } : spec;
+};
 const built = async (tool, input, c) => inner(await buildSpec(tool, input, c));
 
 const ctx = { ...fakeCtx({ cwd: WT, env: { DEVPIPE_HOME: DEVPIPE }, config: { ...exampleConfig, captures: CAPTURES }, run: fakeRun }), pluginDir: P };
@@ -455,11 +460,12 @@ test("E2E filters by title as literal text, and starts the app itself when the p
   assert.deepEqual([spec.env.VERCEL_ENV, spec.env.E2E_PORT], ["preview", "3530"]);
 });
 
-test("Test, E2E and Capture run holding groundwork's heavy lock shared, outside any database lease", async () => {
+test("Test, E2E and Capture run holding groundwork's heavy lock shared, outside any database lease, and E2E holds an e2e slot too", async () => {
   const all = await toolsByName();
-  for (const [name, input] of [["Test", { files: ["src/lib/a.test.ts"], db: "fresh" }], ["E2E", { spec: "e2e/access.spec.ts" }], ["Capture", { name: "notice-pictures" }]]) {
+  const withSlot = [...LOCK.slice(0, -1), ...SLOT, "--"];
+  for (const [name, input, lock] of [["Test", { files: ["src/lib/a.test.ts"], db: "fresh" }, LOCK], ["E2E", { spec: "e2e/access.spec.ts" }, withSlot], ["Capture", { name: "notice-pictures" }, LOCK]]) {
     const spec = await buildSpec(all.get(`dev/${name}`), input, ctx);
-    assert.deepEqual([spec.program, spec.args.slice(0, LOCK.length)], [process.execPath, LOCK], name);
+    assert.deepEqual([spec.program, spec.args.slice(0, lock.length)], [process.execPath, lock], name);
   }
 });
 

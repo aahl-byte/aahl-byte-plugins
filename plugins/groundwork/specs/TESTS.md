@@ -85,8 +85,9 @@ it ends, and exits with the command's code.
 - **Who holds it** is written beside the lock while the command runs: its pid, repo, branch, command
   and start time. A run that finds the lock busy prints that, and `--wait-msg <text>` after it, lists
   itself as a waiter, and blocks.
-- **`groundwork lock status [--json]`** lists each lock's holder and waiters; a record left by a
-  process that has exited counts for nothing.
+- **`groundwork lock status [--json]`** lists each lock's holder and waiters. A record left by a
+  process that has exited, or whose pid the kernel has since given another process, is removed when
+  the locks are read.
 - **A nested lock of a name already held passes straight through**: the holder's command runs with
   `GROUNDWORK_LOCKS` naming it, so a pre-push gate whose heavy suite takes the lock again never waits
   on itself.
@@ -95,6 +96,13 @@ it ends, and exits with the command's code.
   alone, and a waiting exclusive taker goes ahead of shared takers that arrive after it, through a
   turnstile every taker passes. `--polite` takes it alone without the turnstile: it waits for a moment
   nothing holds the lock and never holds up shared work behind it.
+- **Slots.** `--slot <class>` holds the lock shared and then one of the class's slots, so only that
+  many such holders run at once while other shared work runs beside them. The count is
+  `locks.slots.<class>` in the data root's `config.jsonc` (2 by default). The lock always comes before
+  the slot, so a slot holder never waits on the lock, and a take nested in a slot holder, or in an
+  exclusive holder, passes straight through.
+- **`--timeout-sec <n>`** runs the command in a process group of its own and stops the whole group `n`
+  seconds after everything is held, exiting 124.
 
 The `heavy` lock is taken alone by a full run of a suite whose `tests.suites.<suite>.heavy` is true, by
 `check --pre-push` for the whole gate, and by `tests run --exclusive`, the optimizer's measured runs,
@@ -102,7 +110,8 @@ which add `--polite` since they are background work. groundwork's own improvemen
 the optimizer, the fleet round and review) are background harnesses: they run with `GROUNDWORK_POLITE=1`,
 so every exclusive take beneath them, a heavy suite or a pre-push gate inside their gate included, is
 polite, and a ticket's gate or E2E never queues behind them. Check's CPU-heavy steps, other suite runs, builds
-on a cache miss, and agent-tools' Test, E2E and Capture hold it shared.
+on a cache miss, and agent-tools' Test, E2E and Capture hold it shared. A browser suite run shared and
+agent-tools' E2E also hold an `e2e` slot, since one browser run can take a third of the machine's memory.
 
 ## Timelines
 
@@ -134,6 +143,12 @@ last 20 lines, which the record keeps as `outputTail`. A run that exits nonzero 
 failing exited: when its timeline shows a test failing a try and passing a retry, the record keeps it in
 `flaky` and the gate names it, since a runner such as Playwright with `failOnFlakyTests` fails the run for
 it; otherwise the gate shows the run's last lines.
+
+Each run goes in a process group of its own, ended with the groundwork process that started it however
+that process ends, SIGKILL included (a detached reaper, `bin/reaper.mjs`, holds a pipe from it). A run
+that passes its timeout, `timeoutSec` (5 times its hard line, at least 30 min, by default; counted from
+when it holds the heavy lock), has its whole group stopped and is recorded `timedOut`, which blocks the
+gate with its last lines.
 
 ## Guards
 
@@ -171,7 +186,7 @@ developer's change is never held up by a suite it didn't slow down.
 - **The change's allowance,** `changeBudgetSec`, is the most slot time the change's own new and
   edited tests may take; the gate's `testTime` step (specs/GATE.md) holds each change to it.
 
-Both lines are set per suite under `tests.suites.<suite>` or as the default under `tests`.
+Both lines, and `timeoutSec`, are set per suite under `tests.suites.<suite>` or as the default under `tests`.
 
 ## Config
 

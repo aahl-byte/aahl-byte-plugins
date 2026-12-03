@@ -129,13 +129,16 @@ export interface TestsConfig {
   budgetSec?: number;
   /** each suite's default hard line: a suite over it fails */
   hardBudgetSec?: number;
+  /** each suite's default timeout, counted from when the run holds the lock; 5 times the hard line, at least 30 min, by default */
+  timeoutSec?: number;
   /** the most test time a change's own new and changed tests may add, in slot-seconds */
   changeBudgetSec?: number;
   /** the test optimizer: testPaths are files beyond the test globs that count as tests, such as a jest setup file */
   optimizer?: { testPaths?: string[] };
   /** heavy: the suite saturates the machine, so it runs holding the machine-wide "heavy" lock */
   /** files: the command that runs only the test files appended to it, for timing a change's own tests */
-  suites?: Partial<Record<SuiteName, { junit: string; budgetSec?: number; hardBudgetSec?: number; heavy?: boolean; files?: string[] }>>;
+  /** timeoutSec: how long a run may take once it holds the lock before its whole process group is stopped */
+  suites?: Partial<Record<SuiteName, { junit: string; budgetSec?: number; hardBudgetSec?: number; heavy?: boolean; files?: string[]; timeoutSec?: number }>>;
   /** unshared: entries of `out` each checkout keeps as its own rather than linking from the cache, ["cache"] by default */
   build?: { command: string[]; out: string; inputs: string[]; env?: Record<string, string>; unshared?: string[] };
   db?: {
