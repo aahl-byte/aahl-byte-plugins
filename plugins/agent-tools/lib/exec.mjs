@@ -1,5 +1,6 @@
 // Runs one fixed program with an argv array. No shell is ever involved.
 import { spawn } from "node:child_process";
+import { track, untrack } from "./reaper.mjs";
 
 const MAX_CAPTURE = 20 * 1024 * 1024;
 
@@ -20,6 +21,7 @@ export function runSpec({ program, args = [], cwd, env, stdin, timeoutMs = 10 * 
       resolve({ exit: null, error: e.message, stdout: "", stderr: "", ms: 0 });
       return;
     }
+    track(child.pid);
     const collect = (key) => (chunk) => {
       if (out.bytes >= MAX_CAPTURE) return;
       out.bytes += chunk.length;
@@ -39,6 +41,7 @@ export function runSpec({ program, args = [], cwd, env, stdin, timeoutMs = 10 * 
     child.on("error", (e) => (spawnError = e.message));
     child.on("close", (code, signal) => {
       clearTimeout(timer);
+      untrack(child.pid);
       resolve({
         exit: code,
         signal,

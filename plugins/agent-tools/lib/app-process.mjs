@@ -3,12 +3,15 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { track, untrack } from "./reaper.mjs";
 
-/** Starts `start` in its own process group with its output in a log file; returns the child and the log's path. */
+/** Starts `start` in its own process group, ended with this process, with its output in a log file; returns the child and the log's path. */
 export function startGroup(start, env) {
   const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "agent-tools-app-")), "app.log");
   const out = fs.openSync(log, "a");
   const child = spawn(start[0], start.slice(1), { env, detached: true, stdio: ["ignore", out, out] });
+  track(child.pid);
+  child.once("exit", () => untrack(child.pid));
   return { child, log };
 }
 

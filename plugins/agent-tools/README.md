@@ -107,7 +107,7 @@ Test, E2E and Capture take `db: "session"` to run on the session's clone, so the
 }
 ```
 
-App_Open builds the app, starts it on the worktree's `e2e.port` on the session's own database clone (unless `"db": false`), waits for `ready` to answer below 500, and opens a headless browser fenced to it through `groundwork app`. The app and browser stay up across calls until App_Close, or until the session ends: a supervisor stops the app's process group when the server that started it exits, however it exits. App_Snapshot returns the page's accessibility tree with refs, which App_Click and App_Fill take; App_Press, App_Goto (a path on the app, never another origin), App_Console, App_Requests and App_Screenshot (a file path to Read) do what they say, and App_Run replays a journey from groundwork's `app.journeys` folder by name. playwright-cli's `run-code` is not a tool. Opening the app takes no lock.
+App_Open builds the app, starts it on the worktree's `e2e.port` on the session's own database clone (unless `"db": false`), waits for `ready` to answer below 500, and opens a headless browser fenced to it through `groundwork app`. The app and browser stay up across calls until App_Close, or until the session ends: a supervisor stops the app's process group when the server that started it exits, however it exits, SIGKILL included. App_Snapshot returns the page's accessibility tree with refs, which App_Click and App_Fill take; App_Press, App_Goto (a path on the app, never another origin), App_Console, App_Requests and App_Screenshot (a file path to Read) do what they say, and App_Run replays a journey from groundwork's `app.journeys` folder by name. playwright-cli's `run-code` is not a tool. Opening the app takes no lock.
 
 An app that gates its pages behind a sign-in names how its own e2e setup signs in, and App_Open signs the browser in the same way:
 
@@ -212,6 +212,7 @@ export default defineTool({
 ```
 
 - `command` returns `{ program, args, stdin?, env?, cwd?, timeoutMs? }`. It never runs a shell. Put user text after `--`, in `--flag=value`, or on `stdin`; `arg()` refuses values that start with a dash.
+- The program runs in its own process group, killed whole at `timeoutMs`. Every group a server starts, and the app that E2E, Capture and App_Open start, ends with the process that started it: on SIGTERM, SIGINT, SIGHUP or stdin closing at once, and on a SIGKILL through a detached reaper (`bin/reaper.mjs`) that holds a pipe from it.
 - `shape(result, input, ctx)` is optional and returns `{ status, failures, lines }`. A nonzero exit is an error unless the shape returns `isError: false`, as `verdictReport` does for a command whose JSON verdict, such as a failed proof, is the answer.
 - `readOnly` and `outward` mark reads and outward-facing writes. Keep reads and writes in separate tools so a role can be granted one without the other.
 - `takes` ids must be in `plugins/env-map/responsibilities.yaml`. `npm test` checks the meta with env-map's own parser and every tool's argv, including that `; rm -rf /` stays one literal argument.

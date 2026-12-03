@@ -12,6 +12,7 @@ import { loadProjectConfig } from "./config.mjs";
 import { runSpec } from "./exec.mjs";
 import { ledgerPath } from "./ledger.mjs";
 import { PLUGIN_ROOT, pluginDir } from "./plugins.mjs";
+import { endWithParent } from "./reaper.mjs";
 
 const SERVERS_DIR = path.join(PLUGIN_ROOT, "servers");
 
@@ -85,4 +86,5 @@ export async function serve({ server, cwd, only, env = process.env }) {
     return { content: [{ type: "text", text }], isError };
   });
   await mcp.connect(new StdioServerTransport());
+  endWithParent();
 }
