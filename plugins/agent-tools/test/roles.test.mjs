@@ -172,3 +172,10 @@ test("claudeArgs builds the restricted headless command line", async () => {
   ]);
   assert.equal(r.appendSystemPrompt, "Your typed tools are MCP tools, each called by its full name, mcp__<server>__<Tool>, such as mcp__dev__Test; a brief that names one bare, such as Test, means that tool.");
 });
+
+test("devpipe-build denies the general test-driven-development skill, so its sessions follow devpipe's run-loop", async () => {
+  const r = await resolveRole(loadRole("devpipe-build"), { cwd: CWD, port: "3530" });
+  const args = claudeArgs(r, {});
+  assert.equal(args[args.indexOf("--disallowedTools") + 1], "Skill(test-driven-development)");
+  assert.equal(claudeArgs(await resolveRole(loadRole("dev"), { cwd: CWD }), {}).includes("--disallowedTools"), false);
+});

@@ -42,7 +42,7 @@ On first use the launcher installs the MCP SDK and zod from the pinned lockfile 
 
 The git reads are Git_Status, Git_Diff, Git_Log, Git_Show and Git_Blame. Git_Status with `mainCheckout` reads the repo's main checkout, so a worktree session can confirm it left that untouched; Git_Diff with `base` and `head` reads another branch against a base. `cleanup` is the role groundwork's cleanup harness gives each cleaner session: one triaged item, no shell, and the doors flag checker and cleanup report as typed tools.
 
-A role is a JSON file in `roles/`. Each MCP server starts with `--only <its tools>`, so a tool the role lacks is never listed to the model.
+A role is a JSON file in `roles/`. Each MCP server starts with `--only <its tools>`, so a tool the role lacks is never listed to the model. A role's `disallowedTools` go to `claude --disallowedTools`: `devpipe-build` denies `Skill(test-driven-development)`, since its sessions follow devpipe's run-loop skill.
 
 Db_Query runs each query with a server-side `statement_timeout`, so a slow query is canceled in seconds and the call says to narrow it. The limit is `dbQuery.timeoutSec` in `.claude/agent-tools.json` (60 s by default); a call's `timeoutSec` asks for more, up to `dbQuery.maxTimeoutSec` (300 s by default).
 
@@ -173,10 +173,10 @@ Two optional `e2e` keys prepare the app before the specs:
 }
 ```
 
-- **Adding `e2e.build`** runs it before every E2E call; a failed build ends the call with the build's errors and runs no spec. With no `e2e.build`, E2E goes straight to the specs.
+- **Adding `e2e.build`** runs it before an E2E call whenever the working tree changed since the checkout's last build, or Build, App_Open or a Capture built in the checkout since; a failed build ends the call with the build's errors and runs no spec. With no `e2e.build`, E2E goes straight to the specs.
 - **Adding `e2e.env`** sets those variables for both the build and the specs. `portEnv` and Playwright's report path win over a key of the same name.
 
-`test.runner` names the unit test runner: `vitest` when unset, or `jest`. For Jest, Test adds `--json --outputFile=<file> --testLocationInResults` and passes files after `--runTestsByPath`, so each is the file named rather than a path pattern; `related` passes them as they are, after the config's `--findRelatedTests`. The agent gets the same status line and `file:line` failures either way. The `test` section for a Jest repo, in `examples/jest.agent-tools.json`:
+`test.runner` names the unit test runner: `vitest` when unset, or `jest`. For Jest, Test adds `--json --outputFile=<file> --testLocationInResults` and passes files after `--runTestsByPath`, so each is the file named rather than a path pattern; `related` passes them as they are, after the config's `--findRelatedTests`. The agent gets the same status line and `file:line` failures either way. Test runs only the files a call names, and refuses a call that names none: the harness runs the whole suite at its gate. The `test` section for a Jest repo, in `examples/jest.agent-tools.json`:
 
 ```json
 {

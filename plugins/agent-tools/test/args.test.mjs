@@ -5,7 +5,7 @@ import path from "node:path";
 import { z } from "zod";
 import { exampleConfig, fakeCtx, INJECTION, PLUGIN_ROOT, tmpDir } from "./helpers.mjs";
 import { loadServer, serverNames } from "../lib/server.mjs";
-import { buildSpec } from "../lib/call.mjs";
+import { buildSpec, callTool } from "../lib/call.mjs";
 import { runSpec } from "../lib/exec.mjs";
 import { execFileSync } from "node:child_process";
 
@@ -311,8 +311,6 @@ test("Test on Jest writes Jest's JSON report and runs the files named, or the te
   const report = ["--json", "--outputFile=/tmp/T/jest.json", "--testLocationInResults"];
   const run = await built(tool, { files: ["src/lib/a.test.ts"] }, jestCtx);
   assert.deepEqual([run.program, run.args], ["npx", ["jest", "--ci", ...report, "--runTestsByPath", "src/lib/a.test.ts"]]);
-  const all = await built(tool, {}, jestCtx);
-  assert.deepEqual(all.args, ["jest", "--ci", ...report]);
   const related = await built(tool, { files: ["src/lib/a.ts"], related: true }, jestCtx);
   assert.deepEqual(related.args, ["jest", "--ci", "--findRelatedTests", ...report, "src/lib/a.ts"]);
 });
@@ -329,7 +327,20 @@ test("Test on Jest returns the same status line and file:line failures as on vit
 test("Test refuses a runner it does not know, naming the ones it does", async () => {
   const tool = (await toolsByName()).get("dev/Test");
   const config = { test: { runner: "mocha", run: ["npx", "mocha"] } };
-  await assert.rejects(buildSpec(tool, {}, { ...fakeCtx({ cwd: WT, config }), pluginDir: P }), /test.runner is "mocha"; use one of vitest, jest/);
+  await assert.rejects(buildSpec(tool, { files: ["src/lib/a.test.ts"] }, { ...fakeCtx({ cwd: WT, config }), pluginDir: P }), /test.runner is "mocha"; use one of vitest, jest/);
+});
+
+test("Test with no files is refused: the harness runs the whole suite, and the call asks for the paths the edit touched", async () => {
+  const tool = (await toolsByName()).get("dev/Test");
+  const ran = [];
+  const ctx = { ...fakeCtx({ cwd: WT, config: jestConfig, run: async (s) => (ran.push(s), { exit: 0, stdout: "", stderr: "" }) }), pluginDir: P };
+  for (const input of [{}, { files: [] }, { related: true }]) {
+    const result = await callTool(tool, input, ctx);
+    assert.equal(result.isError, true);
+    assert.match(result.text, /^Test: refused: the harness runs the whole suite at its gate/);
+    assert.match(result.text, /name the test files your edit touched in files, or the source files it touched with related: true/);
+  }
+  assert.deepEqual(ran, []);
 });
 
 test("a value starting with a dash is refused, so it can never become a flag", async () => {

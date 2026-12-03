@@ -6,6 +6,7 @@ import { sharingHeavy, withDb } from "../../lib/lease.mjs";
 import { worktreePort } from "../../lib/port.mjs";
 import { PLUGIN_ROOT } from "../../lib/plugins.mjs";
 import { seedFiles } from "../../lib/app.mjs";
+import { forgetBuild } from "../../lib/build.mjs";
 
 export const meta = {
   why: "Captures a project's pictures from the app on the worktree's own port, starting and stopping the app itself, so no agent runs a server.",
@@ -59,6 +60,7 @@ export default defineTool({
       only,
       name: "capture",
     };
+    if (plan.build) forgetBuild(ctx);
     const spec = { program: process.execPath, args: [path.join(PLUGIN_ROOT, "bin/with-app.mjs")], stdin: JSON.stringify(plan), env, timeoutMs: 60 * 60 * 1000 };
     // A capture builds and runs the app, so it shares the machine with other builds and runs and waits out a full suite.
     return sharingHeavy(await withDb(spec, db, ctx), ctx);

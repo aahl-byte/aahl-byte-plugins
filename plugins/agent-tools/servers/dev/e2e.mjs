@@ -4,7 +4,7 @@ import { z } from "zod";
 import { arg, defineTool, text, within } from "../../lib/tool.mjs";
 import { fill, need } from "../../lib/config.mjs";
 import { commandReport, lines, playwrightReport } from "../../lib/shape.mjs";
-import { buildReport } from "../../lib/build.mjs";
+import { buildKey, buildReport, builtAlready, keepBuild } from "../../lib/build.mjs";
 import { sharingHeavy, withDb } from "../../lib/lease.mjs";
 import { worktreePort } from "../../lib/port.mjs";
 import { PLUGIN_ROOT } from "../../lib/plugins.mjs";
@@ -48,7 +48,7 @@ export default defineTool({
   name: "E2E",
   description:
     "Run one Playwright spec file on this worktree's port and return the failed and flaky tests, each with file:line, project and error. " +
-    "When the project configures an E2E build, it builds first and a failed build ends the call with the build's errors; that build may skip type checks, so a green E2E proves behavior, and Check proves types. " +
+    "When the project configures an E2E build, it builds first whenever the code changed since the checkout's last build, so it needs no Build before it; a failed build ends the call with the build's errors. That build may skip type checks, so a green E2E proves behavior, and Check proves types. " +
     "spec: a spec file under the e2e directory, e.g. e2e/access.spec.ts. project: one Playwright project (all when omitted). grep: run only the tests whose title contains this text. " +
     "db: run the app and the spec on a database clone, fresh or the session's. A run that passed on this exact code before, with the same spec, project, grep and db, returns its report without running; a run on the session's clone always runs.",
   input: {
@@ -78,8 +78,12 @@ export default defineTool({
     const env = runEnv(e2e);
     if (e2e.build) {
       const [buildProgram, ...buildArgs] = fill(e2e.build, ctx.cwd);
-      const built = await ctx.run({ program: buildProgram, args: buildArgs, env, timeoutMs: 15 * 60 * 1000 });
-      if (built.exit !== 0) return { done: { ...built, step: "build" } };
+      const argv = [buildProgram, ...buildArgs];
+      if (!builtAlready(ctx, buildKey(ctx, argv, env))) {
+        const built = await ctx.run({ program: buildProgram, args: buildArgs, env, timeoutMs: 15 * 60 * 1000 });
+        keepBuild(ctx, built.exit === 0 ? buildKey(ctx, argv, env) : null);
+        if (built.exit !== 0) return { done: { ...built, step: "build" } };
+      }
     }
     const [program, ...args] = need(ctx.config, "e2e.run");
     const playwright = [program, ...args, "--reporter=json", ...(project ? [`--project=${project}`] : []), ...(grep ? [`--grep=${escapeRegExp(grep)}`] : []), spec];

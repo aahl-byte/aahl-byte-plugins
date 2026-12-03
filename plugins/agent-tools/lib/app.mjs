@@ -2,6 +2,7 @@
 // stopped by App_Close or when this server exits. Every browser command goes through groundwork app.
 import { spawn } from "node:child_process";
 import path from "node:path";
+import { forgetBuild } from "./build.mjs";
 import { need } from "./config.mjs";
 import { sessionClone } from "./lease.mjs";
 import { psqlFileArgv } from "./psql.mjs";
@@ -62,6 +63,7 @@ export async function ensureApp(ctx) {
   const env = await appEnv(ctx, app);
   await seedSessionClone(ctx, app);
   if (app.build) {
+    forgetBuild(ctx);
     const built = await ctx.run({ program: app.build[0], args: app.build.slice(1), env, timeoutMs: 15 * 60 * 1000 });
     if (built.exit !== 0) return { built };
   }

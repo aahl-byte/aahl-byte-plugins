@@ -54,10 +54,10 @@ export async function resolveRole(role, { cwd, port, playwrightPlugin = PLAYWRIG
     allowedTools.push("mcp__playwright");
     prompt.push(`The app under test runs at http://localhost:${port}; point the Playwright browser tools there. The browser is refused other origins.`);
   }
-  return { name: role.name, builtins, allowedTools, mcpServers, appendSystemPrompt: prompt.length ? prompt.join("\n") : undefined };
+  return { name: role.name, builtins, allowedTools, disallowedTools: role.disallowedTools ?? [], mcpServers, appendSystemPrompt: prompt.length ? prompt.join("\n") : undefined };
 }
 
-/** The headless claude arguments for a resolved role: only its built-ins, only its MCP servers, everything else denied. */
+/** The headless claude arguments for a resolved role: only its built-ins, only its MCP servers, everything else denied, and its disallowedTools denied even where a setting allows them. */
 export function claudeArgs(resolved, { model, effort, rest = [] }) {
   return [
     "-p",
@@ -68,6 +68,7 @@ export function claudeArgs(resolved, { model, effort, rest = [] }) {
     JSON.stringify({ mcpServers: resolved.mcpServers }),
     "--allowedTools",
     resolved.allowedTools.join(","),
+    ...(resolved.disallowedTools?.length ? ["--disallowedTools", resolved.disallowedTools.join(",")] : []),
     "--permission-mode",
     "dontAsk",
     ...(model ? ["--model", model] : []),
