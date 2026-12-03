@@ -222,3 +222,22 @@ test("the tests run without the agent variables, under which Jest 30 prints no P
     if (saved[1] === undefined) delete process.env.CLAUDECODE;
   }
 });
+
+test("with redBase, each test changed since that commit must fail on it, so a rework's test must fail on the head QA rejected", async () => {
+  const repo = repoWithBug();
+  fixAdd(repo);
+  writeTest(repo, "math.test.mjs", 'import { add } from "./math.mjs";', { "adds two numbers": "equal(add(1, 2), 3)" });
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "the head QA rejected");
+  const rejected = git(repo, "rev-parse", "HEAD");
+  // The rework adds a test that already passes on the rejected head, so it proves nothing about the rework.
+  writeTest(repo, "rework.test.mjs", 'import { add } from "./math.mjs";', { "adds zero": "equal(add(2, 0), 2)" });
+
+  const fromMergeBase = await check(repo);
+  assert.equal(fromMergeBase.ok, false, "on the merge base, add subtracts, but 2 - 0 is 2, so even there the test passes");
+  writeTest(repo, "rework.test.mjs", 'import { add } from "./math.mjs";', { "adds negatives": "equal(add(-1, -2), -3)" });
+  assert.equal((await check(repo)).ok, true, "on the merge base the new test fails, so it counts as red there");
+
+  const r = await runCheck(repo, CFG, { base: "main", baseRef: "main", redBase: rejected, steps: ["redGreen"], output: "stderr" });
+  assert.deepEqual(failures(r).map((f) => [f.file, f.message.split(" (")[0]]), [["rework.test.mjs", "passes without the change"]], "on the rejected head it passes, and math.test.mjs, unchanged since, is not judged");
+});

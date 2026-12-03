@@ -18,6 +18,8 @@ const HELP = `groundwork check: the gate every change passes
 
   groundwork check [--files <f,...>] [--base <ref>] [--steps <s,...>] [--json] [--no-reuse]
       gate.steps on the working tree's change against the merge base with --base (gate.base by default)
+  groundwork check --red-base <ref>  redGreen's tests are those changed since <ref>, and each must fail on <ref> itself,
+      such as the head QA rejected for a rework, in place of the merge base
   groundwork check --tags <t,...>  the change's kind, such as refactor; gate.exempt names the steps each tag skips
   groundwork check --staged       gate.preCommit (rules by default) on what is staged
   groundwork check --pre-push     gate.prePush on the branch's whole change
@@ -43,6 +45,7 @@ export async function checkCommand(argv: string[]): Promise<number> {
       options: {
         files: { type: "string" },
         base: { type: "string" },
+        "red-base": { type: "string" },
         steps: { type: "string" },
         tags: { type: "string" },
         staged: { type: "boolean" },
@@ -90,6 +93,7 @@ export async function checkCommand(argv: string[]): Promise<number> {
     tags: values.tags?.split(",").filter(Boolean),
     output: values.json ? "stderr" : "stdout",
     reuse: !values["no-reuse"],
+    redBase: values["red-base"],
   });
   observeFailures(checkout, report, new Date());
   console.log(values.json ? JSON.stringify(report, null, 2) : describeCheck(report));

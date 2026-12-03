@@ -69,6 +69,8 @@ export interface CheckOptions {
   tags?: string[];
   /** false runs every step even when it passed on this same state before */
   reuse?: boolean;
+  /** the commit redGreen's tests must fail on, in place of the merge base, such as the head a rework starts from */
+  redBase?: string;
 }
 
 

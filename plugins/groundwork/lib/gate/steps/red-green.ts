@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { git } from "../../checkout.ts";
-import { blobs } from "../../diff.ts";
+import { blobs, readChange, type Change } from "../../diff.ts";
 import { exportShapes } from "../exports.ts";
 import { isCode } from "../imports.ts";
 import { mustGit } from "../../isolation/place.ts";
@@ -77,9 +77,11 @@ interface TestRun {
 
 /**
  * Runs the change's test files once on the base's source, where each must fail on an assertion, and once at head,
- * where each must pass. A file the runner does not report fails, since nothing was proved about it.
+ * where each must pass. A file the runner does not report fails, since nothing was proved about it. With redBase the
+ * base is that commit itself and the tests are those changed since it.
  */
-export async function redGreen({ checkout, cfg, change }: StepContext): Promise<StepOutcome> {
+export async function redGreen({ checkout, cfg, change: gated, opts }: StepContext): Promise<StepOutcome> {
+  const change = opts.redBase ? changeSince(checkout, opts.redBase, opts.files) : gated;
   const tests = changedTests(checkout, cfg, change.files);
   if (!tests.length) return { skipped: "no changed test file" };
   const command = cfg.gate?.redGreen?.command ?? cfg.commands?.testRelated ?? cfg.commands?.test;
@@ -92,6 +94,13 @@ export async function redGreen({ checkout, cfg, change }: StepContext): Promise<
   const added = addedByChange(checkout, change.base, change.files);
   const runner = unitRunnerRuns(checkout);
   return tests.flatMap((file) => [...judgeBase(file, base, added, runner), ...judgeHead(file, head, runner)]);
+}
+
+/** The working tree's change over exactly `ref`, rather than its merge base, narrowed to `files` when given. */
+function changeSince(checkout: string, ref: string, files?: string[]): Change {
+  const commit = git(checkout, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+  if (!commit) throw new Error(`--red-base ${ref} names no commit in ${checkout}`);
+  return readChange(checkout, commit, { files });
 }
 
 /** The changed files still on disk that gate.redGreen.tests calls tests, never one under an e2e folder. */

@@ -24,15 +24,15 @@ function folderHash(dir: string): string {
 
 /**
  * The key a run's verdicts are kept under: the tree judged, the base it is measured from, the config, the rule store
- * and baselines, groundwork's own version, and the run's files, staged and tags options. Null when any part can't be
+ * and baselines, groundwork's own version, and the run's files, staged, tags and redBase options. Null when any part can't be
  * read, and then nothing is reused.
  */
-export function verdictKey(checkout: string, cfg: Config, opts: { base: string; files?: string[]; staged?: boolean; tags?: string[] }): string | null {
+export function verdictKey(checkout: string, cfg: Config, opts: { base: string; files?: string[]; staged?: boolean; tags?: string[]; redBase?: string }): string | null {
   const tree = workingTreeId(checkout, opts.staged);
   const base = git(checkout, ["rev-parse", "--verify", "--quiet", `${opts.base}^{commit}`]);
   const version = git(PLUGIN, ["rev-parse", "HEAD"]);
   if (!tree || !base || !version) return null;
-  const parts = [tree, base, version, JSON.stringify(cfg), folderHash(rulesDir(checkout)), folderHash(baselinesDir(checkout)), JSON.stringify([opts.files ?? [], !!opts.staged, opts.tags ?? []])];
+  const parts = [tree, base, version, JSON.stringify(cfg), folderHash(rulesDir(checkout)), folderHash(baselinesDir(checkout)), JSON.stringify([opts.files ?? [], !!opts.staged, opts.tags ?? [], opts.redBase ?? null])];
   return crypto.createHash("sha256").update(parts.join("\0")).digest("hex").slice(0, 24);
 }
 

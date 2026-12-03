@@ -54,7 +54,9 @@ tags: [gate]
   every file at once, with `AI_AGENT` and `CLAUDECODE` unset, under which Jest 30 picks a terse reporter
   that prints no per-file lines. A file the runner never reports fails the step; when the unit runner's own
   config leaves the file out (Jest's `testMatch`, `testRegex` or `testPathIgnorePatterns`), the
-  failure says so. Changes that cannot fail on the base skip it by tag, e.g. `"exempt": {
+  failure says so. `check --red-base <ref>` measures from that commit itself in place of the merge base:
+  the test files changed since it must each fail on it, as a rework's new test must fail on the head QA
+  rejected. Changes that cannot fail on the base skip it by tag, e.g. `"exempt": {
   "refactor": ["redGreen"], "foundation": ["redGreen"], "test-only": ["redGreen"] }`.
 - **relatedTest** fails each changed code file that `gate.relatedTest.sources` names (every one by
   default) and that no test covers. A unit test covers it by importing it within `depth` imports (2
