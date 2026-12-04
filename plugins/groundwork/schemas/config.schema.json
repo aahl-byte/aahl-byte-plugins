@@ -556,7 +556,7 @@
             "command": {
               "type": "array",
               "items": { "type": "string" },
-              "description": "the command that runs the database test files appended to it, such as [\"npx\", \"jest\", \"-c\", \"jest.db.config.js\", \"--ci\"]"
+              "description": "the command that runs the database test files appended to it, ending on a boolean flag so no list option takes the files, such as [\"npx\", \"jest\", \"--testMatch=**/*.db.test.[jt]s?(x)\", \"--testPathIgnorePatterns=/node_modules/\", \"--ci\", \"--runTestsByPath\"] (specs/TESTS.md)"
             },
             "tests": {
               "type": "array",

@@ -247,17 +247,31 @@ A database test runs code against a real database, so SQL is proven by executing
 reading its text. Database tests are named `*.db.test.*` (or the globs `gate.testDb.tests` gives),
 read the clone's URL from `GROUNDWORK_DB_URL`, and run only through `gate.testDb.command`, which the
 gate gives a leased clone. The repo keeps them out of its plain unit runs, the pre-commit hook's
-included, with one line in its main Jest config and a second config that runs only them:
+included, with one pattern in its main Jest config:
 
 ```js
-// jest.config.js
 testPathIgnorePatterns: ["/node_modules/", "\\.db\\.test\\.[jt]sx?$"],
-// jest.db.config.js: the main config, running only the database tests
-module.exports = { ...require("./jest.config.js"), testMatch: ["**/*.db.test.[jt]s?(x)"], testPathIgnorePatterns: ["/node_modules/"] };
 ```
 
-with `"gate": { "testDb": { "command": ["npx", "jest", "-c", "jest.db.config.js", "--ci", "--runTestsByPath"] } }`.
-`--runTestsByPath` keeps Jest from reading a path such as `app/[loc]/x.db.test.ts` as a pattern.
+The recommended `gate.testDb.command` runs the main config with both settings overridden on the command
+line, so it needs no second config and works on branches that predate one:
+
+```json
+"testDb": { "command": ["npx", "jest", "--testMatch=**/*.db.test.[jt]s?(x)", "--testPathIgnorePatterns=/node_modules/", "--ci", "--runTestsByPath"] }
+```
+
+The gate appends the test files straight after the command, so its order matters. Jest's parser
+takes every word after a list option such as `--testPathIgnorePatterns` as one more entry, the files
+included; then no file reaches Jest, and `--runTestsByPath` runs the whole suite. So give each list
+option in `=` form, put them first, and end on a boolean flag. `--runTestsByPath` keeps Jest from
+reading a path such as `app/[loc]/x.db.test.ts` as a pattern; it still applies `testMatch` and the
+ignore patterns, which is why both are overridden.
+
+A repo with its own database config can use `["npx", "jest", "-c", "jest.db.config.js", "--ci",
+"--runTestsByPath"]` instead, where that config spreads the main one and sets `testMatch` to the
+database tests and `testPathIgnorePatterns` to `["/node_modules/"]`. When the main config is
+TypeScript or exports an async factory, as `next/jest` does, the database config can't `require` it;
+it awaits the factory itself, or the repo uses the recommended command above.
 
 ## Doctor
 
