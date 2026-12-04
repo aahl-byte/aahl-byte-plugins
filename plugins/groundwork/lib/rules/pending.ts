@@ -59,6 +59,14 @@ export function heldRules(repo: string): { branch: string; held: HeldRules }[] {
     .map((branch) => ({ branch, held: JSON.parse(fs.readFileSync(path.join(dir, branch, "pending.json"), "utf8")) as HeldRules }));
 }
 
+/** The folder of a branch's held category files, the one `groundwork rules --dir` reads. */
+export const heldRulesDir = (repo: string, branch: string): string => path.join(pendingDir(repo), branch, "rules");
+
+/** A held branch's folder stands for its category files, so `--dir rules-pending/<branch>` reads what it holds. */
+export function categoryDir(dir: string): string {
+  return fs.existsSync(path.join(dir, "pending.json")) ? path.join(dir, "rules") : dir;
+}
+
 /** Drops a branch's held rules. */
 export function dropRules(repo: string, branch: string): void {
   fs.rmSync(path.join(pendingDir(repo), branch), { recursive: true, force: true });

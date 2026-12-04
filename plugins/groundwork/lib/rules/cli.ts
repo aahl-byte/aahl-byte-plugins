@@ -7,18 +7,20 @@ import { baseRefOf } from "../gate/cli.ts";
 import { readConfig } from "../config.ts";
 import { describeProof, prove, type Proof } from "./prove.ts";
 import { baselinedIds, describeRatchet, lowerBaselines, ratchetStatus, startBaseline } from "./ratchet.ts";
-import { enforcer, loadRules, ruleById, type Registry } from "./registry.ts";
-import { pendingDir, prState, syncHeldRules } from "./pending.ts";
+import { enforcer, loadRules, ruleById, type Registry, type Rule } from "./registry.ts";
+import { categoryDir, heldRules, heldRulesDir, pendingDir, prState, syncHeldRules } from "./pending.ts";
 import type { Config } from "../types.ts";
 
 const RULES_HELP = `groundwork rules: the repo's rules, each beside its enforcer
 
   groundwork rules list [--json]              every rule by category: why, kind, enforcer, fix, and whether it has a baseline
-  groundwork rules prove <id>|--all [--json]  run rules against their fixtures; exit 1 unless each violation fails and each sanctioned sample passes
+  groundwork rules prove <id>|--all [--json]  run rules against their fixtures; exit 1 unless each violation fails and each sanctioned sample passes;
+                                              an id the store lacks is proven from the one branch's rules-pending/ that holds it
   groundwork rules pending [--json]           rules tune holds until their PR merges: installs a merged PR's, drops a closed
                                               PR's, lists the rest; exit 1 when a merged PR's rules won't merge into the store
 
   --dir <folder>  read category files from this folder instead of the store, such as a tune worktree's staged rules
+                  or a branch's folder in rules-pending/
 
 Rules live in category files in the project store's rules/ (~/.groundwork/<project>/rules/); specs/RULES.md is the contract.`;
 
@@ -43,7 +45,7 @@ export async function rulesCommand(argv: string[]): Promise<number> {
   const { ctx, values, rest } = parsed;
   try {
     if (sub === "list") return list(ctx);
-    if (sub === "prove") return await proveRules(ctx, values.all === true ? ctx.registry.rules.map((r) => r.id) : rest);
+    if (sub === "prove") return await proveRules(ctx, values.all === true ? ctx.registry.rules.map((r) => r.id) : rest, typeof values.dir === "string");
     if (sub === "pending") return await pendingRules(ctx);
   } catch (e) {
     console.error(`groundwork rules ${sub}: ${(e as Error).message}`);
@@ -115,16 +117,44 @@ function list({ checkout, cfg, registry, json }: Ctx): number {
 }
 
 /** Proves each named rule; one proof prints as a single object, several as a list. */
-async function proveRules({ checkout, registry, json }: Ctx, ids: string[]): Promise<number> {
+async function proveRules({ checkout, registry, json }: Ctx, ids: string[], fromDir: boolean): Promise<number> {
   if (!ids.length) {
     console.error("groundwork rules prove: name a rule id, or pass --all");
     return 2;
   }
   const proofs: Proof[] = [];
-  for (const id of ids) proofs.push(await prove(ruleById(registry, id), checkout));
+  for (const id of ids) {
+    const rule = fromDir ? ruleById(registry, id) : await storeOrHeldRule(checkout, registry, id);
+    proofs.push(await prove(rule, checkout));
+  }
   if (json) console.log(JSON.stringify(proofs.length === 1 ? proofs[0] : proofs, null, 2));
   else console.log(proofs.map(describeProof).join("\n\n"));
   return proofs.every((p) => p.ok) ? 0 : 1;
+}
+
+/**
+ * The store's rule with this id, else the one a branch holds in rules-pending/ until its PR merges, so a PR's review
+ * can prove a rule before it reaches the store. An id held by several branches names each one's --dir instead. A held
+ * copy of a rule the store also has is named on stderr, since the store's copy is the one proven.
+ */
+export async function storeOrHeldRule(checkout: string, registry: Registry, id: string): Promise<Rule> {
+  const holders: { branch: string; pr: string; dir: string; rule: Rule }[] = [];
+  for (const { branch, held } of heldRules(checkout)) {
+    const dir = heldRulesDir(checkout, branch);
+    const rule = (await loadRules(checkout, dir)).rules.find((r) => r.id === id);
+    if (rule) holders.push({ branch, pr: held.pr, dir, rule });
+  }
+  const inStore = registry.rules.find((r) => r.id === id);
+  if (inStore) {
+    for (const h of holders) console.error(`groundwork rules prove: ${id} is also held for ${h.pr}; prove that copy with --dir ${h.dir}`);
+    return inStore;
+  }
+  if (holders.length === 1) {
+    console.error(`groundwork rules prove: ${id} is not in the store; proving the copy held for ${holders[0].pr} in ${holders[0].dir}`);
+    return holders[0].rule;
+  }
+  if (holders.length > 1) throw new Error(`no rule ${id} in the store, and ${holders.length} branches hold one; prove a branch's copy with ${holders.map((h) => `--dir ${h.dir}`).join(" or ")}`);
+  return ruleById(registry, id);
 }
 
 type Parsed = { ctx: Ctx; values: Record<string, string | boolean | undefined>; rest: string[] };
@@ -142,7 +172,7 @@ async function parse(name: string, args: string[], extra: Record<string, { type:
   try {
     const checkout = checkoutRoot(typeof values.repo === "string" ? values.repo : process.cwd());
     const cfg = readConfig(checkout);
-    return { ctx: { checkout, cfg, registry: await loadRules(checkout, typeof values.dir === "string" ? path.resolve(values.dir) : undefined), json: values.json === true }, values, rest: positionals };
+    return { ctx: { checkout, cfg, registry: await loadRules(checkout, typeof values.dir === "string" ? categoryDir(path.resolve(values.dir)) : undefined), json: values.json === true }, values, rest: positionals };
   } catch (e) {
     console.error(`groundwork ${name}: ${(e as Error).message}`);
     return 1;

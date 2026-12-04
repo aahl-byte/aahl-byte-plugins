@@ -40,8 +40,11 @@ tags: [rules, ratchet]
 - **`groundwork rules list`** shows each rule beside its enforcer, grouped by category: the table
   agents and people read.
 - **`groundwork rules prove <id>|--all`** runs rules against their fixtures, each written to a
-  scratch folder so a command rule reads it as a file. `--dir` proves a staged copy of the rules,
-  such as a tune worktree's.
+  scratch folder so a command rule reads it as a file. An id the store lacks is proven from the
+  branch that holds it in `rules-pending/`, so a PR's review can prove a rule before the PR merges;
+  an id several branches hold names each branch's `--dir` instead, and a held copy of a rule the
+  store also has is named but not proven. `--dir` proves a staged copy of the rules, such as a tune
+  worktree's or a branch's folder in `rules-pending/`.
 - **The ratchet** counts a baselined rule's violations across the repo by fingerprint (rule id plus a
   hash of the offending code with whitespace collapsed; for a command rule, the code on the line its
   finding names), so a fix may move code across files. A

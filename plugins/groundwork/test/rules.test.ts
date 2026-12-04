@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -8,6 +8,7 @@ import { lowerBaselines, ratchetStatus, startBaseline } from "../lib/rules/ratch
 import { loadRules, ruleById, rulesDir } from "../lib/rules/registry.ts";
 import { projectDir } from "../lib/store.ts";
 import { enforcedPaths, refusal } from "../lib/rules/guard.ts";
+import { holdRules } from "../lib/rules/pending.ts";
 import type { Config } from "../lib/types.ts";
 import { PLUGIN, linkProject, tmpDir } from "./helpers.ts";
 
@@ -102,6 +103,32 @@ test("a sample of several files proves a command rule that relates the files of 
   const proof = await prove((await loadRules(repo)).rules[0], repo);
   assert.equal(proof.ok, true, JSON.stringify(proof));
   assert.equal(proof.fails[0].message, "mocks ./price, which this change edits");
+});
+
+test("rules prove finds a rule held in rules-pending by id, names each --dir when several branches hold it, and reads a branch folder as --dir", () => {
+  const repo = gitRepo();
+  writeRules(repo, "checks.mjs", category(`[${NO_ONLY}]`));
+  const hold = (branch: string) => {
+    const staged = tmpDir();
+    fs.writeFileSync(path.join(staged, "e2e.mjs"), category(`[${TESTIDS}]`));
+    holdRules(repo, { branch, pr: `https://example/pr/${branch}`, cls: "c", files: ["e2e.mjs"], stagedDir: staged, fromDir: tmpDir() });
+  };
+  const rules = (...args: string[]) => spawnSync(process.execPath, [path.join(PLUGIN, "bin/groundwork.mjs"), "rules", ...args], { cwd: repo, encoding: "utf8" });
+
+  hold("tune-a");
+  const one = rules("prove", "interactive-testids");
+  assert.equal(one.status, 0, one.stderr);
+  assert.match(one.stdout, /interactive-testids: proven/);
+  assert.match(one.stderr, /not in the store; proving the copy held for https:\/\/example\/pr\/tune-a/);
+  assert.equal(rules("prove", "no-focused-tests").status, 0);
+
+  const folder = rules("prove", "interactive-testids", "--dir", path.join(projectDir(repo), "rules-pending", "tune-a"));
+  assert.equal(folder.status, 0, folder.stderr);
+
+  hold("tune-b");
+  const two = rules("prove", "interactive-testids");
+  assert.equal(two.status, 1);
+  assert.match(two.stderr, /2 branches hold one; prove a branch's copy with --dir \S+tune-a\/rules or --dir \S+tune-b\/rules/);
 });
 
 test("a proof names the sample that came out wrong", async () => {
