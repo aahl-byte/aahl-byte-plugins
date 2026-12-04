@@ -120,6 +120,7 @@ export type GateStep =
   | "specOwner"
   | "specWords"
   | "testsKept"
+  | "testDb"
   | "testTime";
 
 /** A suite is one of the repo's commands whose runs write a JUnit report. */
@@ -204,6 +205,12 @@ export interface Config {
      * minNewWords: how many words the specWords step asks an owning spec's edit to add (3 by default)
      */
     specOwner?: { specs?: string[]; exclude?: string[]; unowned?: string[]; minNewWords?: number };
+    /**
+     * database tests: the files `tests` names (**\/*.db.test.* by default) run through `command`, with the files
+     * appended, against a clone tests.db leases, the clone's URL in GROUNDWORK_DB_URL; a run is stopped past
+     * timeoutSec (300 by default)
+     */
+    testDb?: { command: string[]; tests?: string[]; timeoutSec?: number };
     /** a change tag, such as refactor, to the steps a change with that tag skips */
     exempt?: Record<string, GateStep[]>;
     /** globs naming the unit test files, and the argv that runs the test files appended to it */

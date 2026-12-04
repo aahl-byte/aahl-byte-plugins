@@ -241,6 +241,24 @@ requests to a running app holds one lease by passing the pid of the process that
 the command with the lease's env, releases the clone however the command ended, and exits with the
 command's code. agent-tools' Test and E2E run this way when a call asks for a database.
 
+### Database tests
+
+A database test runs code against a real database, so SQL is proven by executing it rather than by
+reading its text. Database tests are named `*.db.test.*` (or the globs `gate.testDb.tests` gives),
+read the clone's URL from `GROUNDWORK_DB_URL`, and run only through `gate.testDb.command`, which the
+gate gives a leased clone. The repo keeps them out of its plain unit runs, the pre-commit hook's
+included, with one line in its main Jest config and a second config that runs only them:
+
+```js
+// jest.config.js
+testPathIgnorePatterns: ["/node_modules/", "\\.db\\.test\\.[jt]sx?$"],
+// jest.db.config.js: the main config, running only the database tests
+module.exports = { ...require("./jest.config.js"), testMatch: ["**/*.db.test.[jt]s?(x)"], testPathIgnorePatterns: ["/node_modules/"] };
+```
+
+with `"gate": { "testDb": { "command": ["npx", "jest", "-c", "jest.db.config.js", "--ci", "--runTestsByPath"] } }`.
+`--runTestsByPath` keeps Jest from reading a path such as `app/[loc]/x.db.test.ts` as a pattern.
+
 ## Doctor
 
 `tests` is on when every suite has a JUnit path and its latest record passed inside its hard line;

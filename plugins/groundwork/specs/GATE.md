@@ -124,6 +124,13 @@ tags: [gate]
   `gate.specOwner.minNewWords` (3 by default) more words than at the base. Words moved or kept in a
   reworded line count once, so putting a path into a sentence adds nothing. A spec that did not
   change is specOwner's to fail.
+- **testDb** runs the database tests (specs/TESTS.md) the change reaches: each changed one, each one
+  importing a changed file directly or through others, following code that names a file such as a
+  `.sql` by its path, and each one in a changed `.sql` file's folder or its `__tests__`. It leases
+  one clone from `tests.db`, runs `gate.testDb.command` with the files appended, the lease's env set
+  and the clone's URL in `GROUNDWORK_DB_URL`, sharing the heavy lock as builds do, and releases the
+  clone however the run ended. A run is stopped past `gate.testDb.timeoutSec` (300 by default).
+  redGreen runs a changed database test the same way, on a clone of its own for the base and for head.
 - **testsKept** compares the tests in each changed or deleted test file at the base and as the change
   leaves them, by title under their describe blocks. It fails when a base test is gone, unless the
   same file gained a newly titled test to stand for it (a rename) or the change carries the

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { git } from "../../checkout.ts";
 import { blobs, readChange, type Change } from "../../diff.ts";
+import { dbTestMatcher, dbTestsUnrunnable, runDbTests } from "../db-tests.ts";
 import { exportShapes } from "../exports.ts";
 import { isCode } from "../imports.ts";
 import { mustGit } from "../../isolation/place.ts";
@@ -85,16 +86,29 @@ export async function redGreen({ checkout, cfg, change: gated, opts }: StepConte
   const change = opts.redBase ? changeSince(checkout, opts.redBase, opts.files) : gated;
   const tests = changedTests(checkout, cfg, change.files);
   if (!tests.length) return { skipped: "no changed test file" };
+  // Database tests run through gate.testDb against a leased clone; the rest through the unit command.
+  const isDbTest = dbTestMatcher(cfg);
+  const dbTests = tests.filter(isDbTest);
+  const unitTests = tests.filter((f) => !isDbTest(f));
+  const unrunnable = dbTests.length ? dbTestsUnrunnable(cfg) : null;
+  if (unrunnable) return [{ rule: "redGreen", file: dbTests[0], ...unrunnable }];
   const command = cfg.gate?.redGreen?.command ?? cfg.commands?.testRelated ?? (cfg.commands?.test && takingPaths(checkout, cfg.commands.test));
-  if (!command?.length) {
+  if (unitTests.length && !command?.length) {
     return [{ rule: "redGreen", message: "no command runs the test files", fix: "set gate.redGreen.command, commands.testRelated or commands.test to a command the test files can be appended to" }];
   }
+  const runBoth = async (cwd: string): Promise<TestRun> =>
+    joinRuns(
+      unitTests.length ? await runTests(command!, unitTests, cwd, cfg, change.base) : null,
+      dbTests.length ? await runDbTestFiles(checkout, dbTests, cwd, cfg, change.base) : null,
+    );
   const snapshots = change.files.filter((f) => f.includes("__snapshots__/") && fs.existsSync(path.join(checkout, f)));
-  const base = await inBaseTree(checkout, cfg, change.base, [...tests, ...snapshots], (tree) => runTests(command, tests, tree, cfg, change.base));
-  const head = await runTests(command, tests, checkout, cfg, change.base);
+  const base = await inBaseTree(checkout, cfg, change.base, [...tests, ...snapshots], runBoth);
+  const head = await runBoth(checkout);
   const added = addedByChange(checkout, change.base, change.files);
-  const runner = unitRunnerRuns(checkout);
-  return tests.flatMap((file) => [...judgeBase(file, base, added, runner), ...judgeHead(file, head, runner)]);
+  // The unit runner's config says which files it skips; a database test is run by its own command.
+  const unitRunner = unitRunnerRuns(checkout);
+  const runner = (file: string) => (isDbTest(file) ? null : unitRunner);
+  return tests.flatMap((file) => [...judgeBase(file, base, added, runner(file)), ...judgeHead(file, head, runner(file))]);
 }
 
 /** The working tree's change over exactly `ref`, rather than its merge base, narrowed to `files` when given. */
@@ -244,12 +258,29 @@ function copyInto(checkout: string, tree: string, rel: string): void {
   fs.cpSync(from, path.join(tree, rel), { recursive: true });
 }
 
+/** One run's output and results from the unit run and the database run, whichever happened. */
+function joinRuns(...runs: (TestRun | null)[]): TestRun {
+  const done = runs.filter((r): r is TestRun => r !== null);
+  return { output: done.map((r) => r.output).join("\n"), files: new Map(done.flatMap((r) => [...r.files])) };
+}
+
+/** Runs the database test files in `cwd` against a clone leased for the checkout, and reads each file's result. */
+async function runDbTestFiles(checkout: string, files: string[], cwd: string, cfg: Config, base: string): Promise<TestRun> {
+  const r = await runDbTests(checkout, cwd, cfg, files, base, READABLE_OUTPUT);
+  const output = r.output.replace(/\x1b\[[0-9;]*m/g, "");
+  if (r.timedOut) throw new Error(`gate.testDb.command ran past gate.testDb.timeoutSec in ${cwd}`);
+  if (r.exit === null) throw new Error(`gate.testDb.command could not start in ${cwd}: ${tail(output, 10)}`);
+  return { output, files: readRun(output, files) };
+}
+
+/** The step reads the runner's default output; under an agent, Jest 30 picks a terse reporter that prints no PASS lines. */
+const READABLE_OUTPUT = { FORCE_COLOR: "0", NO_COLOR: "1", AI_AGENT: undefined, CLAUDECODE: undefined };
+
 /** Runs `command` with the test files appended, in `cwd`, and reads each file's result; throws when it cannot run. */
 async function runTests(command: string[], files: string[], cwd: string, cfg: Config, base: string): Promise<TestRun> {
   const [program, ...args] = command;
   const timeoutMin = cfg.gate?.timeoutMin ?? DEFAULT_TIMEOUT_MIN;
-  // The step reads the runner's default output; under an agent, Jest 30 picks a terse reporter that prints no PASS lines.
-  const env = { ...gateEnv(cfg, base), FORCE_COLOR: "0", NO_COLOR: "1", AI_AGENT: undefined, CLAUDECODE: undefined };
+  const env = { ...gateEnv(cfg, base), ...READABLE_OUTPUT };
   const r = await runProgram(program, [...args, ...files], { cwd, env, timeoutMs: timeoutMin * 60_000 });
   const output = `${r.stdout}\n${r.stderr}`.replace(/\x1b\[[0-9;]*m/g, "");
   if (r.timedOut) throw new Error(`\`${command.join(" ")}\` ran past gate.timeoutMin (${timeoutMin} min) in ${cwd}`);

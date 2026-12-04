@@ -439,6 +439,7 @@
               "specOwner",
               "specWords",
               "testsKept",
+              "testDb",
               "testTime"
             ]
           },
@@ -464,6 +465,7 @@
               "specOwner",
               "specWords",
               "testsKept",
+              "testDb",
               "testTime"
             ]
           },
@@ -489,6 +491,7 @@
               "specOwner",
               "specWords",
               "testsKept",
+              "testDb",
               "testTime"
             ]
           },
@@ -544,6 +547,29 @@
             }
           },
           "description": "The spec files the specOwner step reads (specs/**/*.md by default); each owns the files its frontmatter sources: globs match."
+        },
+        "testDb": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["command"],
+          "properties": {
+            "command": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "the command that runs the database test files appended to it, such as [\"npx\", \"jest\", \"-c\", \"jest.db.config.js\", \"--ci\"]"
+            },
+            "tests": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "globs naming the database test files (**/*.db.test.* by default)"
+            },
+            "timeoutSec": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "how long a run may take once it holds the heavy lock before it is stopped (300 by default)"
+            }
+          },
+          "description": "The testDb step and redGreen run database tests through command against a clone tests.db leases, with its URL in GROUNDWORK_DB_URL."
         },
         "exempt": {
           "type": "object",
@@ -650,6 +676,7 @@
               "specOwner",
               "specWords",
               "testsKept",
+              "testDb",
               "testTime"
             ]
           },
