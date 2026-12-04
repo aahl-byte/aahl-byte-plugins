@@ -274,7 +274,7 @@ async function doorsStep(checkout: string, cfg: Config, change: Change): Promise
   const args = [path.join(PLUGIN, "lib/doors/check.mjs"), "--repo", checkout, `--files=${change.files.join(",")}`];
   const r = await runProgram(process.execPath, args, { cwd: checkout, timeoutMs: (cfg.gate?.timeoutMin ?? DEFAULT_TIMEOUT_MIN) * 60_000 });
   if (r.exit === 0) return [];
-  return [{ rule: "doors", message: tail(`${r.stdout}\n${r.stderr}`, 40), fix: "use the door the finding names, or sign the new code as a door with its why" }];
+  return [{ rule: "doors", message: tail(`${r.stdout}\n${r.stderr}`, 40), fix: "use the door the finding names; when none fits, stop and report the flag id and file:line, and leave the code unsigned" }];
 }
 
 /** The report as people read it: each step, then each failure with its fix. */

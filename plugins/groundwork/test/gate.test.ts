@@ -111,6 +111,16 @@ test("a step the config cannot run fails with the fix, and the report keeps the 
   assert.match(failuresOf(r, "doors")[0].fix, /groundwork install --part doors/);
 });
 
+test("a doors failure's fix sends the agent to the door the finding names, or to stop and report, never to sign", async () => {
+  const cfg: Config = { doors: {} };
+  const repo = gatedRepo(cfg);
+  fs.cpSync(path.join(import.meta.dirname, "fixtures/doors"), repo, { recursive: true });
+  const [f] = failuresOf(await check(repo, cfg, ["doors"]), "doors");
+  assert.match(f.message, /ReviewScreen\.tsx:6 isn't signed/);
+  assert.doesNotMatch(f.fix, /sign the new code/);
+  assert.match(f.fix, /leave the code unsigned/);
+});
+
 test("a change's tag skips each step gate.exempt names for it, and the report says which tag", async () => {
   const cfg: Config = { gate: { exempt: { refactor: ["rules"] } } };
   const repo = gatedRepo(cfg);
