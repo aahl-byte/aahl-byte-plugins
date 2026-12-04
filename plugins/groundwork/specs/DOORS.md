@@ -24,3 +24,9 @@ in place.
 guesses `sources` as `src` when the repo has one, else each top-level folder holding code other than
 tests, e2e, scripts and docs, under a `// TODO:` to settle. It writes the cleanup configs only with
 `--cleanup`.
+
+A door sits in a door folder, or signs outside one with an entry in `signedDoors`. `doors/` is closed to
+agents, so only a person adds that entry. `doors check` reports an unlisted door that signs outside the
+folders. Given `--base`, as the gate gives it, a file that signs now but not at the base, and isn't
+listed, became a door in this change: its uses of a flagged pattern stay findings and it is no authority,
+so signing a file never silences its own findings.

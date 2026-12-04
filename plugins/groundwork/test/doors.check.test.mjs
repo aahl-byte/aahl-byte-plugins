@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { checkFlags, discoveryMessage } from "../lib/doors/check.mjs";
@@ -128,7 +128,7 @@ test("the CLI exits 1 on findings, prints the discovery messages and writes JSON
   const r = cli(["--repo", repo, "--json", out]);
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stdout, /✗ <input> at src\/components\/ReviewScreen\.tsx:6 isn't signed\./);
-  assert.match(r.stdout, /doors: 4 findings across 4 flags, 2 forged/);
+  assert.match(r.stdout, /doors: 4 findings across 4 flags, 2 forged, 1 unlisted door/);
   const json = JSON.parse(fs.readFileSync(out, "utf8"));
   assert.deepEqual(json.flags.map((f) => [f.id, f.findings.length]), [["raw-input", 1], ["radix", 1], ["create-finding", 1], ["post-findings", 1]]);
 });
@@ -140,4 +140,77 @@ test("the CLI exits 0 with --report-only, and 0 with nothing to report", () => {
   const r = cli(["--repo", clean]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /doors: no findings \(0 flags, 4 doors\)/);
+});
+
+const PAGE = "src/app/TechTime.tsx";
+const unsignedPage = 'export function TechTime() {\n  return <div><input type="checkbox" /></div>;\n}\n';
+const signedPage = 'import { signOutput } from "@/lib/doors";\n\nexport function TechTime() {\n  return <div {...signOutput("TechTimeDisplayAll")}><input type="checkbox" /></div>;\n}\n';
+const git = (repo, ...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: repo, encoding: "utf8" });
+
+/** The doors fixture committed with `base` as the page, then the page rewritten to `head` in the working tree. */
+function pageRepo(base, head, edit = () => {}) {
+  const repo = fixtureRepo("doors", (dir) => {
+    fs.mkdirSync(path.join(dir, "src/app"), { recursive: true });
+    if (base !== null) fs.writeFileSync(path.join(dir, PAGE), base);
+    edit(dir);
+  });
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "base");
+  fs.writeFileSync(path.join(repo, PAGE), head);
+  return repo;
+}
+
+const listPage = (dir) => {
+  const file = path.join(dir, "doors/config.json");
+  const data = JSON.parse(fs.readFileSync(file, "utf8"));
+  data.signedDoors.push({ file: PAGE, name: "TechTimeDisplayAll", why: "the display-all toggle" });
+  fs.writeFileSync(file, JSON.stringify(data));
+};
+
+test("a door signed outside the door folders and not listed in signedDoors is a finding", () => {
+  const repo = pageRepo(signedPage, signedPage);
+  const result = checkFlags(repo, { files: [PAGE] });
+  assert.deepEqual(result.unlisted, [
+    { file: PAGE, line: 4, door: "TechTimeDisplayAll", reason: "door TechTimeDisplayAll in src/app/TechTime.tsx is signed outside a door folder; a door belongs in a door folder, or a person lists it in doors/config.json signedDoors" },
+  ]);
+  assert.equal(result.summary.unlisted, 1);
+  const r = cli(["--repo", repo, "--files", PAGE]);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /✗ src\/app\/TechTime\.tsx:4 door TechTimeDisplayAll in src\/app\/TechTime\.tsx is signed outside a door folder/);
+});
+
+test("a signed door listed in signedDoors, or one in a door folder, is not an unlisted door", () => {
+  assert.deepEqual(checkFlags(pageRepo(signedPage, signedPage, listPage), { files: [PAGE] }).unlisted, []);
+  assert.deepEqual(checkFlags(fixtureRepo(), { files: ["src/components/ui/input.tsx", "src/components/NoteComposer.tsx"] }).unlisted, []);
+});
+
+test("a file that became a door in this change keeps its flag hits as findings and is no authority", () => {
+  const result = checkFlags(pageRepo(unsignedPage, signedPage), { files: [PAGE], base: "HEAD" });
+  const f = flag(result, "raw-input");
+  assert.deepEqual(f.findings.map(({ file, line, newDoor }) => ({ file, line, newDoor })), [{ file: PAGE, line: 4, newDoor: true }]);
+  assert.ok(!f.authorities.some((a) => a.file === PAGE));
+  assert.match(discoveryMessage(f), /✗ <input> at src\/app\/TechTime\.tsx:4 isn't signed: this file became a door in this change\./);
+});
+
+test("a new file that signs is a new door too", () => {
+  const result = checkFlags(pageRepo(null, signedPage), { files: [PAGE], base: "HEAD" });
+  assert.deepEqual(flag(result, "raw-input").findings.map((f) => f.file), [PAGE]);
+});
+
+test("a door that already signed at the base, or one a person listed, stays an authority when the change edits it", () => {
+  const listed = checkFlags(pageRepo(unsignedPage, signedPage, listPage), { files: [PAGE], base: "HEAD" });
+  assert.deepEqual(flag(listed, "raw-input").findings, []);
+  assert.ok(flag(listed, "raw-input").authorities.some((a) => a.file === PAGE));
+  const edited = pageRepo(signedPage.replace("TechTime()", "TechTimeOld()"), signedPage, listPage);
+  assert.deepEqual(flag(checkFlags(edited, { files: [PAGE], base: "HEAD" }), "raw-input").findings, []);
+});
+
+test("the CLI's --base turns a new door's flag hits into findings", () => {
+  const repo = pageRepo(unsignedPage, signedPage, listPage);
+  const r = cli(["--repo", repo, "--files", PAGE, "--base", "HEAD"]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const fresh = pageRepo(unsignedPage, signedPage);
+  const r2 = cli(["--repo", fresh, "--files", PAGE, "--base", "HEAD"]);
+  assert.equal(r2.status, 1);
+  assert.match(r2.stdout, /this file became a door in this change/);
 });

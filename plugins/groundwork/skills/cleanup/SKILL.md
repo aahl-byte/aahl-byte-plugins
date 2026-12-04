@@ -10,7 +10,7 @@ Feature work leaks: a component rebuilt from scratch, a workaround around a door
 
 ## The model
 
-- **A door** is the sanctioned way to do something. It signs its work through the repo's signing helper: `signOutput(name)` on what it renders, `signRequest(name, init)` on its fetches, `signAction(name, action)` on its server actions. Any file that signs, or sits in a door folder, is a door.
+- **A door** is the sanctioned way to do something. It signs its work through the repo's signing helper: `signOutput(name)` on what it renders, `signRequest(name, init)` on its fetches, `signAction(name, action)` on its server actions. Any file that sits in a door folder is a door, and so is a file that signs, once a person lists it in `doors/config.json` `signedDoors`. An unlisted file that signs outside the door folders is a finding, and a file that starts signing in a change gets no authority from it.
 - **A flag** marks a pattern worth watching: an element, a property, an import, an action or an endpoint. Every door that uses the pattern is an authority on it. When unsigned code uses the pattern, the flag lists each authority with what it is for and asks its probing questions. It helps an agent discover the door; it gives no instruction.
 - **Cleanup** reads what got through and changes the doors and the flags. It never changes behavior.
 

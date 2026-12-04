@@ -121,6 +121,21 @@ test("a doors failure's fix sends the agent to the door the finding names, or to
   assert.match(f.fix, /leave the code unsigned/);
 });
 
+test("the doors step measures from the change's base, so a file that starts signing in the change keeps its findings", async () => {
+  const cfg: Config = { doors: {} };
+  const repo = gatedRepo(cfg);
+  fs.cpSync(path.join(import.meta.dirname, "fixtures/doors"), repo, { recursive: true });
+  fs.rmSync(path.join(repo, "src/components/ReviewScreen.tsx"));
+  fs.rmSync(path.join(repo, "src/components/Forged.tsx"));
+  const page = "src/components/Toggle.tsx";
+  fs.writeFileSync(path.join(repo, page), "export const Toggle = () => <input type=\"checkbox\" />;\n");
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "doors");
+  fs.writeFileSync(path.join(repo, page), 'import { signOutput } from "@/lib/doors";\nexport const Toggle = () => <input {...signOutput("Toggle")} type="checkbox" />;\n');
+  const [f] = failuresOf(await check(repo, cfg, ["doors"]), "doors");
+  assert.match(f.message, /Toggle\.tsx:2 isn't signed: this file became a door in this change/);
+});
+
 test("a change's tag skips each step gate.exempt names for it, and the report says which tag", async () => {
   const cfg: Config = { gate: { exempt: { refactor: ["rules"] } } };
   const repo = gatedRepo(cfg);

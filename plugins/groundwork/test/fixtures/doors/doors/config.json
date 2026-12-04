@@ -1,6 +1,11 @@
 {
   "helper": "src/lib/doors.ts",
   "doorFolders": [{ "path": "src/components/ui", "why": "vendored primitives: the styled base every control builds on" }],
+  "signedDoors": [
+    { "file": "src/components/NoteComposer.tsx", "name": "NoteComposer", "why": "a note that sends on Enter and saves itself" },
+    { "file": "src/components/TextInput.tsx", "name": "TextInput", "why": "standalone text, e.g. search boxes and toolbars" },
+    { "file": "src/components/NewFindingForm.tsx", "name": "NewFindingForm", "why": "the form that creates a finding with its photos" }
+  ],
   "sources": ["src"],
   "requestLog": "requests"
 }

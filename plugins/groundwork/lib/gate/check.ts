@@ -208,7 +208,7 @@ async function ratchetFailures(checkout: string, cfg: Config, registry: Registry
 async function commandStep(step: GateStep, checkout: string, cfg: Config, change: Change, opts: CheckOptions): Promise<StepOutcome> {
   const own = CHANGE_STEPS[step];
   if (own) return own({ checkout, cfg, change, opts });
-  if (step === "doors") return doorsStep(checkout, cfg, change);
+  if (step === "doors") return doorsStep(checkout, cfg, change, opts.base);
   if (step === "e2e") return e2eStep(checkout, cfg, change, opts);
   if ((SUITES as GateStep[]).includes(step) && cfg.tests?.suites?.[step as SuiteName]) return suiteStep(step as SuiteName, checkout, cfg, opts);
   const argv = cfg.commands?.[step as CommandName];
@@ -267,11 +267,11 @@ async function e2eStep(checkout: string, cfg: Config, change: Change, opts: Chec
   return runCommand("e2e", [...argv, ...specs], checkout, cfg, opts.base);
 }
 
-/** groundwork's doors checker, as its own process, on the changed files. */
-async function doorsStep(checkout: string, cfg: Config, change: Change): Promise<StepOutcome> {
+/** groundwork's doors checker, as its own process, on the changed files measured from the change's base. */
+async function doorsStep(checkout: string, cfg: Config, change: Change, base: string): Promise<StepOutcome> {
   if (!cfg.doors) return [{ rule: "doors", message: "gate.steps names doors but the config has no doors section", fix: "add a doors section with groundwork install --part doors, or drop doors from gate.steps" }];
   if (!change.files.length) return { skipped: "no changed file" };
-  const args = [path.join(PLUGIN, "lib/doors/check.mjs"), "--repo", checkout, `--files=${change.files.join(",")}`];
+  const args = [path.join(PLUGIN, "lib/doors/check.mjs"), "--repo", checkout, `--files=${change.files.join(",")}`, `--base=${base}`];
   const r = await runProgram(process.execPath, args, { cwd: checkout, timeoutMs: (cfg.gate?.timeoutMin ?? DEFAULT_TIMEOUT_MIN) * 60_000 });
   if (r.exit === 0) return [];
   return [{ rule: "doors", message: tail(`${r.stdout}\n${r.stderr}`, 40), fix: "use the door the finding names; when none fits, stop and report the flag id and file:line, and leave the code unsigned" }];

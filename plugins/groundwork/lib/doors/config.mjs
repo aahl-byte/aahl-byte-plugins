@@ -12,6 +12,8 @@ export const DEFAULT_CONFIG = {
   helper: "src/lib/doors.ts",
   signers: ["signOutput", "signRequest", "signAction"],
   doorFolders: [],
+  /** doors a person allowed to sign outside the door folders, as { file, name, why } */
+  signedDoors: [],
   sources: ["src"],
   extensions: [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"],
   ignore: ["**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/*.spec.tsx", "**/*.d.ts"],
@@ -71,7 +73,11 @@ export function loadDoors(repo) {
       errors.push(e.message);
     }
   }
-  const config = { ...DEFAULT_CONFIG, ...raw, doorFolders: normalizeFolders(raw.doorFolders) };
+  const config = { ...DEFAULT_CONFIG, ...raw, doorFolders: normalizeFolders(raw.doorFolders), signedDoors: raw.signedDoors ?? [] };
+  if (!Array.isArray(config.signedDoors) || config.signedDoors.some((d) => typeof d?.file !== "string" || !d.file)) {
+    errors.push(`${CONFIG_FILE}: signedDoors must list { file, name, why } entries, each naming its file`);
+    config.signedDoors = [];
+  }
   let flags = [];
   const flagsFile = path.join(repo, FLAGS_FILE);
   if (fs.existsSync(flagsFile)) {

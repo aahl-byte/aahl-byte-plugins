@@ -89,10 +89,10 @@ function moduleSpecifier(node) {
 }
 
 /**
- * Scans every source file. Returns, per file, its door facts, flag hits, raw interactive JSX and forged
- * signatures, plus any flag whose selector doesn't parse.
+ * A scanner for one source at a time: `scanSource(file, code)` returns the file's door facts, flag hits, raw
+ * interactive JSX and forged signatures. `flagErrors` lists any flag whose selector doesn't parse.
  */
-export function scanRepo(repo, { config, flags }) {
+export function makeScanner(repo, { config, flags }) {
   const tools = loadTools(repo);
   const flagErrors = [];
   const selectorFlags = [];
@@ -194,26 +194,36 @@ export function scanRepo(repo, { config, flags }) {
     },
   ];
 
-  const files = [];
-  for (const file of sourceFiles(repo, config)) {
+  const scanSource = (file, code) => {
     facts = { file, hits: [], signs: [], raw: [], forged: [], why: null, whyComment: null, error: null };
-    const code = fs.readFileSync(path.join(repo, file), "utf8");
     const messages = linter.verify(code, lintConfig, { filename: path.join(repo, file) });
     const fatal = messages.find((m) => m.fatal);
     if (fatal) facts.error = `${fatal.line}:${fatal.column} ${fatal.message}`;
     const folder = doorFolderOf(file, config);
     const names = [...new Set(facts.signs.map((s) => s.name))];
     const isDoor = Boolean(folder) || names.length > 0;
-    files.push({
+    return {
       file,
       door: isDoor
-        ? { names: names.length ? names : [path.basename(file, path.extname(file))], why: facts.why ?? facts.whyComment ?? folder?.why ?? null, folder: folder?.path ?? null }
+        ? {
+            names: names.length ? names : [path.basename(file, path.extname(file))],
+            why: facts.why ?? facts.whyComment ?? folder?.why ?? null,
+            folder: folder?.path ?? null,
+            line: facts.signs[0]?.line ?? null,
+          }
         : null,
       hits: facts.hits,
       raw: folder ? [] : facts.raw,
       forged: facts.forged,
       error: facts.error,
-    });
-  }
-  return { files, flagErrors, tools: tools.from };
+    };
+  };
+  return { scanSource, flagErrors, tools: tools.from };
+}
+
+/** Scans every source file in the working tree; see makeScanner for what each file's entry holds. */
+export function scanRepo(repo, { config, flags }) {
+  const scanner = makeScanner(repo, { config, flags });
+  const files = sourceFiles(repo, config).map((file) => scanner.scanSource(file, fs.readFileSync(path.join(repo, file), "utf8")));
+  return { files, flagErrors: scanner.flagErrors, tools: scanner.tools, scanSource: scanner.scanSource };
 }
