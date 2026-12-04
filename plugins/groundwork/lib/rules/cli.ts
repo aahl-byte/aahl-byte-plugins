@@ -5,6 +5,7 @@ import { checkoutRoot, git } from "../checkout.ts";
 import { changeBase } from "../diff.ts";
 import { baseRefOf } from "../gate/cli.ts";
 import { readConfig } from "../config.ts";
+import { missingScript } from "./evaluate.ts";
 import { describeProof, prove, type Proof } from "./prove.ts";
 import { baselinedIds, describeRatchet, lowerBaselines, ratchetStatus, startBaseline } from "./ratchet.ts";
 import { enforcer, loadRules, ruleById, type Registry, type Rule } from "./registry.ts";
@@ -125,6 +126,8 @@ async function proveRules({ checkout, registry, json }: Ctx, ids: string[], from
   const proofs: Proof[] = [];
   for (const id of ids) {
     const rule = fromDir ? ruleById(registry, id) : await storeOrHeldRule(checkout, registry, id);
+    const missing = missingScript(rule, checkout);
+    if (missing) throw new Error(`${id} runs ${missing}, which this checkout lacks; prove it in a checkout that holds it, such as its PR's worktree`);
     proofs.push(await prove(rule, checkout));
   }
   if (json) console.log(JSON.stringify(proofs.length === 1 ? proofs[0] : proofs, null, 2));

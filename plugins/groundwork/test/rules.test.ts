@@ -105,7 +105,7 @@ test("a sample of several files proves a command rule that relates the files of 
   assert.equal(proof.fails[0].message, "mocks ./price, which this change edits");
 });
 
-test("rules prove finds a rule held in rules-pending by id, names each --dir when several branches hold it, and reads a branch folder as --dir", () => {
+test("rules prove finds a rule held in rules-pending by id, names each --dir when several branches hold it, names a script the checkout lacks, and reads a branch folder as --dir", () => {
   const repo = gitRepo();
   writeRules(repo, "checks.mjs", category(`[${NO_ONLY}]`));
   const hold = (branch: string) => {
@@ -124,6 +124,13 @@ test("rules prove finds a rule held in rules-pending by id, names each --dir whe
 
   const folder = rules("prove", "interactive-testids", "--dir", path.join(projectDir(repo), "rules-pending", "tune-a"));
   assert.equal(folder.status, 0, folder.stderr);
+
+  const lacking = tmpDir();
+  fs.writeFileSync(path.join(lacking, "sql.mjs"), category(`[${TESTIDS.replace('id: "interactive-testids"', 'id: "lint-sql"').replace(JSON.stringify(LINT_TESTIDS), '"scripts/lint-sql.mjs"')}]`));
+  holdRules(repo, { branch: "tune-sql", pr: "https://example/pr/tune-sql", cls: "c", files: ["sql.mjs"], stagedDir: lacking, fromDir: tmpDir() });
+  const elsewhere = rules("prove", "lint-sql");
+  assert.equal(elsewhere.status, 1);
+  assert.match(elsewhere.stderr, /lint-sql runs scripts\/lint-sql.mjs, which this checkout lacks; prove it in a checkout that holds it/);
 
   hold("tune-b");
   const two = rules("prove", "interactive-testids");
