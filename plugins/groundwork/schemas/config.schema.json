@@ -437,6 +437,7 @@
               "relatedTest",
               "callers",
               "specOwner",
+              "specWords",
               "testTime"
             ]
           },
@@ -460,6 +461,7 @@
               "relatedTest",
               "callers",
               "specOwner",
+              "specWords",
               "testTime"
             ]
           },
@@ -483,6 +485,7 @@
               "relatedTest",
               "callers",
               "specOwner",
+              "specWords",
               "testTime"
             ]
           },
@@ -530,6 +533,11 @@
                 "type": "string"
               },
               "description": "more globs of changed files no spec owns, beside exclude or its defaults"
+            },
+            "minNewWords": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "the specWords step: how many words an owning spec's edit must add besides paths, front matter and words it only moved (3 by default)"
             }
           },
           "description": "The spec files the specOwner step reads (specs/**/*.md by default); each owns the files its frontmatter sources: globs match."
@@ -637,6 +645,7 @@
               "relatedTest",
               "callers",
               "specOwner",
+              "specWords",
               "testTime"
             ]
           },

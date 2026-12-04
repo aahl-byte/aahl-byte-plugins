@@ -102,3 +102,44 @@ test("specOwners maps each file to its owning specs, read at a ref or in the wor
   ]);
   assert.deepEqual(specOwners(repo, {}, ["components/form/Field.tsx"]).get("components/form/Field.tsx"), ["specs/ARCHITECTURE.md", "specs/FORMS.md"], "the working tree's FORMS.md ties with ARCHITECTURE.md");
 });
+
+const words = (repo: string, cfg: Config = {}) => runCheck(repo, cfg, { base: "main", baseRef: "main", steps: ["specWords"] });
+const SENTENCE = "Fields read their params from the URL.";
+
+/** repoWithSpecs with a sentence in FORMS.md committed, then Field.tsx changed and FORMS.md's body set to `body`. */
+async function formsChange(body: string): Promise<string> {
+  const repo = repoWithSpecs();
+  fs.appendFileSync(path.join(repo, "specs/FORMS.md"), `\n${SENTENCE}\n`);
+  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "sentence"], { cwd: repo });
+  touch(repo, "components/form/Field.tsx");
+  fs.writeFileSync(path.join(repo, "specs/FORMS.md"), fs.readFileSync(path.join(repo, "specs/FORMS.md"), "utf8").replace(`${SENTENCE}\n`, body));
+  return repo;
+}
+
+test("an owner spec whose edit only puts a path into a sentence describes nothing new, and fails specWords", async () => {
+  const repo = await formsChange("Fields read their params from the URL, in `components/form/params.ts`.\n");
+  assert.deepEqual((await words(repo)).steps[0].failures, [
+    {
+      rule: "specWords",
+      file: "specs/FORMS.md",
+      message: "specs/FORMS.md changed but describes nothing new about components/form/Field.tsx: it adds 1 word besides paths, of the 3 gate.specOwner.minNewWords asks",
+      fix: "say in specs/FORMS.md what components/form/Field.tsx now does, or tag the change if it alters no behavior",
+    },
+  ]);
+});
+
+test("an owner spec that adds a sentence passes specWords, and minNewWords sets how many words it needs", async () => {
+  const repo = await formsChange(`${SENTENCE}\nA field keeps the last value it saved.\n`);
+  assert.equal((await words(repo)).ok, true);
+  assert.equal((await words(repo, { gate: { specOwner: { minNewWords: 10 } } })).ok, false);
+});
+
+test("specWords counts no words from the front matter, and leaves a spec that did not change to specOwner", async () => {
+  const repo = await formsChange(`${SENTENCE}\n`);
+  const file = path.join(repo, "specs/FORMS.md");
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("title: x", "title: forms bound to the hook form library"));
+  assert.equal((await words(repo)).ok, false);
+  const untouched = repoWithSpecs();
+  touch(untouched, "components/form/Field.tsx");
+  assert.deepEqual((await words(untouched)).steps[0].skipped, "no changed file whose owning spec changed");
+});

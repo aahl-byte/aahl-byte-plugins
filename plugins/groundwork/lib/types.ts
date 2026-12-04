@@ -118,6 +118,7 @@ export type GateStep =
   | "relatedTest"
   | "callers"
   | "specOwner"
+  | "specWords"
   | "testTime";
 
 /** A suite is one of the repo's commands whose runs write a JUnit report. */
@@ -198,9 +199,10 @@ export interface Config {
     hookSteps?: GateStep[];
     /**
      * the spec files the specOwner step reads, each owning the files its frontmatter `sources:` lists; exclude: files
-     * no spec owns, in place of the defaults; unowned: more files no spec owns, beside exclude or the defaults
+     * no spec owns, in place of the defaults; unowned: more files no spec owns, beside exclude or the defaults;
+     * minNewWords: how many words the specWords step asks an owning spec's edit to add (3 by default)
      */
-    specOwner?: { specs?: string[]; exclude?: string[]; unowned?: string[] };
+    specOwner?: { specs?: string[]; exclude?: string[]; unowned?: string[]; minNewWords?: number };
     /** a change tag, such as refactor, to the steps a change with that tag skips */
     exempt?: Record<string, GateStep[]>;
     /** globs naming the unit test files, and the argv that runs the test files appended to it */

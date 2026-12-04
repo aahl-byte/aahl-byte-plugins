@@ -119,6 +119,11 @@ tags: [gate]
   `CLAUDE.md`, `AGENTS.md` and `README.md` at any depth, since changing them alters no behavior a spec
   describes. `gate.specOwner.unowned` adds globs to those, such as content a documented workflow adds
   without a spec change.
+- **specWords** fails when an owning spec changed with its files but says nothing new: its body,
+  after the front matter and with paths, globs, markup and punctuation dropped, must hold at least
+  `gate.specOwner.minNewWords` (3 by default) more words than at the base. Words moved or kept in a
+  reworded line count once, so putting a path into a sentence adds nothing. A spec that did not
+  change is specOwner's to fail.
 - **Tags.** `--tags` names what kind of change this is, such as `refactor`, `foundation` or
   `test-only`, and `gate.exempt` maps each tag to the steps it skips; a skipped step passes and
   says `exempt: <tag>`. The steps computed from the change itself live one per file in

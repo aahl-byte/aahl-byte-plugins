@@ -70,6 +70,64 @@ export async function specOwner({ checkout, cfg, change }: StepContext): Promise
   }));
 }
 
+const DEFAULT_MIN_NEW_WORDS = 3;
+/** A path or glob, such as lib/params.ts or app/**, which names a file and says nothing about it. */
+const PATH_TOKEN = /\S*\/\S*|\S+\.(?:tsx?|mjs|cjs|jsx?|sql|md|json)\b/g;
+
+/** A spec's words after its front matter, with paths, globs, markup and punctuation dropped, counted by word. */
+function bodyWords(text: string): Map<string, number> {
+  const body = text.replace(/^---\n[\s\S]*?\n---(\n|$)/, "");
+  const counts = new Map<string, number>();
+  for (const w of body.replace(PATH_TOKEN, " ").replace(/[^\p{L}\p{N}'-]+/gu, " ").split(/\s+/)) {
+    if (/\p{L}/u.test(w)) counts.set(w.toLowerCase(), (counts.get(w.toLowerCase()) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** How many words `after` holds beyond `before`'s, so moved or reworded-in-place words add nothing. */
+function newWords(before: string, after: string): number {
+  const was = bodyWords(before);
+  let n = 0;
+  for (const [w, count] of bodyWords(after)) n += Math.max(0, count - (was.get(w) ?? 0));
+  return n;
+}
+
+/**
+ * The specWords step: an owning spec that changed with its files must say something new about them, at least
+ * gate.specOwner.minNewWords words besides paths and front matter. A spec that did not change is specOwner's to fail.
+ */
+export async function specWords({ checkout, cfg, change, opts }: StepContext): Promise<StepOutcome> {
+  const min = cfg.gate?.specOwner?.minNewWords ?? DEFAULT_MIN_NEW_WORDS;
+  const changed = new Set(change.files);
+  const owned = [...specOwners(checkout, cfg, change.files)].filter(([, owners]) => owners.some((s) => changed.has(s)));
+  if (!owned.length) return { skipped: "no changed file whose owning spec changed" };
+  const at = (rev: string, file: string) => {
+    try {
+      return execFileSync("git", ["show", `${rev}:${file}`], { cwd: checkout, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
+    } catch {
+      return "";
+    }
+  };
+  const added = new Map<string, number>();
+  const wordsAdded = (spec: string) => {
+    if (!added.has(spec)) added.set(spec, newWords(at(change.base, spec), opts.staged ? at("", spec) : fs.readFileSync(path.join(checkout, spec), "utf8")));
+    return added.get(spec)!;
+  };
+  // A spec that says too little about several changed files fails once, naming them all.
+  const thin = new Map<string, string[]>();
+  for (const [file, owners] of owned) {
+    const edited = owners.filter((s) => changed.has(s));
+    if (edited.some((s) => wordsAdded(s) >= min)) continue;
+    thin.set(edited[0], [...(thin.get(edited[0]) ?? []), file]);
+  }
+  return [...thin].map(([spec, files]): Failure => ({
+    rule: "specWords",
+    file: spec,
+    message: `${spec} changed but describes nothing new about ${files.join(", ")}: it adds ${wordsAdded(spec)} word${wordsAdded(spec) === 1 ? "" : "s"} besides paths, of the ${min} gate.specOwner.minNewWords asks`,
+    fix: `say in ${spec} what ${files.join(", ")} now ${files.length === 1 ? "does" : "do"}, or tag the change if it alters no behavior`,
+  }));
+}
+
 /** The specs whose most specific matching source glob is the most specific of any spec's; ties are all returned. */
 function mostSpecificOwners(specs: Spec[], file: string): string[] {
   let best = -1;
