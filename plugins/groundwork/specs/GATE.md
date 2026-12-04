@@ -99,8 +99,8 @@ tags: [gate]
   as `` `./notices/${name}` `` imports every code file below the folder its static text fixes that
   the rest of the template fits; one with no fixed folder imports nothing.
 - **testTime** holds each change to the test time its own tests take: the new test files, and each
-  test whose body the change edits (an added line between its line and the next test's, or its title
-  in an added line when the runner records no line). Each test file belongs to one suite: the e2e
+  test whose body the change edits (an added line from the comment and blank lines directly above it to
+  those above the next test, or its title in an added line when the runner records no line). Each test file belongs to one suite: the e2e
   suite's folder, or the unit suite for the rest. The step times the files itself, running only them
   through the suite's `tests.suites.<suite>.files` command (the unit suite's own command by default,
   given `--runTestsByPath` when it runs Jest, which otherwise reads a path such as `app/[loc]/x.test.ts` as a regex),

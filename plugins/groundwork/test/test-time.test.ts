@@ -64,6 +64,22 @@ test("a change pays for the tests it adds and the tests whose bodies it edits, a
   assert.deepEqual(failures(await check(r, roomy)), []);
 });
 
+test("a comment block added directly above a test is billed to that test, not to the test above it", async () => {
+  const r = repo(CFG);
+  fs.writeFileSync(path.join(r, "e2e/a.spec.ts"), SPEC.replace("test('filters'", "/**\n * Verifies: the filter narrows the list.\n */\ntest('filters'"));
+  git(r, "add", "-A");
+  git(r, "commit", "-q", "-m", "change");
+  runAtHead(r, [span("lists", "e2e/a.spec.ts", 1, 50_000), span("filters", "e2e/a.spec.ts", 8, 6_000)]);
+  assert.deepEqual(failures(await check(r, CFG)), []);
+
+  const tight = { ...CFG, tests: { ...CFG.tests, changeBudgetSec: 5 } };
+  linkProject(r, tight);
+  const [f] = failures(await check(r, tight));
+  assert.match(f.message, /^the change's own 1 test runs took 6\.0s/);
+  assert.match(f.message, /filters \(e2e\/a\.spec\.ts:8/);
+  assert.doesNotMatch(f.message, /lists/);
+});
+
 test("a changed test no run can time is unmeasured, not passed, and with no allowance the step skips", async () => {
   const r = repo(CFG);
   fs.writeFileSync(path.join(r, "e2e/b.spec.ts"), "test('new', async () => {});\n");

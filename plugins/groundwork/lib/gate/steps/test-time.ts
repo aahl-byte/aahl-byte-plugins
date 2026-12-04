@@ -49,7 +49,12 @@ export async function testTime({ checkout, cfg, change, opts }: StepContext): Pr
   const tests = timed.filter((s) => s.cat === "test" && s.file && files.some((f) => samePath(s.file!, f)));
 
   const isNew = (file: string) => !gitHas(checkout, change.base, file);
-  const own = tests.filter((t) => isNew(t.file!) || touched(t, tests, change.added));
+  // The judged version of a test file: the index for a staged check, else the working tree.
+  const sourceOf = (file: string): string[] => {
+    const f = files.find((c) => samePath(file, c))!;
+    return ((opts.staged ? git(checkout, ["show", `:${f}`]) : fs.readFileSync(path.join(checkout, f), "utf8")) ?? "").split("\n");
+  };
+  const own = tests.filter((t) => isNew(t.file!) || touched(t, tests, change.added, sourceOf));
   const ms = (s: Span) => s.end - s.start;
   const totalMs = own.reduce((n, t) => n + ms(t), 0);
   if (totalMs <= budgetSec * 1000) return [];
@@ -115,17 +120,30 @@ function gitHas(checkout: string, rev: string, file: string): boolean {
   return git(checkout, ["ls-tree", "--name-only", rev, "--", file]) !== null;
 }
 
+const COMMENT_OR_BLANK = /^\s*(\/\/|\/\*|\*|$)/;
+
+/** The first line of the unbroken run of comment and blank lines directly above `start`, or `start` itself. */
+function leadingBlock(lines: string[], start: number): number {
+  let first = start;
+  while (first > 1 && COMMENT_OR_BLANK.test(lines[first - 2] ?? "")) first--;
+  return first;
+}
+
 /**
- * Whether the change touched this test: an added line inside its body, from its line to the next test's in the file,
- * or, for a runner that records no line, its title in an added line.
+ * Whether the change touched this test: an added line from the comment block above it to the comment block above
+ * the next test in the file, or, for a runner that records no line, its title in an added line.
  */
-function touched(t: Span, tests: Span[], added: AddedLine[]): boolean {
+function touched(t: Span, tests: Span[], added: AddedLine[], sourceOf: (file: string) => string[]): boolean {
   const inFile = added.filter((a) => samePath(t.file!, a.file));
   const line = t.attrs?.line;
   if (typeof line === "number") {
+    if (!inFile.length) return false;
+    const lines = sourceOf(t.file!);
     const starts = [...new Set(tests.filter((o) => o.file === t.file && typeof o.attrs?.line === "number").map((o) => o.attrs!.line as number))].sort((a, b) => a - b);
-    const next = starts.find((l) => l > line) ?? Infinity;
-    return inFile.some((a) => a.line >= line && a.line < next);
+    const next = starts.find((l) => l > line);
+    const from = leadingBlock(lines, line);
+    const to = next === undefined ? Infinity : leadingBlock(lines, next);
+    return inFile.some((a) => a.line >= from && a.line < to);
   }
   const title = t.name.split(" > ").pop()!;
   return inFile.some((a) => a.text.includes(title));
