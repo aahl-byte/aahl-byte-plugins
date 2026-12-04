@@ -119,6 +119,7 @@ export type GateStep =
   | "callers"
   | "specOwner"
   | "specWords"
+  | "testsKept"
   | "testTime";
 
 /** A suite is one of the repo's commands whose runs write a JUnit report. */

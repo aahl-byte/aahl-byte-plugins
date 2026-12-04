@@ -7,6 +7,7 @@ import { redGreen } from "./red-green.ts";
 import { callers } from "./callers.ts";
 import { relatedTest } from "./related-test.ts";
 import { testTime } from "./test-time.ts";
+import { testsKept } from "./tests-kept.ts";
 
 /** What a change step reads: the checkout, its config, the change and the check's options. */
 export interface StepContext {
@@ -28,4 +29,5 @@ export const CHANGE_STEPS: Partial<Record<GateStep, ChangeStep>> = {
   relatedTest,
   callers,
   testTime,
+  testsKept,
 };

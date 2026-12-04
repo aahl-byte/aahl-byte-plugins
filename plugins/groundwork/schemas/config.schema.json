@@ -438,6 +438,7 @@
               "callers",
               "specOwner",
               "specWords",
+              "testsKept",
               "testTime"
             ]
           },
@@ -462,6 +463,7 @@
               "callers",
               "specOwner",
               "specWords",
+              "testsKept",
               "testTime"
             ]
           },
@@ -486,6 +488,7 @@
               "callers",
               "specOwner",
               "specWords",
+              "testsKept",
               "testTime"
             ]
           },
@@ -646,6 +649,7 @@
               "callers",
               "specOwner",
               "specWords",
+              "testsKept",
               "testTime"
             ]
           },

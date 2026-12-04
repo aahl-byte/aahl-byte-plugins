@@ -124,6 +124,12 @@ tags: [gate]
   `gate.specOwner.minNewWords` (3 by default) more words than at the base. Words moved or kept in a
   reworded line count once, so putting a path into a sentence adds nothing. A spec that did not
   change is specOwner's to fail.
+- **testsKept** compares the tests in each changed or deleted test file at the base and as the change
+  leaves them, by title under their describe blocks. It fails when a base test is gone, unless the
+  same file gained a newly titled test to stand for it (a rename) or the change carries the
+  `test-move` tag, for tests moved to another layer. It also fails when a test kept under its title
+  had at least 8 lines and half of its base lines rewritten: a test that now checks something else
+  takes a title that says so. A test moved to another file under its title is kept.
 - **Tags.** `--tags` names what kind of change this is, such as `refactor`, `foundation` or
   `test-only`, and `gate.exempt` maps each tag to the steps it skips; a skipped step passes and
   says `exempt: <tag>`. The steps computed from the change itself live one per file in

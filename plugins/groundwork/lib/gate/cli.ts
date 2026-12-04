@@ -27,13 +27,13 @@ const HELP = `groundwork check: the gate every change passes
                                   stop while the gate fails, up to gate.hookBlocks times (3 by default)
 
 Steps: rules, ratchet, testCost, typecheck, lint, test, testRelated, build, e2e, doors, redGreen, relatedTest,
-callers, specOwner, specWords, testTime.
+callers, specOwner, specWords, testsKept, testTime.
 Every failure names its fix and is appended to .groundwork/observations/gate.jsonl. A step that passed on the same
 tree, base, config and rules before passes again without running, shown as cached; --no-reuse runs every step.
 --json prints the report (examples/output/check.json); its version field rises only when a field changes meaning.
 Exit 0 pass, 1 fail, 2 bad arguments.`;
 
-const STEPS: GateStep[] = ["rules", "ratchet", "testCost", "typecheck", "lint", "test", "testRelated", "build", "e2e", "doors", "redGreen", "relatedTest", "callers", "specOwner", "specWords", "testTime"];
+const STEPS: GateStep[] = ["rules", "ratchet", "testCost", "typecheck", "lint", "test", "testRelated", "build", "e2e", "doors", "redGreen", "relatedTest", "callers", "specOwner", "specWords", "testsKept", "testTime"];
 const DEFAULT_HOOK_BLOCKS = 3;
 
 export async function checkCommand(argv: string[]): Promise<number> {
