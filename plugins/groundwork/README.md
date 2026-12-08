@@ -27,7 +27,7 @@ Start at [`specs/ARCHITECTURE.md`](specs/ARCHITECTURE.md).
 | `rh/` | runner harnesses (`*.rh.ts`): tune and cleanup, each an async function that calls its jobs in order |
 | `jobs/` | one function per file, with a `meta` naming why it exists and what it changes; `shared/` holds the gate and ship |
 | `briefs/` | the brief each runner harness session starts from |
-| `skills/` | `adopt`, `tune` and `cleanup`, typed by a person; `story-code`, the standard every block of code is written to; and `fast-tests`, the playbook for tests and test infrastructure |
+| `skills/` | `adopt`, `tune` and `cleanup`, typed by a person; `story-code`, the standard every block of code is written to; `fast-tests`, the playbook for tests and test infrastructure; and `lod-fcis-architecture`, where code goes and what it is called: levels by vocabulary, rules in pure `*.core.ts` files named by their spec, effects in a thin shell |
 | `templates/` | what `groundwork install` writes into a repo |
 | `examples/` | configs, rules, a sample of every record groundwork keeps and every `--json` output, and mistakes walked through to their enforcer |
 | `schemas/` | the config, an observation, and what classify and build sessions return |
