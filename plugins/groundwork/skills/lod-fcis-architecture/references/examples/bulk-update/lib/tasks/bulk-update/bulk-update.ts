@@ -1,12 +1,18 @@
-// LOD 2 | Feature | shell: applying a bulk update. Plan it, post it, decide the upload, upload, decide the outcome.
+// LOD 2 | Feature | shell: applying a bulk update.
 
-import { decideBulkUpdateOutcome, decideUploadAfterSave, planBulkUpdate } from './bulk-update.core'  // LOD 2 core
-import { liveEffects } from './effects'                                                             // LOD 3 shell
+import { decideChangesOutcome, decideFileOnlyOutcome, planUploadAfterSave } from './bulk-update.core'
+import type { BulkUpdateOutcome, ReadyEdit } from './bulk-update.core'
+import { draftFileUpload, draftUpdateRequest } from './request'
+import { liveEffects, type BulkUpdateEffects } from './effects'
 
-export async function applyBulkUpdate(staged, picked, user, effects = liveEffects) {
-  const plan = planBulkUpdate(staged, picked, user)
-  const saved = plan.request ? await effects.postBulkUpdate(plan.request) : null
-  const upload = decideUploadAfterSave(plan, saved)
+export async function applyBulkUpdate(edit: ReadyEdit, effects: BulkUpdateEffects = liveEffects): Promise<BulkUpdateOutcome> {
+  if (edit.kind === 'file-only') {
+    const uploaded = await effects.uploadFile(draftFileUpload(edit.file, edit.tasks))
+    return decideFileOnlyOutcome(edit, uploaded)
+  }
+
+  const saved = await effects.postBulkUpdate(draftUpdateRequest(edit.tasks, edit.changes))
+  const upload = planUploadAfterSave(edit, saved)
   const uploaded = upload ? await effects.uploadFile(upload) : null
-  return decideBulkUpdateOutcome(plan, saved, uploaded)
+  return decideChangesOutcome(edit, saved, uploaded)
 }

@@ -1,7 +1,7 @@
-// LOD 3 | Step: the bulk update route, typed by the schemas the route itself validates with.
+// LOD 3 | Step | shell: the bulk update route, typed by the schemas the route itself validates with.
 
-import { defineEndpoint } from '@/lib/kit/endpoint'                          // LOD 4 kit
-import { BulkUpdateRequestSchema, BulkUpdateResultSchema } from '@/app/api/tasks/bulk-update/schema'  // LOD 3
+import { defineEndpoint } from '@/lib/kit/endpoint'
+import { BulkUpdateRequestSchema, BulkUpdateResultSchema } from '@/app/api/tasks/bulk-update/schema'
 
 export const bulkUpdateEndpoint = defineEndpoint({
   path: '/api/tasks/bulk-update',

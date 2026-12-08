@@ -1,61 +1,93 @@
-// LOD 2 | Feature | core test: the bulk update rules, one row per case the spec names.
+// LOD 2 | Feature | core test: the bulk update rules. Every row proves a rule in TASKS.md, which cites it by name.
 
-import { countUpdatedTasks, decideBulkUpdateOutcome, decideUploadAfterSave } from './bulk-update.core'
-import { assignee, attached, missed, planUpdate, refused, report, savedAll, status } from './bulk-update.fixtures'
+import { decideChangesOutcome, decideFileOnlyOutcome, decideReadyEdit, planUploadAfterSave } from './bulk-update.core'
+import {
+  archivedTask,
+  attached,
+  draftChangesEdit,
+  draftFileOnlyEdit,
+  markDone,
+  picked,
+  pickedWithArchived,
+  refused,
+  report,
+  saveUnconfirmed,
+  savedNone,
+  savedOne,
+  savedTwo,
+  uploadRefused,
+  uploadUnconfirmed,
+} from './bulk-update.fixtures'
 
-describe('planBulkUpdate', () => {
+describe('decideReadyEdit', () => {
   it.each([
-    ['changes and a file: posts the changes and uploads the file', status, report, true, true],
-    ['changes alone: posts them and uploads nothing', status, null, true, false],
-    ['a file alone: posts nothing and uploads the file', {}, report, false, true],
-  ])('%s', (_name, changes, file, posts, uploads) => {
-    const plan = planUpdate(changes, file)
+    ['nothing staged', {}, null, picked, null],
+    ['fields left unset', { status: undefined }, null, picked, null],
+    ['a change', markDone, null, picked, { kind: 'changes', changes: markDone, file: null }],
+    ['a change and a file', markDone, report, picked, { kind: 'changes', changes: markDone, file: report }],
+    ['a file alone', {}, report, picked, { kind: 'file-only', file: report }],
+    ['every picked task archived', markDone, null, [archivedTask], null],
+    ['some picked tasks archived', markDone, null, pickedWithArchived, { tasks: picked, skipped: 1 }],
+  ])('%s', (_name, changes, file, tasks, ready) => {
+    const edit = decideReadyEdit({ changes, file }, tasks)
 
-    expect(plan.request !== null).toBe(posts)
-    expect(plan.upload !== null).toBe(uploads)
+    expect(edit).toEqual(ready === null ? null : expect.objectContaining(ready))
   })
 })
 
-describe('decideUploadAfterSave', () => {
-  it.each([
-    ['a refused save sends no upload', refused, null],
-    ['a saved change lets the upload go', savedAll, 'planned'],
-    ['nothing posted lets the upload go', null, 'planned'],
-  ])('%s', (_name, saved, upload) => {
-    const plan = planUpdate(status, report)
+describe('planUploadAfterSave', () => {
+  it('saved changes: the file goes, linked to every task', () => {
+    expect(planUploadAfterSave(draftChangesEdit(report), savedTwo)).toEqual({
+      file: report,
+      links: [{ kind: 'task', id: 1 }, { kind: 'task', id: 2 }],
+    })
+  })
 
-    expect(decideUploadAfterSave(plan, saved)).toBe(upload === 'planned' ? plan.upload : null)
+  it.each([
+    ['a refused save', report, refused],
+    ['an unconfirmed save', report, saveUnconfirmed],
+    ['saved changes with no file', null, savedTwo],
+  ])('%s: nothing more goes', (_name, file, saved) => {
+    expect(planUploadAfterSave(draftChangesEdit(file), saved)).toBeNull()
   })
 })
 
-describe('decideBulkUpdateOutcome', () => {
+describe('decideChangesOutcome', () => {
   it.each([
-    { name: "save refused: fails in the server's words",
-      changes: status, file: report, saved: refused, uploaded: null,
+    { name: 'a refused save', file: report, saved: refused, uploaded: null,
       outcome: { kind: 'failed', message: 'Not allowed' } },
-    { name: 'changes saved, file attached: lands and names the file',
-      changes: status, file: report, saved: savedAll, uploaded: attached,
+    { name: 'an unconfirmed save', file: report, saved: saveUnconfirmed, uploaded: null,
+      outcome: { kind: 'failed', message: "The update couldn't be confirmed. Refresh the board to see what changed before trying again." } },
+    { name: 'the server updated none', file: null, saved: savedNone, uploaded: null,
+      outcome: { kind: 'failed', message: 'No tasks were updated. Refresh the board to see their current state.' } },
+    { name: 'the server updated fewer than sent', file: null, saved: savedOne, uploaded: null,
+      outcome: { kind: 'landed', updated: 1, message: 'Updated 1 task', warning: null } },
+    { name: 'file attached', file: report, saved: savedTwo, uploaded: attached,
       outcome: { kind: 'landed', updated: 2, message: 'Updated 2 tasks, attached report.pdf', warning: null } },
-    { name: 'changes saved, file not attached: lands and warns about the file on its own',
-      changes: status, file: report, saved: savedAll, uploaded: missed,
-      outcome: { kind: 'landed', updated: 2, message: 'Updated 2 tasks', warning: expect.stringContaining('report.pdf') } },
-    { name: 'a file alone, not attached: fails and claims no change',
-      changes: {}, file: report, saved: null, uploaded: missed,
-      outcome: { kind: 'failed', message: expect.stringContaining('nothing changed') } },
-  ])('$name', ({ changes, file, saved, uploaded, outcome }) => {
-    expect(decideBulkUpdateOutcome(planUpdate(changes, file), saved, uploaded)).toEqual(outcome)
+    { name: 'file refused', file: report, saved: savedTwo, uploaded: uploadRefused,
+      outcome: { kind: 'landed', updated: 2, message: 'Updated 2 tasks',
+        warning: "The changes were saved, but report.pdf wasn't attached: Files over 10 MB are not accepted" } },
+    { name: 'file unconfirmed', file: report, saved: savedTwo, uploaded: uploadUnconfirmed,
+      outcome: { kind: 'landed', updated: 2, message: 'Updated 2 tasks',
+        warning: 'The changes were saved, but report.pdf may not have attached. Check a task before attaching it again.' } },
+    { name: 'archived tasks skipped', file: null, tasks: pickedWithArchived, saved: savedTwo, uploaded: null,
+      outcome: { kind: 'landed', updated: 2, message: 'Updated 2 tasks, skipped 1 archived', warning: null } },
+  ])('$name', ({ file, tasks, saved, uploaded, outcome }) => {
+    expect(decideChangesOutcome(draftChangesEdit(file, tasks), saved, uploaded)).toEqual(outcome)
   })
 })
 
-describe('countUpdatedTasks', () => {
+describe('decideFileOnlyOutcome', () => {
   it.each([
-    ['assignee alone: the archived task comes off the count', assignee, 2, 1],
-    ['assignee alone, server count already low: never below zero', assignee, 0, 0],
-    ['assignee with a status: the server count stands', { ...assignee, ...status }, 2, 2],
-    ['a file alone: every picked task', {}, null, 2],
-  ])('%s', (_name, changes, serverUpdated, updated) => {
-    const saved = serverUpdated === null ? null : { refused: false, updated: serverUpdated }
-
-    expect(countUpdatedTasks(planUpdate(changes), saved)).toBe(updated)
+    { name: 'attached', tasks: picked, uploaded: attached,
+      outcome: { kind: 'landed', updated: 2, message: 'Attached report.pdf to 2 tasks', warning: null } },
+    { name: 'refused', tasks: picked, uploaded: uploadRefused,
+      outcome: { kind: 'failed', message: 'Files over 10 MB are not accepted' } },
+    { name: 'unconfirmed', tasks: picked, uploaded: uploadUnconfirmed,
+      outcome: { kind: 'failed', message: 'report.pdf may not have attached to the 2 tasks. Check a task before attaching it again.' } },
+    { name: 'archived tasks skipped', tasks: pickedWithArchived, uploaded: attached,
+      outcome: { kind: 'landed', updated: 2, message: 'Attached report.pdf to 2 tasks, skipped 1 archived', warning: null } },
+  ])('$name', ({ tasks, uploaded, outcome }) => {
+    expect(decideFileOnlyOutcome(draftFileOnlyEdit(tasks), uploaded)).toEqual(outcome)
   })
 })

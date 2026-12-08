@@ -1,53 +1,88 @@
 // LOD 2 | Feature | core: the rules for bulk-updating tasks. Spec: TASKS.md > Bulk update rules.
 
-import { hasChanges } from './staged-edit.core'                                       // LOD 2 core
-import { draftFileUpload, draftUpdateRequest } from './request'                        // LOD 3
-import { composeFileNotAttachedWarning, composeFileOnlyFailure, composeSuccessMessage } from './messages'  // LOD 3
+import { draftFileUpload, type FileUpload, type SaveResult, type UploadResult } from './request'
+import {
+  composeFileAttachedMessage,
+  composeFileOnlyFailure,
+  composeFileRefusedWarning,
+  composeFileUnconfirmedWarning,
+  composeNothingUpdatedFailure,
+  composeSaveUnconfirmedFailure,
+  composeUpdatedMessage,
+} from './messages'
+import type { Task, TaskChanges } from '../types'
 
-export function planBulkUpdate(staged, picked, user): BulkUpdatePlan {
-  return {
-    // The server refuses an empty change set, so a file alone posts nothing.
-    request: hasChanges(staged) ? draftUpdateRequest(picked, staged.changes, user) : null,
-    upload: staged.file ? draftFileUpload(staged.file, picked, user) : null,
-    taskCount: picked.length,
-    archivedCount: countArchivedTasks(picked),
-    assigneeIsTheOnlyChange: isAssigneeTheOnlyChange(staged.changes),
-  }
+export type StagedEdit = { changes: TaskChanges; file: File | null }
+
+declare const decided: unique symbol
+
+/** An edit Apply can send. Only decideReadyEdit can build one, so a bulk update never runs with nothing to apply. */
+export type ReadyEdit = (ChangesEdit | FileOnlyEdit) & { readonly [decided]: true }
+export type ChangesEdit = { kind: 'changes'; changes: TaskChanges; file: File | null; tasks: Task[]; skipped: number }
+export type FileOnlyEdit = { kind: 'file-only'; file: File; tasks: Task[]; skipped: number }
+
+export type BulkUpdateOutcome =
+  | { kind: 'landed'; updated: number; message: string; warning: string | null }
+  | { kind: 'failed'; message: string }
+
+export function decideReadyEdit(staged: StagedEdit, picked: Task[]): ReadyEdit | null {
+  const tasks = picked.filter((task) => !task.archived)
+  if (tasks.length === 0) return null
+
+  const skipped = picked.length - tasks.length
+  if (hasChanges(staged.changes)) return { kind: 'changes', changes: staged.changes, file: staged.file, tasks, skipped } as ReadyEdit
+  // An attached file is something to apply on its own.
+  if (staged.file) return { kind: 'file-only', file: staged.file, tasks, skipped } as ReadyEdit
+  return null
 }
 
-export function decideUploadAfterSave(plan, saved): FileUpload | null {
-  if (saved?.refused) return null
-  return plan.upload
+export function planUploadAfterSave(edit: ChangesEdit, saved: SaveResult): FileUpload | null {
+  if (saved.kind !== 'saved' || !edit.file) return null
+  return draftFileUpload(edit.file, edit.tasks)
 }
 
-export function decideBulkUpdateOutcome(plan, saved, uploaded): BulkUpdateOutcome {
-  if (saved?.refused) return { kind: 'failed', message: saved.message }
+/** `uploaded` is the result of the upload planUploadAfterSave planned, or null when it planned none. */
+export function decideChangesOutcome(edit: ChangesEdit, saved: SaveResult, uploaded: UploadResult | null): BulkUpdateOutcome {
+  if (saved.kind === 'refused') return { kind: 'failed', message: saved.message }
+  if (saved.kind === 'unconfirmed') return { kind: 'failed', message: composeSaveUnconfirmedFailure() }
+  if (saved.updated === 0) return { kind: 'failed', message: composeNothingUpdatedFailure() }
 
-  const missedFile = uploaded && !uploaded.attached ? uploaded.fileName : null
-  // When the file was the whole submit, nothing landed, so its failure fails the update.
-  if (missedFile && !plan.request) return { kind: 'failed', message: composeFileOnlyFailure(missedFile, plan.taskCount) }
-
-  const updated = countUpdatedTasks(plan, saved)
+  const fileName = edit.file?.name ?? null
   return {
     kind: 'landed',
-    updated,
-    message: composeSuccessMessage(updated, uploaded),
-    // The changes were saved by their own call, so a failed upload warns beside the success and undoes nothing.
-    warning: missedFile ? composeFileNotAttachedWarning(missedFile, updated) : null,
+    updated: saved.updated,
+    message: composeUpdatedMessage({
+      updated: saved.updated,
+      skipped: decideSkippedMention(edit),
+      attachedFile: uploaded?.kind === 'attached' ? fileName : null,
+    }),
+    // The changes were saved by their own call, so a file that didn't attach warns beside the success and undoes nothing.
+    warning: fileName && uploaded ? composeFileWarning(fileName, uploaded) : null,
   }
 }
 
-/** An archived task takes no new assignee, so when the assignee is the only change, archived tasks weren't updated. */
-export function countUpdatedTasks(plan, saved): number {
-  if (!saved) return plan.taskCount
-  if (plan.assigneeIsTheOnlyChange) return Math.max(0, saved.updated - plan.archivedCount)
-  return saved.updated
+export function decideFileOnlyOutcome(edit: FileOnlyEdit, uploaded: UploadResult): BulkUpdateOutcome {
+  const taskCount = edit.tasks.length
+  if (uploaded.kind === 'refused') return { kind: 'failed', message: uploaded.message }
+  if (uploaded.kind === 'unconfirmed') return { kind: 'failed', message: composeFileOnlyFailure(edit.file.name, taskCount) }
+  return {
+    kind: 'landed',
+    updated: taskCount,
+    message: composeFileAttachedMessage({ fileName: edit.file.name, taskCount, skipped: decideSkippedMention(edit) }),
+    warning: null,
+  }
 }
 
-function countArchivedTasks(picked): number {
-  return picked.filter((task) => task.archived).length
+function hasChanges(changes: TaskChanges): boolean {
+  return Object.values(changes).some((value) => value !== undefined)
 }
 
-function isAssigneeTheOnlyChange(changes): boolean {
-  return changes.assignee !== undefined && Object.keys(changes).length === 1
+function decideSkippedMention(edit: ChangesEdit | FileOnlyEdit): number | null {
+  return edit.skipped > 0 ? edit.skipped : null
+}
+
+function composeFileWarning(fileName: string, uploaded: UploadResult): string | null {
+  if (uploaded.kind === 'refused') return composeFileRefusedWarning(fileName, uploaded.message)
+  if (uploaded.kind === 'unconfirmed') return composeFileUnconfirmedWarning(fileName)
+  return null
 }

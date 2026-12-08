@@ -1,13 +1,21 @@
-// LOD 2 | Feature | shell: staging a bulk update. Holds the form and the attached file; the rules say when it can be applied.
+// LOD 2 | Feature | shell: staging a bulk update. Holds the form and the attached file; the rules say what they add up to.
 
-import { useState } from 'react'                                     // LOD 4 kit
-import { useForm } from '@/lib/kit/form'                             // LOD 4 kit
-import { isReadyToApply } from './staged-edit.core'                  // LOD 2 core
+import { useState } from 'react'
+import { useForm, type Form } from '@/lib/kit/form'
+import { decideReadyEdit, type ReadyEdit } from './bulk-update.core'
+import type { Task, TaskChanges } from '../types'
 
-export function useStagedEdit(picked) {
-  const form = useForm()
-  const [file, setFile] = useState(null)
-  const staged = { changes: form.dirtyValues(), file }
+export type StagedEditState = {
+  form: Form<TaskChanges>
+  file: File | null
+  /** The edit Apply would send, or null while there is nothing to apply. */
+  ready: ReadyEdit | null
+  setFile: (file: File | null) => void
+}
 
-  return { form, staged, ready: isReadyToApply(staged), attach: setFile }
+export function useStagedEdit(picked: Task[]): StagedEditState {
+  const form = useForm<TaskChanges>()
+  const [file, setFile] = useState<File | null>(null)
+
+  return { form, file, ready: decideReadyEdit({ changes: form.dirtyValues(), file }, picked), setFile }
 }
