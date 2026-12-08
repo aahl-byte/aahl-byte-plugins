@@ -80,6 +80,19 @@ test("a removed export fails for the callers still importing it, a namespace imp
   assert.match(f.message, /^lib\/db.ts removes the export legacy\(a: number\); 2 of 2 sampled caller\(s\) \(of 2\) are in no test that ran: components\/C.tsx, components\/E.tsx$/);
 });
 
+test("a file that only calls a route handler's URL is no caller of the handler's exports", async () => {
+  const repo = callersRepo({});
+  write(repo, {
+    "app/api/ro/record/route.ts": "export async function POST(request: Request) {\n  return request;\n}\n",
+    "docs/walkthrough.mjs": 'export const open = () => fetch("/api/ro/record", { method: "POST" });\n',
+  });
+  git(repo, "add", "-A");
+  git(repo, "commit", "-q", "-m", "route");
+  write(repo, { "app/api/ro/record/route.ts": "export async function POST() {\n  return null;\n}\n" });
+  const r = await check(repo, {});
+  assert.deepEqual([r.ok, failures(r)], [true, []]);
+});
+
 test("the sample takes gate.callers.sample callers, the same ones on every run", async () => {
   const cfg: Config = { gate: { callers: { sample: 1 } } };
   const repo = callersRepo(cfg);

@@ -60,6 +60,7 @@ export function callersOf(graph: ImportGraph, file: string, name: string): strin
     if (seen.has(`${target}#${n}`)) return;
     seen.add(`${target}#${n}`);
     for (const edge of graph.importers.get(target) ?? []) {
+      if (edge.link) continue;
       if (edge.reexport) {
         const passedAs = edge.names === "*" ? (edge.exportedAs?.[0] ?? n) : edge.exportedAs?.[edge.names.indexOf(n)];
         if (passedAs) visit(edge.from, passedAs);
