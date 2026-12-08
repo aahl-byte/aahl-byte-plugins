@@ -7,7 +7,7 @@ description: Load in a codebase built in levels (source files whose first line n
 
 Code built this way can be read one file at a time. Each file tells its story at one level of detail (LOD), and each business rule lives in one pure function that a spec names. Every function name says whether calling it changes anything. A person or an agent can then place a change by answering three questions: what level is it, is it a rule, and what is it called.
 
-This builds on `story-code`, which every block still follows. A worked example in generic pseudo-code is in [`references/example.md`](references/example.md).
+This builds on `story-code`, which every block still follows. A worked example in generic pseudo-code is in [`references/examples/bulk-update/`](references/examples/bulk-update/README.md): one feature as a tree of files, from its screen to its rules, effects, spec rows, tests and a misfit record.
 
 ## Levels
 
