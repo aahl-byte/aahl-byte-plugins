@@ -1,6 +1,6 @@
 ---
 name: lod-fcis-architecture
-description: Load before adding a feature, rule or fix, before creating, moving or naming a file or function, when deciding where a change belongs, and when converting a codebase to levels. Covers the LOD architecture - files sorted into levels by the words they use (app, screen, feature, step, kit), each told in the names of the level below; every business rule a pure function in a `*.core.ts` file that the owning spec names; effects in a thin shell that follows the rules; plain code beside its caller; verb-and-object names whose verb says whether a call changes anything; the tests each kind of file gets; the gates that hold the shape; and the misfits log for code that doesn't fit yet.
+description: Load in a codebase built in levels (source files whose first line names an LOD level, rules in `*.core.ts` files) before adding a feature, rule or fix, before creating, moving or naming a file or function, and when deciding where a change belongs; also when converting a codebase to levels or laying out a new one. Covers the LOD architecture - files sorted into levels by the words they use (app, screen, feature, step, kit), each told in the names of the level below; every business rule a pure function in a `*.core.ts` file that the owning spec names; effects in a thin shell that follows the rules; plain code beside its caller; verb-and-object names whose verb says whether a call changes anything; the tests each kind of file gets; the gates that hold the shape; and the misfits log for code that doesn't fit yet.
 ---
 
 # LOD + FCIS architecture
@@ -23,10 +23,10 @@ A file's level comes from the words it uses, not from how deep it sits in the ca
 
 **A file tells its story in the names of the level below it.** A screen reads as features, and a feature reads as steps and rules. A file may also place pieces of its own level beside it, such as a screen holding a panel, and any level may use kit. A file that reaches two levels down is telling its story in the wrong words. Move the detail into a piece at the level in between.
 
-The first line of every file names its level, its half if it has one (see below), and what it answers:
+The first line of every file names its level, whether it is core or shell (plain code names neither; see below), and what it answers. Keep it plain ASCII so a gate can match it:
 
 ```ts
-// LOD 2 · Feature · core: the rules for bulk-updating tasks. Spec: TASKS.md › Bulk update rules.
+// LOD 2 | Feature | core: the rules for bulk-updating tasks. Spec: TASKS.md > Bulk update rules.
 ```
 
 LOD 0 needs no file. It is the one sentence that names the screens, kept in the architecture spec.
@@ -86,7 +86,7 @@ Each working-out verb promises a kind of result:
 
 Two kinds of name break the rule:
 - **A noun alone**, like `bulkUpdateOutcome`, drops the verb, so the story reads "outcome" where it should read "decide the outcome".
-- **An effect verb on a pure function**, like `uploadAfterSave` or `buildX`, makes the reader open the function to find out whether it writes anything.
+- **An effect verb on a pure function**, like `uploadAfterSave`, or a verb that promises neither, like `buildX` or `processX`, makes the reader open the function to find out whether it writes anything.
 
 A method called on a subject already reads as a clause, `viewer.can(permission)`, `picked.clear()` or `list.reload()`, so it takes a bare verb. Components keep the UI framework's noun names, and event props keep `on…`.
 
@@ -113,15 +113,15 @@ Each kind of code gets the cheapest test that proves it. `fast-tests` covers the
 | Screens | a thin render with their features stubbed: which outcome shows what | the features |
 | Kit | once, in the kit | its own dependency |
 
-Some tests become unnecessary because of how the code is shaped. A block with no branch gets no test, because its types cover the wiring. A request schema shared by the route and the client removes drift tests. A discriminated union makes impossible states impossible to construct, so nothing needs to test that they don't happen. Anything that needs mocking is an effect, so only the live effects file ever mocks.
+Some tests become unnecessary because of how the code is shaped. A block with no branch gets no test, because its types cover the wiring. A request schema shared by the route and the client removes drift tests. A discriminated union makes impossible states impossible to construct, so nothing needs to test that they don't happen. Anything that needs mocking is an effect, so within a feature only the live effects file mocks. Screens stub whole features, and kit mocks only its own dependency.
 
 ## Gates
 
-Each gate holds part of the shape. Install them as groundwork rules where the stack allows, and leave the rest to review.
+Groundwork ships none of these checks. A repo writes each one it can as its own groundwork rule (`specs/RULES.md`), with fixtures, usually a `command` rule that runs a lint or a short script. Until a repo has a gate, review holds that part of the shape.
 
-- **Header.** The first line of every source file names its level and kind.
+- **Header.** The first line of every source file names its level, and core or shell where it is one.
 - **Imports.** A file imports from one level down, its own level, or kit.
-- **Purity.** A `*.core.ts` file imports no UI framework, network, storage or effects module, and touches no clock, randomness or `throw`. A lint rule can check the core file's own imports. A plain module it imports could still reach an effect, which takes a reachability check such as dependency-cruiser's.
+- **Purity.** A `*.core.ts` file imports no UI framework, network, storage or effects module, reads no clock or randomness, and throws nothing. A lint rule can check the core file's own imports. A plain module it imports could still reach an effect, which takes a reachability check such as dependency-cruiser's.
 - **Core names.** Every function in a `*.core.ts` file starts with a working-out verb.
 - **Spec link.** The exported functions of every core file match the "Decided by" columns of the specs, both ways.
 - **Kit words.** Kit files contain no business vocabulary.

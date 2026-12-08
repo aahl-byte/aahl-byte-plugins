@@ -9,7 +9,7 @@ On the Board, a user picks several tasks, stages one edit for all of them (a sta
 ## LOD 1 · Screen · shell: the panel
 
 ```ts
-// LOD 1 · Screen · shell: the Bulk update panel, where a user stages one edit for every picked task and applies it.
+// LOD 1 | Screen | shell: the Bulk update panel, where a user stages one edit for every picked task and applies it.
 
 export function BulkUpdatePanel({ picked, user, onClose, onApplied }) {
   const edit = useStagedEdit(picked)                                   // LOD 2 shell
@@ -40,7 +40,7 @@ The screen names what it shows and which feature Apply runs. It branches on the 
 ## LOD 2 · Feature · shell: the sandwich
 
 ```ts
-// LOD 2 · Feature · shell: applying a bulk update. Plan it, post it, decide the upload, upload, decide the outcome.
+// LOD 2 | Feature | shell: applying a bulk update. Plan it, post it, decide the upload, upload, decide the outcome.
 
 export async function applyBulkUpdate(staged, picked, user, effects = liveEffects) {
   const plan = planBulkUpdate(staged, picked, user)
@@ -56,7 +56,7 @@ Read aloud, the function says: plan the update, post it, decide whether the uplo
 ## LOD 2 · Feature · core: the rules
 
 ```ts
-// LOD 2 · Feature · core: the rules for bulk-updating tasks. Spec: TASKS.md › Bulk update rules.
+// LOD 2 | Feature | core: the rules for bulk-updating tasks. Spec: TASKS.md > Bulk update rules.
 
 export function planBulkUpdate(staged, picked, user): BulkUpdatePlan {
   return {
@@ -104,7 +104,7 @@ Every branch here is a rule a product owner would state, and each one sits on it
 ## LOD 3 · Step · plain: what gets sent
 
 ```ts
-// LOD 3 · Step: what a bulk update sends, and what each send can come back as.
+// LOD 3 | Step: what a bulk update sends, and what each send can come back as.
 
 export type SaveResult = { refused: true; message: string } | { refused: false; updated: number }
 export type UploadResult = { attached: boolean; fileName: string }
@@ -123,7 +123,7 @@ Nobody would write a spec row for these, so they are plain and carry no suffix.
 ## LOD 3 · Step · shell: the effects
 
 ```ts
-// LOD 3 · Step · shell: the two effects of a bulk update. Each turns its transport into data and decides nothing.
+// LOD 3 | Step | shell: the two effects of a bulk update. Each turns its transport into data and decides nothing.
 
 export const liveEffects: BulkUpdateEffects = {
   async postBulkUpdate(request) {
@@ -160,11 +160,11 @@ export const liveEffects: BulkUpdateEffects = {
 ## The core test: one row per case
 
 ```ts
-// LOD 2 · Feature · core test: the bulk update rules, one row per case the spec names.
+// LOD 2 | Feature | core test: the bulk update rules, one row per case the spec names.
 
 describe('decideBulkUpdateOutcome', () => {
   it.each([
-    { name: 'save refused: fails in the server’s words',
+    { name: "save refused: fails in the server's words",
       changes: status, file: report, saved: refused, uploaded: null,
       outcome: { kind: 'failed', message: 'Not allowed' } },
     { name: 'changes saved, file attached: lands and names the file',
@@ -187,7 +187,7 @@ No mocks. The real wording functions run, so the test asserts the text the user 
 ## The shell test: the order, with fake effects
 
 ```ts
-// LOD 2 · Feature · shell test: the order the effects run in, with a fake effects object passed in.
+// LOD 2 | Feature | shell test: the order the effects run in, with a fake effects object passed in.
 
 it('a refused save sends no upload', async () => {
   const calls = []
