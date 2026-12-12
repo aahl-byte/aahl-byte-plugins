@@ -51,9 +51,13 @@ bash ${CLAUDE_PLUGIN_ROOT}/host/docsify/init.sh <notes-root>
 ```
 
 This copies the themed shell into the root: `index.html` (docsify config + the
-`notesSearch` and `wikilinks` plugins), `css/globals.css` (the dark theme + two-scale
-sidebar styling), `wikilink-render.js`, `search.md`, and `.nojekyll`. It refuses to
-clobber an existing site (it checks for `index.html`).
+`notesSearch`, `wikilinks` and `footnotes` plugins), `css/globals.css` (the dark theme +
+two-scale sidebar styling), `wikilink-render.js`, `footnotes.js`, `search.md`, and
+`.nojekyll`. It refuses to clobber an existing site (it checks for `index.html`).
+
+`init.sh <notes-root> --refresh` copies the template's shell files over an existing
+site's, keeping its pages and generated files. Run it when `verify-host.js` reports a
+missing shell file, or to pick up a template fix, then re-run step 4.
 
 ### 4. Generate navigation + the wikilink map from the manifest
 
@@ -66,7 +70,8 @@ This reads `structure.yaml` and writes, into the root:
 - `_sidebar.md` — the two-scale onion (domains → phases → pages) docsify renders and
   `notesSearch` parses for breadcrumbs.
 - `_notes-map.json` — the `slug → /path.md` map the `wikilinks` plugin uses to turn
-  `[[slug#heading|alias]]` into real links at view time.
+  `[[slug#heading|alias]]` into `/path.md?id=heading` links at view time. The `footnotes`
+  plugin numbers each `[^id]` reference and lists the definitions under "sources".
 - `_coverpage.md`, `_navbar.md`, `home.md` — the landing experience, filled from the
   manifest's `title` and `tagline`.
 
