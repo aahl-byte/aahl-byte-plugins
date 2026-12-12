@@ -22,6 +22,8 @@ const fs = require('fs');
 const path = require('path');
 const { readManifest, flattenPages } = require('../../scripts/lib/manifest.js');
 
+const TEMPLATE_DIR = path.join(__dirname, 'template');
+
 // markdown links to .md targets, ignoring titles/anchors
 const LINK_RE = /\]\(([^)"'#]+\.md)/g;
 
@@ -35,6 +37,7 @@ const REQUIRED_FILES = [
   'home.md',
   'css/globals.css',
   'wikilink-render.js',
+  'footnotes.js',
 ];
 
 function verifyHost(root) {
@@ -58,7 +61,8 @@ function verifyHost(root) {
   // ── 2. required generated/host files ────────────────────────────────────
   for (const rel of REQUIRED_FILES) {
     if (!fs.existsSync(path.join(root, rel))) {
-      errors.push(`[shell] ${rel} missing at site root`);
+      const fix = fs.existsSync(path.join(TEMPLATE_DIR, rel)) ? ' (init.sh --refresh restores the template\'s shell files)' : '';
+      errors.push(`[shell] ${rel} missing at site root${fix}`);
     }
   }
 

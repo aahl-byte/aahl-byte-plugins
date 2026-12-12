@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
-# Usage: init.sh [site-root]
+# Usage: init.sh [site-root] [--refresh]
 # Scaffolds a self-contained docsify study-notes site at <site-root> (default: notes)
 # from the plugin template. No build step — docsify renders the markdown client-side.
+# --refresh copies the template's shell files over an existing site's, to pick up template fixes.
 
 set -euo pipefail
 
-SITE_ROOT="${1:-notes}"
+REFRESH=false
+ARGS=()
+for arg in "$@"; do
+  if [ "$arg" = "--refresh" ]; then REFRESH=true; else ARGS+=("$arg"); fi
+done
+SITE_ROOT="${ARGS[0]:-notes}"
 
 # Resolve plugin root: prefer CLAUDE_PLUGIN_ROOT, fall back to relative from this
 # script. This script lives at <plugin-root>/host/docsify/init.sh, so the plugin
@@ -24,9 +30,10 @@ if [ ! -d "$TEMPLATE_DIR" ]; then
   exit 1
 fi
 
-if [ -d "$SITE_ROOT" ] && [ -f "$SITE_ROOT/index.html" ]; then
+if [ "$REFRESH" = false ] && [ -f "$SITE_ROOT/index.html" ]; then
   echo "Error: a site already exists at $SITE_ROOT/ (index.html present)."
-  echo "       Add pages to it instead, or pass a different site-root."
+  echo "       Add pages to it instead, pass a different site-root, or pass --refresh"
+  echo "       to replace its shell files with the template's."
   exit 1
 fi
 
@@ -35,7 +42,7 @@ mkdir -p "$SITE_ROOT"
 cp -r "$TEMPLATE_DIR"/. "$SITE_ROOT"/
 
 echo "Ready: $SITE_ROOT/"
-echo "  index.html, css/globals.css, search.md, .nojekyll"
+echo "  index.html, css/globals.css, wikilink-render.js, footnotes.js, search.md, .nojekyll"
 echo ""
 echo "Next (host):"
 echo "  1. run the docsify build step to generate nav + landing from structure.yaml"
