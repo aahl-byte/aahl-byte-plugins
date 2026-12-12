@@ -27,7 +27,7 @@
       var buildPromise = null;
 
       function siteRoot() {
-        return location.href.split('#')[0].replace(/index\.html$/, '');
+        return location.href.split('#')[0].replace(/[^/]*$/, '');
       }
       function fetchText(url) {
         return fetch(url).then(function (r) { return r.ok ? r.text() : ''; });
@@ -203,13 +203,13 @@
 
     /* ───────────────────────────────────────────────────────────────────────
        wikilinks — renders host-independent [[slug#heading|alias]] wikilinks as
-       real docsify hash links at view time. Fetches the generated
+       /path.md links, which docsify routes like any page link, at view time. Fetches the generated
        _notes-map.json (slug → "/path.md") once, then rewrites each page's
        markdown in beforeEach using the shared NotesWikilinks module.
        ─────────────────────────────────────────────────────────────────────── */
     function wikilinks(hook) {
       var mapPromise = null;
-      function siteRoot() { return location.href.split('#')[0].replace(/index\.html$/, ''); }
+      function siteRoot() { return location.href.split('#')[0].replace(/[^/]*$/, ''); }
       function loadMap() {
         if (!mapPromise) {
           mapPromise = fetch(siteRoot() + '_notes-map.json')
@@ -225,6 +225,9 @@
         });
       });
     }
+
+    /* footnotes: [^id] references and definitions, rendered by footnotes.js */
+    function footnotes(hook) { window.NotesFootnotes.footnotesPlugin(hook); }
 
     window.$docsify = {
       name: 'study notes',
@@ -252,12 +255,14 @@
             }
           });
         },
+        footnotes,
         wikilinks,
         notesSearch,
       ],
     };
   </script>
   <script src="./wikilink-render.js"></script>
+  <script src="./footnotes.js"></script>
   <script src="//cdn.jsdelivr.net/npm/docsify@4"></script>
   <script src="//cdn.jsdelivr.net/npm/docsify-copy-code@3"></script>
   <script src="//cdn.jsdelivr.net/npm/docsify-pagination@2/dist/docsify-pagination.min.js"></script>

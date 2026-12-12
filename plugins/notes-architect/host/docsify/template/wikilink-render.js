@@ -29,9 +29,8 @@
       var text = (alias != null ? alias : slug).trim();
       var p = map[slug];
       if (!p) return text + '<!-- unresolved wikilink: ' + slug + ' -->';
-      var target = p.replace(/^\//, '').replace(/\.md$/, '');
       var anchor = heading ? ('?id=' + slugify(heading.trim())) : '';
-      return '[' + text + '](#/' + target + anchor + ')';
+      return '[' + text + '](/' + p.replace(/^\//, '') + anchor + ')';
     });
   }
 

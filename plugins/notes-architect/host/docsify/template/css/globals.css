@@ -316,3 +316,11 @@ section.cover blockquote p { color: var(--text-soft); }
   .content { left: 0; }
   body.close .content { transform: translateX(100vw); }
 }
+
+/* ── docsify's vue.css colours heading anchors and bold text for a light page ── */
+.markdown-section h1 a.anchor span,
+.markdown-section h2 a.anchor span,
+.markdown-section h3 a.anchor span,
+.markdown-section h4 a.anchor span { color: inherit; }
+.markdown-section a.anchor { border-bottom: none; }
+.markdown-section strong { color: var(--heading); }

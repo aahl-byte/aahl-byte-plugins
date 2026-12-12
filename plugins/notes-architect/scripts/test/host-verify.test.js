@@ -40,6 +40,25 @@ test('flags a missing wikilink-render.js (wikilinks/search would break)', () => 
   assert.ok(errors.some(e => /wikilink-render\.js/.test(e)), errors.join('\n'));
 });
 
+test('a site scaffolded before footnotes.js is told to refresh its shell', () => {
+  const root = hostedSite();
+  fs.rmSync(path.join(root, 'footnotes.js'));
+  const { errors } = verifyHost(root);
+  assert.ok(errors.some(e => /footnotes\.js missing.*--refresh/.test(e)), errors.join('\n'));
+});
+
+test('init.sh --refresh replaces an existing site\'s shell files and keeps its pages', () => {
+  const root = hostedSite();
+  fs.writeFileSync(path.join(root, 'wikilink-render.js'), 'stale');
+  fs.rmSync(path.join(root, 'footnotes.js'));
+  assert.throws(() => execFileSync('bash', [INIT, root], { stdio: 'pipe' }));
+  execFileSync('bash', [INIT, root, '--refresh']);
+  assert.notEqual(fs.readFileSync(path.join(root, 'wikilink-render.js'), 'utf8'), 'stale');
+  assert.ok(fs.existsSync(path.join(root, 'footnotes.js')));
+  assert.ok(fs.existsSync(path.join(root, '_notes-map.json')));
+  assert.equal(verifyHost(root).errors.length, 0, verifyHost(root).errors.join('\n'));
+});
+
 test('init.sh resolves its template without CLAUDE_PLUGIN_ROOT set', () => {
   const root = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hv-noenv-')), 'notes');
   fs.mkdirSync(root, { recursive: true });
