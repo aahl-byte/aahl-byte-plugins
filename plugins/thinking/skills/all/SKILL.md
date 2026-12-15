@@ -34,7 +34,7 @@ When you genuinely cannot name the outcome yet, the first deliverable is the end
 
 Two more things belong to this layer. Drafts are cheap and delivered documents are expensive to walk back, so restructure while it is still a draft; polishing sentences inside a broken outline is wasted work. And in plans and reports, write what is true — state risks, misses, and actuals plainly, with numbers where you have them. A plan that reads like a best case is a forecast error waiting to be found by someone else.
 
-When the end state is behaviour, write it as Given/When/Then scenarios, each `Then` an outcome a stranger could check by using the system. The `requirements` skill holds the Gherkin format and the `.feature` file standards; load it when writing requirements, acceptance criteria or a test plan.
+When the end state is behaviour, write it as Given/When/Then scenarios, each `Then` an outcome a stranger could check by using the system. The `requirements` skill holds the house standards for Gherkin-style requirements; load it when writing requirements, acceptance criteria or a test plan.
 
 ## 2. Order it so it builds understanding
 
