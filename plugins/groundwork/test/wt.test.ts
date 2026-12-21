@@ -45,16 +45,18 @@ function age(tree: string, days: number): void {
   for (const p of [tree, ...["wt.json", "index", "HEAD"].map((f) => path.join(gitDir, f))]) if (fs.existsSync(p)) fs.utimesSync(p, then, then);
 }
 
-/** A range of ports nothing is bound to now, so a bound port in the test is only the one it binds. */
+const BELOW_OUTGOING_PORTS = 32000;
+
+/** A range of ports nothing is bound to on any address, so a bound port in the test is only the one it binds. */
 async function portRange(size: number): Promise<number> {
   const free = (port: number) =>
     new Promise<boolean>((resolve) => {
       const probe = net.createServer();
       probe.once("error", () => resolve(false));
-      probe.listen({ port, host: "127.0.0.1" }, () => probe.close(() => resolve(true)));
+      probe.listen({ port, exclusive: true }, () => probe.close(() => resolve(true)));
     });
   for (;;) {
-    const from = 20000 + Math.floor(Math.random() * 20000);
+    const from = 20000 + Math.floor(Math.random() * (BELOW_OUTGOING_PORTS - 20000 - size));
     let all = true;
     for (let p = from; p < from + size && all; p++) all = await free(p);
     if (all) return from;
