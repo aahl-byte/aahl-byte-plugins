@@ -714,6 +714,20 @@
       "additionalProperties": false,
       "description": "Turns on rules and the ratchet. The category files and baselines live in the project store's rules/ and baselines/."
     },
+    "sections": {
+      "type": "object",
+      "properties": {
+        "locked": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Globs of the locked files, in place of the defaults: feature files, INTENT.md and agent instruction files. A .feature file is locked by scenario, any other by heading."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Locks scenarios and headings to the text the owner approved with groundwork sections. Every check then runs the sections step. Without this section nothing is locked."
+    },
     "guard": {
       "type": "object",
       "properties": {

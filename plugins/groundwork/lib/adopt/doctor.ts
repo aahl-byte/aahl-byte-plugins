@@ -6,6 +6,7 @@ import { parseJsonc } from "../config.ts";
 import { configPath, projectDir, storePath } from "../store.ts";
 import { defaultSteps } from "../gate/check.ts";
 import { rulesDir } from "../rules/registry.ts";
+import { DEFAULT_LOCKED } from "../sections/locked.ts";
 import { TODO_MARK } from "./init.ts";
 import { IGNORED_IN_REPO, RECORD_FOLDERS, PRE_COMMIT_RUNS, PRE_PUSH_RUNS, TIMING_DIR, timingFiles } from "./install.ts";
 import { verifyLease } from "../tests/db.ts";
@@ -60,6 +61,7 @@ export function doctor(repo: string): DoctorReport {
     ...(cfg.tests?.db ? [testDbPart(repo, cfg.tests.db)] : []),
     rulesPart(repo, cfg),
     cfg.guard ? on("guard", `the store and ${(cfg.guard.protect ?? []).length} protected path(s)`) : off("guard"),
+    ...(cfg.sections ? [on("sections", `locked: ${(cfg.sections.locked ?? DEFAULT_LOCKED).join(", ")}`)] : []),
     doorsPart(repo, cfg),
     cleanupPart(repo, cfg),
     cfg.observe ? on("observe", `sources: ${(cfg.observe.sources ?? ["all"]).join(", ")}`) : off("observe"),

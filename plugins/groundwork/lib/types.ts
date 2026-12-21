@@ -121,7 +121,8 @@ export type GateStep =
   | "specWords"
   | "testsKept"
   | "testDb"
-  | "testTime";
+  | "testTime"
+  | "sections";
 
 /** A suite is one of the repo's commands whose runs write a JUnit report. */
 export type SuiteName = Extract<CommandName, "test" | "e2e">;
@@ -231,6 +232,7 @@ export interface Config {
   app?: { journeys?: string };
   rules?: Record<string, never>;
   guard?: { protect?: (string | { path: string; editableBy: string[] })[] };
+  sections?: { locked?: string[] };
   doors?: { helper?: string };
   observe?: { sources?: string[]; sinceDays?: number; repeatsBeforeConvert?: number };
   cleanup?: { base?: string; prBase?: string };
