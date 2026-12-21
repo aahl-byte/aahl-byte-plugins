@@ -16,6 +16,7 @@ Run
   groundwork check [--files <f,...>] [--hook]   the gate: rules, ratchet, types, lint, related tests, doors
   groundwork rules list|prove <id>         rules beside their enforcers; prove one against its fixtures
   groundwork ratchet [--update]            violations by fingerprint; --update only ever lowers a count
+  groundwork comments <file>...            the comment lines no tool executes, for the no-code-comments rule
   groundwork doors check|install           doors, flags and their authorities
   groundwork tests run|report|check|build|lease|release
                                            suites inside their budget, test-cost guards, the shared build, database clones
@@ -70,6 +71,7 @@ const COMMANDS: Record<string, Command> = {
   app: async (argv) => (await import("./app/cli.ts")).appCommand(argv),
   rules: async (argv) => (await import("./rules/cli.ts")).rulesCommand(argv),
   ratchet: async (argv) => (await import("./rules/cli.ts")).ratchetCommand(argv),
+  comments: async (argv) => (await import("./rules/comments/cli.ts")).commentsCommand(argv),
   wt: async (argv) => (await import("./isolation/wt.ts")).wtCommand(argv),
   observe: async (argv) => (await import("./observe/cli.ts")).observeCommand(argv),
   tune: harness("../rh/tune.rh.ts"),

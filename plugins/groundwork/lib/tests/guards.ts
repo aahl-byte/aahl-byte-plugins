@@ -37,6 +37,11 @@ export function extendedTestNames(fileText: string): string[] {
   return [...fileText.matchAll(/\b(?:const|let|var)\s+(\w+)\s*=\s*\w+\.extend\b/g)].map((m) => m[1]);
 }
 
+export function extendedTestCall(fileText: string): RegExp | null {
+  const names = extendedTestNames(fileText);
+  return names.length ? new RegExp(`^\\s*(${names.join("|")})(\\.(only|fixme|fail|slow))?\\s*\\(`) : null;
+}
+
 const RUNNER_CONFIG = /(^|\/)(playwright|vitest|jest)[^/]*\.config\.[cm]?[jt]s$/;
 
 export const GUARDS: Guard[] = [
@@ -109,10 +114,7 @@ export function checkGuards(checkout: string, cfg: Config, added: AddedLine[]): 
   };
   const extendedCalls = new Map<string, RegExp | null>();
   const extendedCall = (file: string) => {
-    if (!extendedCalls.has(file)) {
-      const names = extendedTestNames(linesOf(file).join("\n"));
-      extendedCalls.set(file, names.length ? new RegExp(`^\\s*(${names.join("|")})(\\.(only|fixme|fail|slow))?\\s*\\(`) : null);
-    }
+    if (!extendedCalls.has(file)) extendedCalls.set(file, extendedTestCall(linesOf(file).join("\n")));
     return extendedCalls.get(file);
   };
   for (const a of added) {
