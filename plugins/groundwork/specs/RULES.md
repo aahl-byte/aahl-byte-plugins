@@ -33,7 +33,7 @@ tags: [rules, ratchet]
   | `added-lines` | `files` globs, less `exclude` | an added line matches `match` |
   | `unchanged` | `paths` | the change touches one of them |
   | `paths` | `forbid`, less `allow` | the change adds or modifies a matching file |
-  | `command` | `run`, given the files `files` lets through | an output line matches `finding`, whose groups name the file, line and message; a nonzero exit with no finding is itself a violation. A script `run` names that the checkout lacks, such as one a branch cut before the rule's PR merged doesn't hold, puts the rule out of force there: the gate and the ratchet skip it, and the rules step says so |
+  | `command` | `run`, given the files `files` lets through, less `exclude` | an output line matches `finding`, whose groups name the file, line and message; a nonzero exit with no finding is itself a violation. A script `run` names that the checkout lacks, such as one a branch cut before the rule's PR merged doesn't hold, puts the rule out of force there: the gate and the ratchet skip it, and the rules step says so |
 
 - **The id is the rule's identity.** Proving, ratcheting and listing all find a rule by id, never
   by file, so a rule can move between categories without changing anything else.
@@ -48,12 +48,26 @@ tags: [rules, ratchet]
   worktree's or a branch's folder in `rules-pending/`.
 - **The ratchet** counts a baselined rule's violations across the repo by fingerprint (rule id plus a
   hash of the offending code with whitespace collapsed; for a command rule, the code on the line its
-  finding names), so a fix may move code across files. A
+  finding names, or the `code` group of its `finding`), so a fix may move code across files. A
   fingerprint fails when it holds more than both its baseline and its count at the branch's merge
   base, so a baseline lowered on one branch never fails another that started before it. Counts at a
   commit are cached in the store's `cache/ratchet/`, per version of each rule. A baselined rule leaves the gate's rules step for the ratchet
   step. `groundwork ratchet --start <id>` records a rule's existing violations as its first
   baseline; `--update` only lowers counts. Baselines sit in the store's `baselines/<category>.json`.
+- **Two rules any repo can take whole** sit in `examples/rules/`. Copy the file into the store's `rules/` to turn it on.
+  - `no-code-comments` runs `groundwork comments` and refuses each comment line no tool executes, in TypeScript,
+    JavaScript, Python, SQL, shell, CSS, SCSS and Less. TypeScript and JavaScript are read with the TypeScript
+    parser and Python with python3's `tokenize`; the rest are approximated by scanners in `lib/rules/comments/`. A
+    comment inside a string, such as SQL built in a quoted string, is not read. Directives pass only without prose
+    beside them, so `-- reason` after an ESLint directive is refused. License headers, shebangs and a test-cost
+    guard's reason comment, where the guard reads it, also pass. `ALLOWED_COMMENTS` takes patterns for comments
+    the repo's own tools read, each matched against a whole comment line, and `EXCLUDED_FILES` globs to leave out. A
+    repo with existing comments runs `groundwork ratchet --start no-code-comments`, which counts comment lines by
+    their text.
+  - `no-new-documents` refuses adding or modifying a `.md`, `.mdx`, `.txt`, `.rst` or `.adoc` file outside its
+    `allow` list: agent instruction files, licenses, text that tools read, and `specs/**`. Deleting one passes. A
+    rename counts as adding the new path. Give it no baseline, since a baselined path may be modified freely.
+- **A `run` that starts with `groundwork`** runs the engine that is checking, not the one on `PATH`.
 - **The guard** refuses edits anywhere in the project store from a session running a role, since a
   gated agent that could edit its rules or baselines could turn its own gate off. A session with no
   role, such as a person's own Claude Code session, may edit the store. A `guard` section adds the repo files the

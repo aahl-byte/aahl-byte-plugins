@@ -36,6 +36,11 @@ it looks at, and one category can mix kinds:
 - [`rules/testing.mjs`](rules/testing.mjs) holds `interactive-testids`, which runs rosm's own
   `lint:testids` script and turns each line it prints into a failure (kind `command`).
 
+- [`rules/no-code-comments.mjs`](rules/no-code-comments.mjs) holds `no-code-comments`, which refuses
+  a comment no tool executes (kind `command`). Any repo can copy it as it is.
+- [`rules/no-new-documents.mjs`](rules/no-new-documents.mjs) holds `no-new-documents`, which refuses a
+  new or edited document outside its allow list (kind `paths`). Any repo can copy it and change the list.
+
 These four kinds are a proposal that `specs/RULES.md` will settle.
 
 ## See a mistake become a check
