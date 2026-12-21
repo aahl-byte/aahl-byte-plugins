@@ -15,6 +15,7 @@ export interface ProposedSection {
   text: string | null;
   inSpecs: string | null;
   replaces?: string;
+  replacedText?: string;
 }
 
 export interface Proposal {
@@ -47,6 +48,7 @@ export interface Revision {
   text: string | null;
   inSpecs: string | null;
   replaces?: string;
+  replacedText?: string;
   at: string;
   by: Actor;
   judgement: Judgement | null;

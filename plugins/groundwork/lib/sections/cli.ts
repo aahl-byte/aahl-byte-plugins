@@ -104,6 +104,7 @@ function describeSection(s: SectionView): string {
     ...(s.lastJudged && s.lastJudged.revision !== s.revision ? [block(`${s.lastJudged.verdict} text (revision ${s.lastJudged.revision})`, s.lastJudged.text)] : []),
     ...(s.approved && s.approved !== s.text && s.approved !== s.lastJudged?.text ? [block("approved text", s.approved)] : []),
     ...(s.inSpecs && !s.approved && s.inSpecs !== s.text ? [block("text in the specs", s.inSpecs)] : []),
+    ...(s.replacedText ? [block("replaced text", s.replacedText)] : []),
     block("proposed text", s.text),
     ...s.notes.flatMap((n) => [`  note ${n.note} on revision ${n.revision}: ${n.text}`, ...n.questions.map((q) => `    question: ${q.question}`)]),
   ].join("\n");

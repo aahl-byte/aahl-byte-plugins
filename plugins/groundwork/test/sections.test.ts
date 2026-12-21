@@ -275,6 +275,21 @@ test("an approved rename lets the new title replace the old one, and an approved
   assert.deepEqual(await refusals(repo), []);
 });
 
+test("a rename carries the text it replaces: the approved text, or the text in the specs when none is approved", () => {
+  const repo = lockedRepo({ "specs/claims.feature": feature(escalate(), deny()) });
+  const revisionOf = (id: string) => readRecords(repo).find((r) => r.section === id)!.revisions[0];
+  propose(repo, feature(deny().replace("Deny a claim", "Close a claim")), DENY);
+  assert.equal(sameText(revisionOf("Claims > Close a claim").replacedText!, deny()), true);
+  assert.equal(view(repo)["Claims > Close a claim"].replacedText, revisionOf("Claims > Close a claim").replacedText);
+
+  const approved = escalate("Then claim:roof has status:urgent");
+  propose(repo, feature(approved));
+  assert.equal("replacedText" in revisionOf(ESCALATE), false);
+  review(repo, { section: ESCALATE, revision: 1, verdict: "approved" });
+  propose(repo, feature(approved.replace("Escalate a claim", "Raise a claim")), ESCALATE);
+  assert.equal(sameText(revisionOf("Claims > Raise a claim").replacedText!, approved), true);
+});
+
 test("an approval withdrawn after the gate passed is refused on the same tree, and two scenarios may not share a name", async () => {
   const repo = approvedRepo();
   assert.deepEqual(await refusals(repo), []);

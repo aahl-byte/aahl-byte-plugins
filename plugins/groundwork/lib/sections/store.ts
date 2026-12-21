@@ -42,10 +42,10 @@ function whoRuns(env: NodeJS.ProcessEnv = process.env): Actor {
 function replay(records: Map<string, SectionRecord>, entry: Entry): void {
   const { at, by } = entry;
   if (entry.did === "proposed") {
-    for (const { section, scope, file, text, inSpecs, replaces, repeatsDenied } of entry.sections) {
+    for (const { section, scope, file, text, inSpecs, replaces, replacedText, repeatsDenied } of entry.sections) {
       const record = records.get(section) ?? { section, scope, file, revisions: [], notes: [] };
       const judgement = repeatsDenied ? { verdict: "denied" as const, at, by, repeatsDenied } : null;
-      record.revisions.push({ revision: record.revisions.length + 1, proposal: entry.proposal, text, inSpecs, ...(replaces ? { replaces } : {}), at, by, judgement });
+      record.revisions.push({ revision: record.revisions.length + 1, proposal: entry.proposal, text, inSpecs, ...(replaces ? { replaces, replacedText } : {}), at, by, judgement });
       records.set(section, { ...record, file });
     }
   } else if (entry.did === "reviewed") {

@@ -18,6 +18,7 @@ export interface SectionView {
   changedSinceReview: boolean;
   notes: Note[];
   replaces?: string;
+  replacedText?: string;
 }
 
 export type Outcome = "waiting" | "unchanged" | "already waiting" | "denied" | "refused";
@@ -56,7 +57,7 @@ export function viewSections(records: SectionRecord[], specs: Section[], proposa
         lastJudged: judged && { revision: judged.revision, verdict: judged.judgement!.verdict, text: judged.text },
         changedSinceReview: statusOf(current) === "waiting" && judged !== null,
         notes,
-        ...(current.replaces ? { replaces: current.replaces } : {}),
+        ...(current.replaces ? { replaces: current.replaces, replacedText: current.replacedText } : {}),
       };
     });
 }
@@ -70,10 +71,11 @@ export function propose(checkout: string, cfg: Config, specs: Tree, { proposal, 
   const added = drafted.filter((s) => !inSpecs.has(s.id));
   if (replaces && !inSpecs.has(replaces)) throw new Error(`"${replaces}" is not a section in the specs, so nothing can replace it`);
   if (replaces && added.length !== 1) throw new Error(`--replaces needs a draft with exactly one section the specs lack; this one has ${added.length}`);
+  const replacedText = replaces && (approvedStandings(readRecords(checkout)).get(replaces)?.text ?? inSpecs.get(replaces));
   return recordProposal(
     checkout,
     proposal,
-    drafted.map((s) => ({ section: s.id, scope: s.scope, file: s.file, text: s.text, inSpecs: inSpecs.get(s.id) ?? null, ...(replaces && s === added[0] ? { replaces } : {}) })),
+    drafted.map((s) => ({ section: s.id, scope: s.scope, file: s.file, text: s.text, inSpecs: inSpecs.get(s.id) ?? null, ...(replaces && s === added[0] ? { replaces, replacedText } : {}) })),
   );
 }
 
