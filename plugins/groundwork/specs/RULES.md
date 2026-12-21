@@ -56,16 +56,20 @@ tags: [rules, ratchet]
   baseline; `--update` only lowers counts. Baselines sit in the store's `baselines/<category>.json`.
 - **Two rules any repo can take whole** sit in `examples/rules/`. Copy the file into the store's `rules/` to turn it on.
   - `no-code-comments` runs `groundwork comments` and refuses each comment line no tool executes, in TypeScript,
-    JavaScript, Python, SQL, shell, CSS, SCSS and Less. TypeScript and JavaScript are read with the TypeScript
-    parser and Python with python3's `tokenize`; the rest are approximated by scanners in `lib/rules/comments/`. A
-    comment inside a string, such as SQL built in a quoted string, is not read. Directives pass only without prose
+    JavaScript, Python, SQL, shell, CSS, SCSS, Less, YAML, HTML and Dockerfiles. TypeScript and JavaScript are read
+    with the TypeScript parser and Python with python3's own; the rest are approximated by scanners in
+    `lib/rules/comments/`. Code inside code is read too: a workflow's `run:` script, a `<script>` or `<style>`, a
+    `RUN` command, and a quoted SQL string holding a statement or join of its own. Python docstrings and bare strings
+    count as comments, except a docstring read when the program runs: its file reads `__doc__` or `getdoc()` for it,
+    or a decorator of a framework the file imports registers it, such as click's `command` or MCP's `tool`.
+    `DOCSTRING_DECORATORS` names the repo's own. Directives pass only without prose
     beside them, so `-- reason` after an ESLint directive is refused. License headers, shebangs and a test-cost
     guard's reason comment, where the guard reads it, also pass. `ALLOWED_COMMENTS` takes patterns for comments
     the repo's own tools read, each matched against a whole comment line, and `EXCLUDED_FILES` globs to leave out. A
     repo with existing comments runs `groundwork ratchet --start no-code-comments`, which counts comment lines by
     their text.
   - `no-new-documents` refuses adding or modifying a `.md`, `.mdx`, `.txt`, `.rst` or `.adoc` file outside its
-    `allow` list: agent instruction files, licenses, text that tools read, and `specs/**`. Deleting one passes. A
+    `allow` list: agent instruction files, `INTENT.md`, licenses, text that tools read, and `specs/**`. Deleting one passes. A
     rename counts as adding the new path. Give it no baseline, since a baselined path may be modified freely.
 - **A `run` that starts with `groundwork`** runs the engine that is checking, not the one on `PATH`.
 - **The guard** refuses edits anywhere in the project store from a session running a role, since a

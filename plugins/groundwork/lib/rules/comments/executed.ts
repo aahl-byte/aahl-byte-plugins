@@ -13,6 +13,7 @@ const LINT_SEVERITIES = list(String.raw`[@\w./-]+\s*:\s*(?:["']?(?:off|warn|erro
 const GLOBALS = list(String.raw`[\w$]+(?:\s*:\s*\w+)?`);
 const BUNDLER_VALUE = String.raw`(?:true|false|\d+|"[^"\s]*"|'[^'\s]*'|\/\S+\/\w*)`;
 const BUNDLER_OPTIONS = list(String.raw`(?:webpack|turbopack)[A-Z]\w*:\s*(?:${BUNDLER_VALUE}|\[${list(BUNDLER_VALUE)}\])`);
+const RENOVATE = /^renovate:(?:\s+\w+=\S+)+$/;
 const PYTHON_CODES = String.raw`[A-Z]+\d+(?:[\s,]+[A-Z]+\d+)*`;
 
 const FORMATTER = [/^prettier-ignore(?:-start|-end)?$/];
@@ -75,7 +76,26 @@ const SQL = [
   /^name:\s*\w+\s+:\w+$/,
 ];
 
-const SHELL = [/^shellcheck\s+(?:(?:disable|enable|source|source-path|shell|external-sources)=\S+\s*)+$/];
+const SHELL = [RENOVATE, /^shellcheck\s+(?:(?:disable|enable|source|source-path|shell|external-sources)=\S+\s*)+$/];
+
+const YAML = [
+  ...FORMATTER,
+  RENOVATE,
+  /^yaml-language-server:\s*\$schema=\S+$/,
+  new RegExp(String.raw`^yamllint\s+(?:disable|enable|disable-line|disable-file)(?:\s+rule:[\w-]+)*$`),
+  new RegExp(String.raw`^(?:noqa(?::\s*${list(String.raw`[\w[\]-]+`)})?|zizmor:\s*ignore\[${list(String.raw`[\w-]+`)}\])$`),
+  /^checkov:skip=\w+$/,
+  /^cloud-config$/,
+];
+
+const DOCKERFILE = [
+  RENOVATE,
+  /^(?:syntax|escape|check)\s*=\s*\S+$/,
+  new RegExp(String.raw`^hadolint\s+(?:global\s+)?ignore=${list(String.raw`\w+`)}$`),
+  /^checkov:skip=\w+$/,
+];
+
+const HTML = [...FORMATTER, /^\[if\s[^\]]+\]>?[\s\S]*$/, /^<!\[endif\]$/, /^#(?:include|echo|if|elif|else|endif|set)\b(?:\s+\w+="[^"\s]*")*$/, /^(?:ssr-outlet|app-html|app-head|preload-links)$/];
 
 const DIRECTIVES: Record<Language, RegExp[]> = {
   typescript: TYPESCRIPT,
@@ -83,7 +103,11 @@ const DIRECTIVES: Record<Language, RegExp[]> = {
   css: CSS,
   scss: CSS,
   python: PYTHON,
+  docstring: [],
   sql: SQL,
+  yaml: YAML,
+  dockerfile: DOCKERFILE,
+  html: HTML,
   shell: SHELL,
 };
 
@@ -102,27 +126,32 @@ const LICENSE_STATEMENTS = [
 
 type Executes = (line: string, comment: Comment) => boolean;
 
-export function proseLines({ language, text, comments }: CommentedFile, allow: RegExp[]): CommentLine[] {
-  const executes: Executes = (line, { raw }) => {
+export function proseLines({ text, comments }: CommentedFile, allow: RegExp[]): CommentLine[] {
+  const executes: Executes = (line, { raw, language }) => {
     const directives = language === "python" ? line.split(/\s+#\s*/) : [line];
     const executed = [...DIRECTIVES[language], ...(raw.startsWith("/*") ? (BLOCK_DIRECTIVES[language] ?? []) : [])];
     return directives.every((d) => executed.some((pattern) => pattern.test(d))) || allow.some((pattern) => pattern.test(line));
   };
   const explainsGuardedTest = guardReasonIn(text);
   const afterShebang = comments.filter((comment) => !isShebang(comment));
-  const unread = language === "python" ? withoutInlineScriptMetadata(afterShebang) : afterShebang;
-  return adjacentComments(unread)
+  return adjacentComments(withoutInlineScriptMetadata(afterShebang))
     .filter((run) => !isLicense(run))
     .flat()
-    .filter((comment) => !isLicense([comment]) && !explainsGuardedTest(comment))
+    .filter((comment) => !isLicense([comment]) && !explainsGuardedTest(comment) && !isPinnedVersion(comment, text))
     .filter((comment) => !executes(bodyOf([comment]).replace(/\s+/g, " "), comment))
     .flatMap((comment) => linesOfProse(comment, executes));
+}
+
+function isPinnedVersion({ line, raw, language }: Comment, text: string): boolean {
+  if (language !== "yaml") return false;
+  const pinned = text.split("\n")[line - 1].replace(raw, "").trimEnd();
+  return /\buses:\s*\S+@[0-9a-f]{40}$/.test(pinned) && /^v?\d+(?:\.\d+)*$/.test(withoutDelimiters(raw));
 }
 
 const isShebang = ({ line, raw }: Comment): boolean => line === 1 && raw.startsWith("#!");
 
 function withoutInlineScriptMetadata(comments: Comment[]): Comment[] {
-  const opening = comments.findIndex((comment) => bodyOf([comment]) === "/// script");
+  const opening = comments.findIndex((comment) => comment.language === "python" && bodyOf([comment]) === "/// script");
   const closing = comments.findIndex((comment, i) => i > opening && bodyOf([comment]) === "///");
   if (opening < 0 || closing < 0) return comments;
   const metadata = comments.slice(opening, closing + 1);
@@ -162,8 +191,8 @@ const bodyOf = (run: Comment[]): string =>
 
 const withoutDelimiters = (line: string): string =>
   line
-    .replace(/\*\/\s*$/, "")
-    .replace(/^\s*(?:\/\*+|\/{2,}|\*+|#+|-{2,})?/, "")
+    .replace(/(?:\*\/|-->)\s*$/, "")
+    .replace(/^\s*(?:<!--|\/\*+|\/{2,}|\*+|#+|-{2,})?/, "")
     .trim();
 
 function isLicense(run: Comment[]): boolean {

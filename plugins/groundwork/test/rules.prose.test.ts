@@ -37,10 +37,10 @@ async function refusals(repo: string, steps: GateStep[] = ["rules"]): Promise<Fa
 
 const placesOf = (failures: Failure[]) => failures.map((f) => [f.rule, f.file, f.line]);
 
-async function proseIn(file: string, text: string, allow: RegExp[] = []): Promise<string[]> {
+async function proseIn(file: string, text: string, allow: RegExp[] = [], decorators: string[] = []): Promise<string[]> {
   const dir = tmpDir();
   write(dir, file, text);
-  return (await readComments([path.join(dir, file)])).flatMap((read) => proseLines(read, allow).map(({ line, text }) => `${line} ${text}`));
+  return (await readComments([path.join(dir, file)], decorators)).flatMap((read) => proseLines(read, allow).map(({ line, text }) => `${line} ${text}`));
 }
 
 test("the prose rules load and are proven against their fixtures", async () => {
@@ -124,14 +124,23 @@ const PROSE: [string, string, string[]][] = [
   ["a.ts", "/**\n * @jest-environment jsdom\n * Needs a DOM.\n */", ["1 /** @jest-environment jsdom", "3 * Needs a DOM."]],
   ["a.ts", "// eslint-disable no-console\n/* eslint-disable\n  no-console,\n  no-alert */", ["1 // eslint-disable no-console"]],
   ["a.ts", "// Copyright (c) 2026 Example Inc.\n// The caller already checks.\nsave();", ["2 // The caller already checks."]],
-  ["a.py", "'''# doc'''\nx = f\"{y}#\"  # why\n# /// script\n# dependencies = [\"yaml\"]\n# ///\n", ["2 # why"]],
   ["a.sql", "SELECT 'it''s -- x', E'\\'--', $$-- y$$ -- z\nFROM t; /* a\n b */", ["1 -- z", "2 /* a", "3 b */"]],
   ["a.sql", "CREATE FUNCTION f() AS $fn$\nBEGIN\n  EXECUTE '-- q'; -- run\nEND $fn$; -- done\n/*+ SeqScan(t) */ SELECT 1;", ["3 -- run", "4 -- done"]],
   ["a.sh", "#!/bin/bash\necho \"${x%\"${x##*[![:space:]]}\"} # no\" a#b $'it\\'s # no' # yes\nx=\"$(\n  cat <<'EOF' # head\n# no \"\nEOF\n  run # inner\n)\"\n", ["2 # yes", "4 # head", "7 # inner"]],
   ["hook", "#!/usr/bin/env bash\n# why\nrun", ["2 # why"]],
   ["a.css", "a { background: url(http://x/*.png) } /* why */\n/* stylelint-disable-next-line color-no-hex */", ["1 /* why */"]],
   ["a.scss", "a { background: url(//x.test) } // why", ["1 // why"]],
-  ["a.yml", "a: 1 # why", []],
+  ["a.py", "x = f\"{y}#\"  # why\n# /// script\n# dependencies = [\"yaml\"]\n# ///\n", ["1 # why"]],
+  ["a.py", "'''Saves rows.\n\nThe caller checks.'''\ndef f():\n    x = 'kept'\n    'why'\n", ["1 '''Saves rows.", "3 The caller checks.'''", "6 'why'"]],
+  ["a.py", "class A:\n    'Read.'\n    def n(self):\n        'Not read.'\n        return self.__doc__\ndef g():\n    'Read.'\nprint(g.__doc__)\n", ["4 'Not read.'"]],
+  ["a.py", "from mcp.server import FastMCP\nserver = FastMCP()\n@server.tool()\ndef g():\n    'Read.'\n@cache\ndef h():\n    'Not read.'\n", ["8 'Not read.'"]],
+  ["a.py", "@server.tool()\ndef g():\n    'No framework is imported.'\n", ["3 'No framework is imported.'"]],
+  ["a.sql", "q := 'x' || '\n  -- why\n  LEFT JOIN t ON t.a = ''b -- c''\n';\nCOMMENT ON TABLE t IS 'Rows\n-- select\nselect by hand';\nSELECT 'a -- b';", ["2 -- why"]],
+  ["a.yml", "# why\na: 'x # y' # one\nb: it's # two\nc: [\"# no\", x#y] # three\nd: http://x/#y\n", ["1 # why", "2 # one", "3 # two", "4 # three"]],
+  ["a.yml", "- text: | # head\n    # kept text\n  next: 1 # one\n- run: |\n    echo '# no'\n    # shell\n    # shellcheck disable=SC2086\n- |\n  # kept\n# yamllint disable rule:line-length\n", ["1 # head", "3 # one", "6 # shell"]],
+  ["a.html", "<p title='<!-- no -->'>// no</p>\n<!-- why\n more -->\n<style>a { color: red } /* css */</style>\n<script type=\"module\">\nf('// no'); // js\n</script>\n<script type=\"text/x-template\">// no</script><!--ssr-outlet-->", ["2 <!-- why", "3 more -->", "4 /* css */", "6 // js"]],
+  ["Dockerfile", "# syntax=docker/dockerfile:1\n# why\nFROM a#b\nRUN one \\\n  # inside\n  && two '# no' # trailing\nRUN [\"echo\", \"a # b\"]\nCOPY <<EOF /x\n# file text\nEOF\nRUN <<EOF\n# script\nEOF\nENV A=\"b # c\"", ["2 # why", "5 # inside", "6 # trailing", "12 # script"]],
+  ["a.toml", "a = 1 # why", []],
 ];
 
 test("each language's comments are told from its strings, and only the lines no tool executes are prose", async () => {
@@ -153,10 +162,16 @@ test("a comment the repo allows passes when the pattern matches all of it", asyn
   assert.deepEqual(await proseIn("a.ts", "// LOD 2 | Feature, unfinished\nsave();", header), ["1 // LOD 2 | Feature, unfinished"]);
 });
 
-test("a Python file that does not tokenize is a finding, never a silent pass", () => {
+test("a Python file that does not parse is a finding, never a silent pass", () => {
   const dir = tmpDir();
   write(dir, "broken.py", "def f():\n    return (1\n  # why\n");
   const run = spawnSync(process.execPath, [path.join(PLUGIN, "bin/groundwork.mjs"), "comments", path.join(dir, "broken.py")], { encoding: "utf8" });
   assert.equal(run.status, 1);
-  assert.match(run.stdout, /broken\.py unreadable: python3 could not tokenize it/);
+  assert.match(run.stdout, /broken\.py unreadable: python3 could not parse it/);
+});
+
+test("a docstring the repo's own decorator registers passes when the rule names the decorator", async () => {
+  const text = "@registry.tool\ndef save():\n    'Saves a row.'\n";
+  assert.deepEqual(await proseIn("a.py", text), ["3 'Saves a row.'"]);
+  assert.deepEqual(await proseIn("a.py", text, [], ["tool"]), []);
 });
