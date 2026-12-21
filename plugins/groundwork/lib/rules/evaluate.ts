@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { runProgram } from "../sessions.ts";
-import { tail } from "../rh.ts";
+import { groundwork, tail } from "../rh.ts";
 import type { AddedLine } from "../diff.ts";
 import type { CommandRule, Rule } from "./registry.ts";
 
@@ -66,11 +66,13 @@ export async function violations(rule: Rule, scope: Scope): Promise<Violation[]>
 
 /** Runs the rule's command on the files it reads and keeps the findings on lines in view. */
 async function commandViolations(rule: CommandRule, scope: Scope): Promise<Violation[]> {
-  const files = rule.files ? scope.files.filter((f) => matchesAny(f, rule.files)) : scope.files;
+  const files = scope.files.filter((f) => (!rule.files || matchesAny(f, rule.files)) && !matchesAny(f, rule.exclude));
   if (!files.length) return [];
-  const [program, ...args] = rule.run;
+  const [program, ...args] = rule.run[0] === "groundwork" ? groundwork(...rule.run.slice(1)) : rule.run;
   const r = await runProgram(program, [...args, ...files.map((f) => path.join(scope.root, f))], { cwd: scope.checkout, timeoutMs: COMMAND_TIMEOUT_MS });
   const inView = new Set(files);
+  const placeOf = (file: string, line: number) => `${file}:${line}`;
+  const addedText = new Map(scope.lines.map((l) => [placeOf(l.file, l.line), l.text]));
   const found: Violation[] = [];
   const read = new Map<string, string[]>();
   /** A finding's line as the file holds it, so its fingerprint is the code, not a message many findings share. */
@@ -87,10 +89,10 @@ async function commandViolations(rule: CommandRule, scope: Scope): Promise<Viola
     const file = path.relative(scope.root, path.resolve(scope.checkout, g.file));
     if (!inView.has(file)) continue;
     const line = g.line ? Number(g.line) : undefined;
-    const added = scope.lines.find((l) => l.file === file && l.line === line);
-    if (!scope.wholeFiles && line && !added) continue;
+    const added = line ? addedText.get(placeOf(file, line)) : undefined;
+    if (!scope.wholeFiles && line && added === undefined) continue;
     const message = g.message ?? out.trim();
-    const code = added?.text ?? (line ? lineOnDisk(file, line) : undefined) ?? message;
+    const code = g.code ?? added ?? (line ? lineOnDisk(file, line) : undefined) ?? message;
     found.push({ rule: rule.id, file, ...(line ? { line } : {}), message, code });
   }
   if (!found.length && r.exit !== 0) {

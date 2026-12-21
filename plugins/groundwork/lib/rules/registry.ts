@@ -29,8 +29,11 @@ export type AddedLinesRule = RuleCommon & { kind: "added-lines"; files: string[]
 export type UnchangedRule = RuleCommon & { kind: "unchanged"; paths: string[] };
 /** A changed file matching `forbid` and no `allow`. */
 export type PathsRule = RuleCommon & { kind: "paths"; forbid: string[]; allow?: string[] };
-/** A line of `run`'s output matching `finding`, which names groups file, line and message; `files` narrows what it is given. */
-export type CommandRule = RuleCommon & { kind: "command"; run: string[]; finding: RegExp; files?: string[] };
+/**
+ * A line of `run`'s output matching `finding`, which names groups file, line and message, and may name code, the text
+ * the ratchet fingerprints; `files` less `exclude` narrows what it is given.
+ */
+export type CommandRule = RuleCommon & { kind: "command"; run: string[]; finding: RegExp; files?: string[]; exclude?: string[] };
 
 export type Rule = AddedLinesRule | UnchangedRule | PathsRule | CommandRule;
 export type RuleKind = Rule["kind"];
