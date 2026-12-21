@@ -121,6 +121,7 @@ repo whose `.TODO` is not a link is refused with the fix, `todo link`. `lib/stor
   observations/    misses collected for tuning, one file per source
   rounds/          each tune and cleanup round's records
   timings/         each suite run's record and timeline
+  sections/        proposed scenarios and instructions, the owner's verdicts on them, notes and questions
   cache/           counts the ratchet took at past commits
 ```
 

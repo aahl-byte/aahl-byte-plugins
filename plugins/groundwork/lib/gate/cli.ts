@@ -27,13 +27,14 @@ const HELP = `groundwork check: the gate every change passes
                                   stop while the gate fails, up to gate.hookBlocks times (3 by default)
 
 Steps: rules, ratchet, testCost, typecheck, lint, test, testRelated, build, e2e, doors, redGreen, relatedTest,
-callers, specOwner, specWords, testsKept, testDb, testTime.
+callers, specOwner, specWords, testsKept, testDb, testTime, sections.
+sections runs in every check of a repo whose config has a sections part, whatever steps are named (groundwork sections --help).
 Every failure names its fix and is appended to .groundwork/observations/gate.jsonl. A step that passed on the same
 tree, base, config and rules before passes again without running, shown as cached; --no-reuse runs every step.
 --json prints the report (examples/output/check.json); its version field rises only when a field changes meaning.
 Exit 0 pass, 1 fail, 2 bad arguments.`;
 
-const STEPS: GateStep[] = ["rules", "ratchet", "testCost", "typecheck", "lint", "test", "testRelated", "build", "e2e", "doors", "redGreen", "relatedTest", "callers", "specOwner", "specWords", "testsKept", "testDb", "testTime"];
+const STEPS: GateStep[] = ["rules", "ratchet", "testCost", "typecheck", "lint", "test", "testRelated", "build", "e2e", "doors", "redGreen", "relatedTest", "callers", "specOwner", "specWords", "testsKept", "testDb", "testTime", "sections"];
 const DEFAULT_HOOK_BLOCKS = 3;
 
 export async function checkCommand(argv: string[]): Promise<number> {
@@ -135,12 +136,13 @@ export async function stopHook(input: { cwd?: string; session_id?: string }, rol
   }
   const baseRef = baseRefOf(checkout, cfg);
   const base = changeBase(checkout, baseRef);
-  if (!readChange(checkout, base).files.length) {
+  const isUnchanged = !readChange(checkout, base).files.length && !(cfg.sections && git(checkout, ["diff", "--name-only", base]));
+  if (isUnchanged) {
     fs.rmSync(counter, { force: true });
     return {};
   }
 
-  const failures = cfg.gate.run ? await repoGateFailures(checkout, cfg, baseRef) : await groundworkGateFailures(checkout, cfg, base, baseRef);
+  const failures = cfg.gate.run ? await repoAndLockFailures(checkout, cfg, base, baseRef) : await groundworkGateFailures(checkout, cfg, base, baseRef);
   if (!failures) {
     fs.rmSync(counter, { force: true });
     return {};
@@ -152,12 +154,17 @@ export async function stopHook(input: { cwd?: string; session_id?: string }, rol
 }
 
 /** The failures as text, or null when the gate passes. */
-async function groundworkGateFailures(checkout: string, cfg: Config, base: string, baseRef: string): Promise<string | null> {
-  const steps = cfg.gate?.hookSteps ?? defaultSteps(cfg);
+async function groundworkGateFailures(checkout: string, cfg: Config, base: string, baseRef: string, steps: GateStep[] = cfg.gate?.hookSteps ?? defaultSteps(cfg)): Promise<string | null> {
   const report: CheckReport = await runCheck(checkout, cfg, { base, baseRef, steps, output: "stderr" });
   observeFailures(checkout, report, new Date());
   if (report.ok) return null;
   return describeCheck({ ...report, steps: report.steps.filter((s) => !s.ok) });
+}
+
+async function repoAndLockFailures(checkout: string, cfg: Config, base: string, baseRef: string): Promise<string | null> {
+  const lock = cfg.sections ? await groundworkGateFailures(checkout, cfg, base, baseRef, ["sections"]) : null;
+  const repo = await repoGateFailures(checkout, cfg, baseRef);
+  return [lock, repo].filter(Boolean).join("\n\n") || null;
 }
 
 /** The repo's own gate command in gate.run: its output's tail when it fails, or null when it passes. */

@@ -137,6 +137,9 @@ tags: [gate]
   `test-move` tag, for tests moved to another layer. It also fails when a test kept under its title
   had at least 8 lines and half of its base lines rewritten: a test that now checks something else
   takes a title that says so. A test moved to another file under its title is kept.
+- **sections** refuses a change to a locked scenario or instruction whose exact text the owner has not approved
+  (SECTIONS.md). It runs in every check once the config has a `sections` part, no tag exempts it, and it is never
+  reused. With `gate.run`, the Stop hook runs it beside the repo's own command.
 - **Tags.** `--tags` names what kind of change this is, such as `refactor`, `foundation` or
   `test-only`, and `gate.exempt` maps each tag to the steps it skips; a skipped step passes and
   says `exempt: <tag>`. The steps computed from the change itself live one per file in

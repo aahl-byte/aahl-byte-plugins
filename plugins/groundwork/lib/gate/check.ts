@@ -98,7 +98,8 @@ export function defaultSteps(cfg: Config): GateStep[] {
  * failed step. The repo's commands run side by side, each in its own process, while the rule steps run in this one;
  * a step that may rebuild the build starts once typecheck is done.
  */
-export async function runCheck(checkout: string, cfg: Config, opts: CheckOptions): Promise<CheckReport> {
+export async function runCheck(checkout: string, cfg: Config, asked: CheckOptions): Promise<CheckReport> {
+  const opts = { ...asked, steps: withSectionLock(cfg, asked.steps) };
   await syncCheckoutDeps(checkout);
   const change = readChange(checkout, opts.base, { files: opts.files, staged: opts.staged });
   const registry = opts.steps.some((s) => s === "rules" || s === "ratchet") ? await loadRules(checkout) : null;
@@ -107,7 +108,7 @@ export async function runCheck(checkout: string, cfg: Config, opts: CheckOptions
   for (const [step, tag] of exempt) if (opts.steps.includes(step)) results.set(step, { step, ok: true, ms: 0, skipped: `exempt: ${tag}` });
   // A step that passed on exactly this tree, base, config and rules passes again without running.
   const key = opts.reuse === false ? null : verdictKey(checkout, cfg, opts);
-  if (key) for (const [step, r] of passedBefore(checkout, key)) if (opts.steps.includes(step) && !results.has(step)) results.set(step, { ...r, cached: true });
+  if (key) for (const [step, r] of passedBefore(checkout, key)) if (opts.steps.includes(step) && step !== "sections" && !results.has(step)) results.set(step, { ...r, cached: true });
   const commandSteps = opts.steps.filter((s) => !RULE_STEPS.includes(s) && !results.has(s));
   const run = (step: GateStep) => timed(step, () => commandStep(step, checkout, cfg, change, opts));
   // A step that rebuilds or relinks the build waits for typecheck, which reads the build's generated types.
@@ -127,7 +128,7 @@ export async function runCheck(checkout: string, cfg: Config, opts: CheckOptions
   }
   for (const r of await commands) results.set(r.step, r);
   const steps = opts.steps.map((s) => results.get(s)!);
-  if (key) keepPassed(checkout, key, steps.filter((s) => !s.cached && !exempt.has(s.step)));
+  if (key) keepPassed(checkout, key, steps.filter((s) => !s.cached && s.step !== "sections" && !exempt.has(s.step)));
   return {
     version: CHECK_VERSION,
     ok: steps.every((s) => s.ok),
@@ -140,10 +141,12 @@ export async function runCheck(checkout: string, cfg: Config, opts: CheckOptions
   };
 }
 
+export const withSectionLock = (cfg: Config, steps: GateStep[]): GateStep[] => (cfg.sections && !steps.includes("sections") ? ["sections", ...steps] : steps);
+
 /** Each step a tag of this change exempts, and the tag that does. */
 function exemptions(cfg: Config, tags: string[]): Map<GateStep, string> {
   const out = new Map<GateStep, string>();
-  for (const tag of tags) for (const step of cfg.gate?.exempt?.[tag] ?? []) if (!out.has(step)) out.set(step, tag);
+  for (const tag of tags) for (const step of cfg.gate?.exempt?.[tag] ?? []) if (step !== "sections" && !out.has(step)) out.set(step, tag);
   return out;
 }
 
