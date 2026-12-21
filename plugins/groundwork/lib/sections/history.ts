@@ -1,9 +1,15 @@
-import { canonical, sameText } from "./parse.ts";
+import { canonical, isDescription, keyUnderTitle, nameKey, sameText } from "./parse.ts";
 import type { Revision, SectionRecord, Status } from "./types.ts";
 
 export interface Standing {
   text: string | null;
   replacedBy?: string;
+}
+
+export interface Standings {
+  of(section: string): Standing | undefined;
+  replacing(section: string): string | undefined;
+  isKeptUnderNewTitle(section: string, present: Set<string>): boolean;
 }
 
 export const currentRevision = (record: SectionRecord): Revision => record.revisions.at(-1)!;
@@ -16,7 +22,7 @@ export const sameProposedText = (a: string | null, b: string | null): boolean =>
 
 const approvedRevision = (record: SectionRecord): Revision | undefined => record.revisions.findLast((r) => r.judgement?.verdict === "approved");
 
-export function approvedStandings(records: SectionRecord[]): Map<string, Standing> {
+export function approvedStandings(records: SectionRecord[]): Standings {
   const approvals = records
     .flatMap((record) => {
       const approved = approvedRevision(record);
@@ -25,10 +31,29 @@ export function approvedStandings(records: SectionRecord[]): Map<string, Standin
     .sort((a, b) => a.at.localeCompare(b.at));
   const standings = new Map<string, Standing>();
   for (const { section, text, replaces } of approvals) {
-    standings.set(section, { text });
-    if (replaces) standings.set(replaces, { text: null, replacedBy: section });
+    standings.set(nameKey(section), { text });
+    if (replaces) standings.set(nameKey(replaces), { text: null, replacedBy: section });
   }
-  return standings;
+  const renames = approvals.flatMap(({ section, replaces }) => (replaces ? [{ from: replaces, to: section }] : []));
+  const retitles = renames.filter(({ from }) => isDescription(from));
+  for (const { from, to } of retitles) approveUnderNewTitle(standings, from, to);
+
+  const inForce = ({ from, to }: { from: string; to: string }) => standings.get(nameKey(from))?.replacedBy === to;
+  return {
+    of: (section) => standings.get(nameKey(section)),
+    replacing: (section) => renames.find((r) => r.to === section && inForce(r))?.from,
+    isKeptUnderNewTitle: (section, present) => {
+      const names = new Set([...present].map(nameKey));
+      return retitles.filter(inForce).some(({ from, to }) => names.has(keyUnderTitle(section, from, to) ?? ""));
+    },
+  };
+}
+
+function approveUnderNewTitle(standings: Map<string, Standing>, from: string, to: string): void {
+  for (const [key, { text }] of [...standings]) {
+    const renamed = keyUnderTitle(key, from, to);
+    if (renamed && text !== null && !standings.has(renamed)) standings.set(renamed, { text });
+  }
 }
 
 export function isDeniedText(records: SectionRecord[], { section, scope, text }: Pick<SectionRecord, "section" | "scope"> & { text: string | null }): boolean {

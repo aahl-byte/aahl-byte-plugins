@@ -1,4 +1,4 @@
-import { approvedStandings, currentRevision, statusOf, type Standing } from "../../sections/history.ts";
+import { approvedStandings, currentRevision, statusOf, type Standings } from "../../sections/history.ts";
 import { lockedSections } from "../../sections/locked.ts";
 import { canonical, sameText, type Section } from "../../sections/parse.ts";
 import { projectStoreVerdicts } from "../../sections/store.ts";
@@ -32,7 +32,7 @@ export async function sectionsAgainst(source: VerdictSource, { checkout, cfg, ch
       .filter((section) => !isApprovedText(standings, section))
       .map((section) => refusal(section, `${idsBefore.has(section.id) ? "is edited" : "is added"} without the owner's approval of this exact text: ${standingOf(answer.records, standings, section)}`)),
     ...removed
-      .filter((section) => !idsAfter.has(section.id) && !isApprovedRemoval(standings, section, idsAfter))
+      .filter((section) => !idsAfter.has(section.id) && !isApprovedRemoval(standings, section, idsAfter) && !standings.isKeptUnderNewTitle(section.id, idsAfter))
       .map((section) => refusal(section, "is removed without the owner's approval")),
     ...duplicates,
   ];
@@ -73,17 +73,17 @@ function withoutMoves(added: Section[], removed: Section[]): { added: Section[];
   return { added: stillAdded, removed: left };
 }
 
-function isApprovedText(standings: Map<string, Standing>, { id, text }: Section): boolean {
-  const approved = standings.get(id)?.text;
+function isApprovedText(standings: Standings, { id, text }: Section): boolean {
+  const approved = standings.of(id)?.text;
   return typeof approved === "string" && sameText(approved, text);
 }
 
-function isApprovedRemoval(standings: Map<string, Standing>, { id }: Section, idsAfter: Set<string>): boolean {
-  const standing = standings.get(id);
+function isApprovedRemoval(standings: Standings, { id }: Section, idsAfter: Set<string>): boolean {
+  const standing = standings.of(id);
   return standing?.text === null && (!standing.replacedBy || idsAfter.has(standing.replacedBy));
 }
 
-function standingOf(records: SectionRecord[], standings: Map<string, Standing>, { id, text }: Section): string {
+function standingOf(records: SectionRecord[], standings: Standings, { id, text }: Section): string {
   const record = records.find((r) => r.section === id);
   if (!record) return "it was never proposed";
   const current = currentRevision(record);
@@ -91,7 +91,7 @@ function standingOf(records: SectionRecord[], standings: Map<string, Standing>, 
   const proposed = record.revisions.findLast((r) => r.text !== null && sameText(r.text, text));
   if (proposed === current) return `it is ${describe(statusOf(current))}`;
   if (proposed) return "a later revision took its place";
-  return standings.has(id) ? "it differs from the approved text" : `it differs from the proposed text, which is ${describe(statusOf(current))}`;
+  return standings.of(id) ? "it differs from the approved text" : `it differs from the proposed text, which is ${describe(statusOf(current))}`;
 }
 
 function newDuplicates(before: Section[], after: Section[]): Section[] {

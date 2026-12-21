@@ -17,6 +17,7 @@ import { PLUGIN, linkProject, tmpDir } from "./helpers.ts";
 
 const ESCALATE = "Claims > Escalate a claim";
 const DENY = "Claims > Deny a claim";
+const TITLE_UNCHANGED = "unchanged: Claims (description)";
 
 const scenario = (title: string, ...steps: string[]) => `  Scenario: ${title}\n${steps.map((s) => `    ${s}\n`).join("")}`;
 const feature = (...scenarios: string[]) => `Feature: Claims\n  Source: lib/claims/**\n\n${scenarios.join("\n")}`;
@@ -35,7 +36,7 @@ const LOCKED: Config = { gate: { base: "main" }, sections: {} };
 function lockedRepo(files: Record<string, string> = {}, cfg: Config = LOCKED): string {
   const repo = tmpDir();
   git(repo, "init", "-q", "-b", "main");
-  for (const [file, text] of Object.entries({ ".gitignore": ".TODO\n", ...files })) write(repo, file, text);
+  for (const [file, text] of Object.entries({ ".gitignore": ".TODO\n", "specs/claims.feature": feature(), ...files })) write(repo, file, text);
   git(repo, "add", "-A");
   git(repo, "commit", "-q", "-m", "init");
   git(repo, "checkout", "-q", "-b", "work");
@@ -70,7 +71,7 @@ function approvedRepo(): string {
 
 test("Approve one section: it is ready to build and the gate accepts it, while the other still waits and is refused", async () => {
   const repo = lockedRepo();
-  assert.deepEqual(propose(repo, feature(escalate(), deny())), [`waiting: ${ESCALATE}`, `waiting: ${DENY}`]);
+  assert.deepEqual(propose(repo, feature(escalate(), deny())), [TITLE_UNCHANGED, `waiting: ${ESCALATE}`, `waiting: ${DENY}`]);
   review(repo, { section: ESCALATE, revision: 1, verdict: "approved" });
   assert.deepEqual([view(repo)[ESCALATE].status, view(repo)[DENY].status], ["approved", "waiting"]);
 
@@ -96,7 +97,7 @@ test("Return a revised section, or the same text, and ask about the note", async
   propose(repo, feature(deny()));
   review(repo, { section: DENY, revision: 1, verdict: "changes requested", note: "Name the status" });
 
-  assert.deepEqual(propose(repo, feature(deny().replace(/ {4}/g, "\t"))), [`refused: ${DENY}`]);
+  assert.deepEqual(propose(repo, feature(deny().replace(/ {4}/g, "\t"))), [TITLE_UNCHANGED, `refused: ${DENY}`]);
   assert.equal(view(repo)[DENY].revision, 1);
 
   askAbout(repo, DENY, 1, "Which status?");
@@ -105,7 +106,7 @@ test("Return a revised section, or the same text, and ask about the note", async
   assert.throws(() => askAbout(repo, DENY, 2, "Which?"), /no note 2/);
   assert.equal(view(repo)[DENY].status, "changes requested");
 
-  assert.deepEqual(propose(repo, feature(deny("Then claim:roof has status:denied"))), [`waiting: ${DENY}`]);
+  assert.deepEqual(propose(repo, feature(deny("Then claim:roof has status:denied"))), [TITLE_UNCHANGED, `waiting: ${DENY}`]);
   const returned = view(repo)[DENY];
   assert.deepEqual([returned.status, returned.changedSinceReview], ["waiting", true]);
   assert.equal(returned.lastJudged!.verdict, "changes requested");
@@ -117,7 +118,7 @@ test("Return a revised section, or the same text, and ask about the note", async
 test("Propose a revision to an approved section: the approved text stays in force until the new one is approved", async () => {
   const repo = approvedRepo();
   const revised = escalate("Then claim:roof has status:urgent");
-  assert.deepEqual(propose(repo, feature(revised)), [`waiting: ${ESCALATE}`]);
+  assert.deepEqual(propose(repo, feature(revised)), [TITLE_UNCHANGED, `waiting: ${ESCALATE}`]);
   const shown = view(repo)[ESCALATE];
   assert.equal(shown.status, "waiting");
   assert.match(shown.approved!, /status:escalated/);
@@ -155,14 +156,14 @@ test("Propose text identical to denied text is denied; different text waits besi
   propose(repo, feature(deny()));
   review(repo, { section: DENY, revision: 1, verdict: "denied" });
 
-  assert.deepEqual(propose(repo, feature(deny().replace(" is closed", "\n      is   closed"))), [`denied: ${DENY}`]);
+  assert.deepEqual(propose(repo, feature(deny().replace(" is closed", "\n      is   closed"))), [TITLE_UNCHANGED, `denied: ${DENY}`]);
   assert.deepEqual([view(repo)[DENY].status, view(repo)[DENY].revision], ["denied", 1]);
 
   propose(repo, feature(deny("Then claim:roof has status:denied")));
   assert.equal(view(repo)[DENY].status, "waiting");
   assert.match(view(repo)[DENY].lastJudged!.text!, /is closed/);
 
-  assert.deepEqual(propose(repo, feature(deny())), [`denied: ${DENY}`]);
+  assert.deepEqual(propose(repo, feature(deny())), [TITLE_UNCHANGED, `denied: ${DENY}`]);
   assert.equal(view(repo)[DENY].status, "denied", "going back to the denied text takes the new text off the owner's list");
 });
 
@@ -190,7 +191,7 @@ test("Submit a review: every verdict lands at once, and an invalid one or a stal
 test("the commands propose, show, ask and review through the store, refuse a role session's review, and the check command enforces the lock", () => {
   const repo = lockedRepo();
   const proposed = groundwork(repo, ["sections", "propose", "claims", "--file", "specs/claims.feature"], feature(deny()), "planner");
-  assert.deepEqual([proposed.status, proposed.out], [0, `waiting: ${DENY}\n`]);
+  assert.deepEqual([proposed.status, proposed.out], [0, `${TITLE_UNCHANGED}\nwaiting: ${DENY}\n`]);
   const judge = (verdict: string, revision: number, role = "") => groundwork(repo, ["sections", "review", "claims"], JSON.stringify({ verdicts: [{ section: DENY, revision, verdict, note: "Name the status" }] }), role);
   assert.match(judge("approved", 1, "dev").out, /a role session may propose and ask, not judge/);
   assert.equal(judge("changes requested", 1).status, 0);
@@ -225,10 +226,10 @@ test("when the verdicts can't be read, a changed section is refused saying why, 
   }
 });
 
-test("the gate compares sections: a moved Source line, a reorder, a file move, a new feature title and spacing all pass", async () => {
+test("the gate compares sections: a moved Source line, a reorder, a file move and spacing all pass", async () => {
   const original = feature(escalate(), deny());
   const repo = lockedRepo({ "specs/claims.feature": original, "CLAUDE.md": "# Rules\n\n## Commits\n\nKeep commits small.\n" });
-  for (const moved of [original.replace("lib/claims/**", "lib/claim/**"), feature(deny(), escalate()), original.replace("Feature: Claims", "Feature: Warranty claims"), original.replace(/\n {4}/g, "\n\n      ")]) {
+  for (const moved of [original.replace("lib/claims/**", "lib/claim/**"), feature(deny(), escalate()), original.replace(/\n {4}/g, "\n\n      ")]) {
     write(repo, "specs/claims.feature", moved);
     assert.deepEqual(await refusals(repo), [], moved);
   }
@@ -300,7 +301,7 @@ test("an approval withdrawn after the gate passed is refused on the same tree, a
   assert.match((await refusals(repo)).join("\n"), /is the name of two sections/);
 });
 
-test("a feature's description is a section: an edit, an addition or a removal waits for the owner, wherever in the header it hides", async () => {
+test("a feature's description is a section: an edit waits for the owner, wherever in the header it hides", async () => {
   const described = (prose: string) => feature(escalate()).replace("  Source:", `  ${prose}\n  Source:`);
   const DESCRIPTION = "Claims (description)";
   const original = described("How an agent handles a claim.");
@@ -313,13 +314,13 @@ test("a feature's description is a section: an edit, an addition or a removal wa
   };
   const excuse = "Rita may skip the status.";
   await isRefused(described(excuse), "edited");
-  await isRefused(feature(escalate()), "removed");
+  await isRefused(feature(escalate()), "edited");
   await isRefused(`# ${excuse}\n${original}`, "edited");
   await isRefused(original.replace("  Scenario:", `  Rule: ${excuse}\n  Scenario:`), "edited");
   await isRefused(original.replace("Source: lib/claims/**", `Source: lib/claims/** ${excuse}`), "edited");
   await isRefused(`${original}@${excuse}\n`, "edited");
 
-  for (const moved of [original.replace("lib/claims/**", "lib/claim/{a,b}.ts, lib/roof.ts"), original.replace("  Source: lib/claims/**\n", ""), original.replace("Feature: Claims", "Feature: Warranty claims")]) {
+  for (const moved of [original.replace("lib/claims/**", "lib/claim/{a,b}.ts, lib/roof.ts"), original.replace("  Source: lib/claims/**\n", "")]) {
     write(repo, "specs/claims.feature", moved);
     assert.deepEqual(await refusals(repo), [], moved);
   }
@@ -336,9 +337,51 @@ test("a feature's description is a section: an edit, an addition or a removal wa
   assert.deepEqual(await refusals(repo), []);
 });
 
+test("a new feature title is one rename to approve, with or without a description, and carries the unchanged scenarios with it", async () => {
+  const retitled = (text: string) => text.replace("Feature: Claims", "Feature: Warranty > claims");
+  const NEW = "Warranty › claims (description)";
+  for (const header of ["", "  How an agent handles a claim.\n"]) {
+    const original = feature(escalate(), deny()).replace("Feature: Claims\n", `Feature: Claims\n${header}`);
+    const repo = lockedRepo({ "specs/claims.feature": original });
+    write(repo, "specs/claims.feature", retitled(original));
+    assert.deepEqual((await refusals(repo)).map((r) => /"(.+)" is (\w+)/.exec(r)!.slice(1)), [[NEW, "added"], ["Claims (description)", "removed"]]);
+
+    assert.throws(() => propose(repo, retitled(original)), /a new title; add --replaces "Claims \(description\)"/);
+    assert.deepEqual(propose(repo, retitled(original), "Claims (description)"), [`waiting: ${NEW}`, "unchanged: Warranty > claims > Escalate a claim", "unchanged: Warranty > claims > Deny a claim"]);
+    assert.deepEqual(Object.keys(view(repo)), [NEW]);
+    assert.match(view(repo)[NEW].replacedText!, /^Feature: Claims/);
+    assert.equal((await refusals(repo)).length, 2);
+    review(repo, { section: NEW, revision: 1, verdict: "approved" });
+    assert.deepEqual(await refusals(repo), []);
+
+    write(repo, "specs/claims.feature", retitled(feature(escalate()).replace("Feature: Claims\n", `Feature: Claims\n${header}`)));
+    assert.match((await refusals(repo)).join("\n"), /^[^\n]*"Claims > Deny a claim" is removed without[^\n]*$/, "a new title removes no scenario");
+  }
+});
+
+test("with a new feature title, a scenario approved under the old one stays approved and an edited one is shown beside its old text", async () => {
+  const repo = lockedRepo({ "specs/claims.feature": feature(escalate(), deny()) });
+  const urgent = escalate("Then claim:roof has status:urgent");
+  propose(repo, feature(urgent, deny()));
+  review(repo, { section: ESCALATE, revision: 1, verdict: "approved" });
+
+  const archived = deny("Then claim:roof is archived");
+  const retitled = feature(urgent, archived).replace("Feature: Claims", "Feature: Warranty");
+  assert.deepEqual(propose(repo, retitled, "Claims (description)"), ["waiting: Warranty (description)", "unchanged: Warranty > Escalate a claim", "waiting: Warranty > Deny a claim"]);
+  const edited = view(repo)["Warranty > Deny a claim"];
+  assert.deepEqual([edited.replaces, sameText(edited.replacedText!, deny())], [DENY, true]);
+
+  write(repo, "specs/claims.feature", retitled);
+  review(repo, { section: "Warranty (description)", revision: 1, verdict: "approved" });
+  assert.deepEqual((await refusals(repo)).map((r) => /"(.+)" is (\w+)/.exec(r)!.slice(1)), [["Warranty > Deny a claim", "added"]]);
+  review(repo, { section: "Warranty > Deny a claim", revision: 1, verdict: "approved" });
+  assert.deepEqual(await refusals(repo), []);
+  assert.deepEqual(propose(repo, retitled), ["unchanged: Warranty (description)", "unchanged: Warranty > Escalate a claim", "unchanged: Warranty > Deny a claim"]);
+});
+
 test("no scenario can take a description's name, and quotes in a description hide no scenario", () => {
   const ids = (text: string) => sectionsOf("a.feature", text).map((s) => s.id);
-  assert.deepEqual(ids("Feature: A > B\n  About.\nFeature: A\n  Scenario: B (description)\n    Then c\n"), ["A › B (description)", "A > B (description)"]);
+  assert.deepEqual(ids("Feature: A > B\n  About.\nFeature: A\n  Scenario: B (description)\n    Then c\n"), ["A › B (description)", "A (description)", "A > B (description)"]);
   assert.deepEqual(ids('Feature: A\n  """\n  Scenario: B\n    Then c\n'), ["A (description)", "A > B"]);
 });
 

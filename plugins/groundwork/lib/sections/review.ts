@@ -1,6 +1,6 @@
-import { approvedStandings, currentRevision, isDeniedText, lastJudged, sameProposedText, statusOf } from "./history.ts";
+import { approvedStandings, currentRevision, isDeniedText, lastJudged, sameProposedText, statusOf, type Standings } from "./history.ts";
 import { lockedSections, type Tree } from "./locked.ts";
-import { sectionsOf, type Section } from "./parse.ts";
+import { isDescription, keyUnderTitle, nameKey, sectionsOf, type Section } from "./parse.ts";
 import { appendToLedger, readRecords } from "./store.ts";
 import { VERDICTS, type Note, type ProposedSection, type SectionRecord, type SectionVerdict, type Status, type Verdict } from "./types.ts";
 import type { Config } from "../types.ts";
@@ -53,7 +53,7 @@ export function viewSections(records: SectionRecord[], specs: Section[], proposa
         revision: current.revision,
         text: current.text,
         inSpecs: specText.get(section) ?? null,
-        approved: standings.get(section)?.text ?? null,
+        approved: standings.of(section)?.text ?? null,
         lastJudged: judged && { revision: judged.revision, verdict: judged.judgement!.verdict, text: judged.text },
         changedSinceReview: statusOf(current) === "waiting" && judged !== null,
         notes,
@@ -67,27 +67,61 @@ export function propose(checkout: string, cfg: Config, specs: Tree, { proposal, 
   if (!drafted.length) throw new Error(`the draft for ${file} holds no section; send a Feature with its scenarios, or the whole markdown file`);
   const repeated = drafted.find((section, i) => drafted.findIndex((other) => other.id === section.id) !== i);
   if (repeated) throw new Error(`the draft holds "${repeated.id}" twice; give each feature and scenario its own title`);
-  const inSpecs = new Map(lockedSections(checkout, cfg, specs).map((s) => [s.id, s.text]));
-  const added = drafted.filter((s) => !inSpecs.has(s.id));
-  if (replaces && !inSpecs.has(replaces)) throw new Error(`"${replaces}" is not a section in the specs, so nothing can replace it`);
-  if (replaces && added.length !== 1) throw new Error(`--replaces needs a draft with exactly one section the specs lack; this one has ${added.length}`);
-  const replacedText = replaces && (approvedStandings(readRecords(checkout)).get(replaces)?.text ?? inSpecs.get(replaces));
+  const specSections = lockedSections(checkout, cfg, specs);
+  const inSpecs = new Map(specSections.map((s) => [s.id, s.text]));
+  const standings = approvedStandings(readRecords(checkout));
+  const textToReplace = (id: string): string | null => standings.of(id)?.text ?? inSpecs.get(id) ?? null;
+
+  const oldTitle = specSections.find((s) => s.file === file && isDescription(s.id) && !drafted.some((d) => d.id === s.id));
+  const newTitle = drafted.find((s) => isDescription(s.id) && !inSpecs.has(s.id));
+  if (oldTitle && newTitle && replaces !== oldTitle.id && !standings.replacing(newTitle.id)) throw new Error(`the draft gives the feature in ${file} a new title; add --replaces "${oldTitle.id}"`);
+  if (replaces && textToReplace(replaces) === null) throw new Error(`"${replaces}" is neither in the specs nor approved, so nothing can replace it`);
+  const replacement = replaces ? replacementIn(drafted, inSpecs, standings, replaces) : undefined;
+
+  const replacedBy = (section: Section): string | undefined => (section === replacement ? replaces : standings.replacing(section.id));
+  const retitledFrom = newTitle && replacedBy(newTitle);
+  const nameUnderOldTitle = (section: Section): string | undefined => {
+    if (!newTitle || !retitledFrom || inSpecs.has(section.id)) return undefined;
+    const oldKey = keyUnderTitle(section.id, newTitle.id, retitledFrom);
+    return [...inSpecs.keys(), ...readRecords(checkout).map((r) => r.section)].find((id) => nameKey(id) === oldKey);
+  };
   return recordProposal(
     checkout,
     proposal,
-    drafted.map((s) => ({ section: s.id, scope: s.scope, file: s.file, text: s.text, inSpecs: inSpecs.get(s.id) ?? null, ...(replaces && s === added[0] ? { replaces, replacedText } : {}) })),
+    drafted.map((s) => {
+      const oldName = nameUnderOldTitle(s);
+      const from = replacedBy(s) ?? oldName;
+      const replacedText = from ? textToReplace(from) : null;
+      const proposed = { section: s.id, scope: s.scope, file: s.file, text: s.text, inSpecs: inSpecs.get(s.id) ?? null, ...(from && replacedText !== null ? { replaces: from, replacedText } : {}) };
+      const standing = standings.of(s.id);
+      return { proposed, inForce: standing ? standing.text : (proposed.inSpecs ?? (oldName ? replacedText : null)) };
+    }),
   );
+}
+
+function replacementIn(drafted: Section[], inSpecs: Map<string, string>, standings: Standings, replaces: string): Section {
+  const approved = drafted.find((s) => standings.replacing(s.id) === replaces);
+  if (approved) return approved;
+  const added = drafted.filter((s) => !inSpecs.has(s.id) && !standings.of(s.id)?.text && isDescription(s.id) === isDescription(replaces));
+  if (added.length !== 1) throw new Error(`--replaces needs a draft with exactly one ${isDescription(replaces) ? "feature title" : "section"} the specs lack; this one has ${added.length}`);
+  return added[0];
 }
 
 export function proposeRemoval(checkout: string, cfg: Config, specs: Tree, proposal: string, section: string): ProposalResult[] {
   const found = lockedSections(checkout, cfg, specs).find((s) => s.id === section);
   if (!found) throw new Error(`"${section}" is not a section in the specs, so there is nothing to remove`);
-  return recordProposal(checkout, proposal, [{ section, scope: found.scope, file: found.file, text: null, inSpecs: found.text }]);
+  const standing = approvedStandings(readRecords(checkout)).of(section);
+  return recordProposal(checkout, proposal, [{ proposed: { section, scope: found.scope, file: found.file, text: null, inSpecs: found.text }, inForce: standing ? standing.text : found.text }]);
 }
 
-function recordProposal(checkout: string, proposal: string, proposed: ProposedSection[]): ProposalResult[] {
+interface Candidate {
+  proposed: ProposedSection;
+  inForce: string | null;
+}
+
+function recordProposal(checkout: string, proposal: string, candidates: Candidate[]): ProposalResult[] {
   const records = readRecords(checkout);
-  const judged = proposed.map((p) => ({ proposed: p, ...judgeProposal(records, proposal, p) }));
+  const judged = candidates.map((c) => ({ proposed: c.proposed, ...judgeProposal(records, proposal, c) }));
   const results = judged.map(({ proposed: p, outcome, why }) => ({ section: p.section, outcome, ...(why ? { why } : {}) }));
   if (results.some((r) => r.outcome === "refused")) return results;
   const sections = judged.flatMap(({ proposed: p, outcome }) => {
@@ -100,18 +134,17 @@ function recordProposal(checkout: string, proposal: string, proposed: ProposedSe
   return results;
 }
 
-function judgeProposal(records: SectionRecord[], proposal: string, proposed: ProposedSection): { outcome: Outcome; why?: string } {
+function judgeProposal(records: SectionRecord[], proposal: string, { proposed, inForce }: Candidate): { outcome: Outcome; why?: string } {
   const record = records.find((r) => r.section === proposed.section);
   const current = record && currentRevision(record);
   const status = current && statusOf(current);
   const isOpen = status === "waiting" || status === "changes requested";
   const isOpenHere = isOpen && current!.proposal === proposal;
   const repeatsOpenText = isOpenHere && sameProposedText(current!.text, proposed.text);
-  const standing = approvedStandings(records).get(proposed.section);
 
   if (repeatsOpenText && status === "changes requested") return { outcome: "refused", why: "changes were requested and the text is the same; revise it, or ask about the note" };
   if (repeatsOpenText) return { outcome: "already waiting" };
-  if (sameProposedText(standing ? standing.text : proposed.inSpecs, proposed.text)) return { outcome: "unchanged" };
+  if (sameProposedText(inForce, proposed.text)) return { outcome: "unchanged" };
   if (isOpen && !isOpenHere) return { outcome: "refused", why: `it is ${status} in proposal ${current!.proposal}; revise it there` };
   if (isDeniedText(records, proposed)) return { outcome: "denied", why: "this exact text was denied; propose different text" };
   return { outcome: "waiting" };

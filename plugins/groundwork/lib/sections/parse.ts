@@ -74,7 +74,19 @@ function isSourceLine(line: string): boolean {
 
 const isLanguageLine = (line: string): boolean => /^\s*#\s*language\s*:/.test(line);
 
-const descriptionId = (featureTitle: string): string => `${featureTitle.replaceAll(">", "›")} (description)`;
+const DESCRIPTION = " (description)";
+const descriptionId = (featureTitle: string): string => `${featureTitle.replaceAll(">", "›")}${DESCRIPTION}`;
+
+export const isDescription = (id: string): boolean => id.endsWith(DESCRIPTION) && !id.includes(">");
+
+const NESTED = "\u0000";
+export const nameKey = (id: string): string => (id.includes(">") ? id.replaceAll(">", "›") + NESTED : id);
+
+export function keyUnderTitle(id: string, from: string, to: string): string | undefined {
+  const prefix = (description: string) => `${description.slice(0, -DESCRIPTION.length)} › `;
+  const key = nameKey(id);
+  return key.endsWith(NESTED) && key.startsWith(prefix(from)) ? prefix(to) + key.slice(prefix(from).length) : undefined;
+}
 
 interface Container {
   title: string;
@@ -94,7 +106,7 @@ function scenarioSections(file: string, lines: string[]): Section[] {
 
   const openDescription = (title: string, line: number, linesAbove: string[]) => {
     description = linesAbove;
-    sections.push({ id: descriptionId(title || file), scope: `${file} (description)`, file, line, text: "", lines: description });
+    sections.push({ id: descriptionId(title || file), scope: `${file}${DESCRIPTION}`, file, line, text: "", lines: description });
   };
   if (!lines.some((line) => KEYWORD.exec(line)?.[1] === "Feature")) openDescription("", 1, description);
 
@@ -119,6 +131,7 @@ function scenarioSections(file: string, lines: string[]): Section[] {
       feature = container(title, tags);
       rule = container("", []);
       openDescription(title, i + 1, sections.length ? [] : description);
+      description.push(line);
       target = description;
     } else if (keyword === "Rule") {
       rule = container(title, tags);
