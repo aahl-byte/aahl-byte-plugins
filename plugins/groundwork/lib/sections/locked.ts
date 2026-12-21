@@ -8,6 +8,7 @@ import { sectionsOf, type Section } from "./parse.ts";
 export const DEFAULT_LOCKED = [
   "**/*.feature",
   "**/INTENT.md",
+  "**/INTENT_*.md",
   "**/{CLAUDE,CLAUDE.local,AGENTS}.md",
   "**/SKILL.md",
   "**/.claude/{skills,commands,agents,rules,workflows}/**/*.md",

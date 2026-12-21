@@ -23,7 +23,7 @@ const HELP = `groundwork sections: proposed text for scenarios, INTENT.md and ag
       the owner's: records a whole review at once, {"verdicts": [{"section", "revision", "verdict", "note"}]}, where
       verdict is approved, denied or changes requested; an invalid verdict records nothing. Refused in a role session
 
-A section is "<Feature> > <Scenario>", or "<path> > <heading> > <subheading>". Text is the same when only spacing and
+A section is "<Feature> > <Scenario>", "<Feature> (description)", or "<path> > <heading> > <subheading>". Text is the same when only spacing and
 line breaks differ. Exit 0 ok, 1 refused or denied, 2 bad arguments.`;
 
 type Values = { json?: boolean; file?: string; replaces?: string; remove?: string; note?: string; repo?: string };

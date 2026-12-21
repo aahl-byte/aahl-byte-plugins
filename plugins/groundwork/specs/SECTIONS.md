@@ -15,17 +15,21 @@ tags: [sections, approval, gate]
 # Section verdicts
 
 - **Off by default.** A config with a `sections` part locks the files `sections.locked` globs name: by default every
-  `.feature` file, `INTENT.md`, `CLAUDE.md`, `AGENTS.md`, `SKILL.md`, and the markdown under `.claude/`'s skills,
-  commands, agents, rules and workflows and under `.agents/skills/`. Dot folders match `**`.
-- **A section** is one scenario of a `.feature` file, named `<Feature> > <Scenario>`, or one heading of any other
-  locked file with the text down to the next heading, named `<path> > <heading> > <subheading>`. Text above the first
-  heading is the section `(top)`. A scenario's text includes the Background and tags it runs with, so editing either
-  changes every scenario under it. The rest of a feature's header, such as its description and `Source:` lines, is in
-  no section and is not locked.
+  `.feature` file, `INTENT.md` and `INTENT_*.md`, `CLAUDE.md`, `AGENTS.md`, `SKILL.md`, and the markdown under
+  `.claude/`'s skills, commands, agents, rules and workflows and under `.agents/skills/`. Dot folders match `**`.
+- **A section** is one scenario of a `.feature` file, named `<Feature> > <Scenario>`; that file's description, named
+  `<Feature> (description)`; or one heading of any other locked file with the text down to the next heading, named
+  `<path> > <heading> > <subheading>`. Text above the first heading is the section `(top)`.
+- **A scenario's text** includes the Background and tags it runs with, so editing either changes every scenario under it.
+- **A description's text** is every line outside the scenarios and Backgrounds: comments above the feature, its
+  description, and each Rule's title and description. A `>` in the feature's title is written `›` in its name, so no
+  scenario can share it. `Source:` lines that name only paths are left out, so they are not locked; one holding other
+  words is description. The feature's own title is part of names and not of any text, so changing only it passes.
 - **Text is the same** when only spacing and line breaks differ. A line starting with `#` keeps its line break, so
   joining lines cannot turn a step into a comment.
 - **Moves and renames.** A scenario may move between files and features, and a heading within its file, with no new
-  approval while its text is the same. A heading moved to another file is a new section, since it then instructs other
+  approval while its text is the same. A description may follow its feature to another file or keep its file under a new
+  title. A heading moved to another file is a new section, since it then instructs other
   work. A new title is new text: `--replaces` proposes it in place of the old section, and approving it also lets the
   old one go, once the new one is there.
 - **Verdicts** are approved, denied or changes requested, which needs a note; a section with none is waiting. A

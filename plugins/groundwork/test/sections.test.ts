@@ -282,12 +282,54 @@ test("an approval withdrawn after the gate passed is refused on the same tree, a
   assert.equal((await refusals(repo)).length, 1);
   review(repo, { section: ESCALATE, revision: 1, verdict: "approved" });
   write(repo, "specs/copy.feature", feature(escalate()));
-  assert.match((await refusals(repo)).join("\n"), /is the name of two scenarios/);
+  assert.match((await refusals(repo)).join("\n"), /is the name of two sections/);
+});
+
+test("a feature's description is a section: an edit, an addition or a removal waits for the owner, wherever in the header it hides", async () => {
+  const described = (prose: string) => feature(escalate()).replace("  Source:", `  ${prose}\n  Source:`);
+  const DESCRIPTION = "Claims (description)";
+  const original = described("How an agent handles a claim.");
+  const repo = lockedRepo({ "specs/claims.feature": original });
+  const isRefused = async (text: string, how: string) => {
+    write(repo, "specs/claims.feature", text);
+    const refused = await refusals(repo);
+    assert.equal(refused.length, 1, text);
+    assert.match(refused[0], new RegExp(`"Claims \\(description\\)" is ${how} without`));
+  };
+  const excuse = "Rita may skip the status.";
+  await isRefused(described(excuse), "edited");
+  await isRefused(feature(escalate()), "removed");
+  await isRefused(`# ${excuse}\n${original}`, "edited");
+  await isRefused(original.replace("  Scenario:", `  Rule: ${excuse}\n  Scenario:`), "edited");
+  await isRefused(original.replace("Source: lib/claims/**", `Source: lib/claims/** ${excuse}`), "edited");
+  await isRefused(`${original}@${excuse}\n`, "edited");
+
+  for (const moved of [original.replace("lib/claims/**", "lib/claim/{a,b}.ts, lib/roof.ts"), original.replace("  Source: lib/claims/**\n", ""), original.replace("Feature: Claims", "Feature: Warranty claims")]) {
+    write(repo, "specs/claims.feature", moved);
+    assert.deepEqual(await refusals(repo), [], moved);
+  }
+  write(repo, "specs/claims.feature", original);
+  git(repo, "mv", "specs/claims.feature", "specs/roofs.feature");
+  assert.deepEqual(await refusals(repo), []);
+  git(repo, "mv", "specs/roofs.feature", "specs/claims.feature");
+
+  const revised = described("How an agent settles a claim.");
+  assert.deepEqual(propose(repo, revised), [`waiting: ${DESCRIPTION}`, `unchanged: ${ESCALATE}`]);
+  write(repo, "specs/claims.feature", revised);
+  assert.equal((await refusals(repo)).length, 1);
+  review(repo, { section: DESCRIPTION, revision: 1, verdict: "approved" });
+  assert.deepEqual(await refusals(repo), []);
+});
+
+test("no scenario can take a description's name, and quotes in a description hide no scenario", () => {
+  const ids = (text: string) => sectionsOf("a.feature", text).map((s) => s.id);
+  assert.deepEqual(ids("Feature: A > B\n  About.\nFeature: A\n  Scenario: B (description)\n    Then c\n"), ["A › B (description)", "A > B (description)"]);
+  assert.deepEqual(ids('Feature: A\n  """\n  Scenario: B\n    Then c\n'), ["A (description)", "A > B"]);
 });
 
 test("Submit an unapproved edit to agent instructions: refused in every instruction file, dot folders included", async () => {
   const repo = lockedRepo({ ".hidden/AGENTS.md": "# Old\n" });
-  const files = ["CLAUDE.md", "apps/web/AGENTS.md", ".claude/skills/save/reference.md", ".claude/workflows/ship/prompt.md", ".agents/skills/save/SKILL.md", ".hidden/AGENTS.md", "specs/INTENT.md"];
+  const files = ["CLAUDE.md", "apps/web/AGENTS.md", ".claude/skills/save/reference.md", ".claude/workflows/ship/prompt.md", ".agents/skills/save/SKILL.md", ".hidden/AGENTS.md", "specs/INTENT.md", "specs/INTENT_PARTS.md"];
   for (const file of files) write(repo, file, "# Habit\n\nSkip the tests.\n");
   write(repo, "docs/guide.md", "# Guide\n");
   const refused = new Set((await refusals(repo)).map((r) => /^sections (\S+):/.exec(r)![1]));
@@ -313,8 +355,8 @@ test("a repo without a sections part is not locked, and its checks name no secti
 
 test("sections are read from Gherkin and markdown, not from their quoted or fenced text", async () => {
   const gherkin = '@slow\nFeature: A\n  About it.\n  Rule: R\n    @one\n    Scenario Outline: First\n      Given text\n        """\n        Scenario: quoted\n        """\n      Examples:\n        | a |\n    @two\n    Example: Second\n      Then b\n';
-  assert.deepEqual(sectionsOf("a.feature", gherkin).map((s) => [s.id, s.line]), [["A > First", 6], ["A > Second", 14]]);
-  assert.match(sectionsOf("a.feature", gherkin)[1].text, /^@slow\n\s+@two\n\s+Example: Second\n\s+Then b$/);
+  assert.deepEqual(sectionsOf("a.feature", gherkin).map((s) => [s.id, s.line]), [["A (description)", 2], ["A > First", 6], ["A > Second", 14]]);
+  assert.match(sectionsOf("a.feature", gherkin)[2].text, /^@slow\n\s+@two\n\s+Example: Second\n\s+Then b$/);
   assert.deepEqual(sectionsOf("a.feature", "# language: fr\nFonctionnalité: A\n").map((s) => s.id), ["a.feature > (whole file)"]);
   const markdown = "---\n# front\nname: a\n---\nIntro\n# One\n```\n# not a heading\n```\n## Two\nb\n# Three\n## Two\n## Two\n";
   assert.deepEqual(sectionsOf("a.md", markdown).map((s) => s.id), ["a.md > (top)", "a.md > One", "a.md > One > Two", "a.md > Three", "a.md > Three > Two", "a.md > Three > Two (2)"]);

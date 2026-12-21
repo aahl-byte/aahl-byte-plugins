@@ -69,7 +69,7 @@ tags: [rules, ratchet]
     repo with existing comments runs `groundwork ratchet --start no-code-comments`, which counts comment lines by
     their text.
   - `no-new-documents` refuses adding or modifying a `.md`, `.mdx`, `.txt`, `.rst` or `.adoc` file outside its
-    `allow` list: agent instruction files, `INTENT.md`, licenses, text that tools read, and `specs/**`. Deleting one passes. A
+    `allow` list: agent instruction files, `INTENT.md` and `INTENT_*.md`, licenses, text that tools read, and `specs/**`. Deleting one passes. A
     rename counts as adding the new path. Give it no baseline, since a baselined path may be modified freely.
 - **A `run` that starts with `groundwork`** runs the engine that is checking, not the one on `PATH`.
 - **The guard** refuses edits anywhere in the project store from a session running a role, since a

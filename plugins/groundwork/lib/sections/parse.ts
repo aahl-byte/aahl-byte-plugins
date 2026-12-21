@@ -67,6 +67,15 @@ function headingSections(file: string, lines: string[]): Section[] {
 const KEYWORD = /^\s*(Feature|Rule|Background|Scenario Outline|Scenario Template|Scenario|Examples|Scenarios|Example)\s*:\s*(.*?)\s*$/;
 const STARTS_SCENARIO = new Set(["Scenario", "Scenario Outline", "Scenario Template", "Example"]);
 
+function isSourceLine(line: string): boolean {
+  const named = /^\s*#?\s*Sources?:\s*(\S.*?)\s*$/.exec(line)?.[1];
+  return named !== undefined && named.split(/,?\s+/).every((item) => /^[^\s]*[/*.][^\s.]/.test(item) || item === "**");
+}
+
+const isLanguageLine = (line: string): boolean => /^\s*#\s*language\s*:/.test(line);
+
+const descriptionId = (featureTitle: string): string => `${featureTitle.replaceAll(">", "›")} (description)`;
+
 interface Container {
   title: string;
   tags: string[];
@@ -78,16 +87,23 @@ function scenarioSections(file: string, lines: string[]): Section[] {
   const sections: (Section & { lines: string[] })[] = [];
   let feature = container("", []);
   let rule = container("", []);
-  let target: string[] | null = null;
+  let description: string[] = [];
+  let target = description;
   let tags: string[] = [];
   let docString: string | null = null;
 
+  const openDescription = (title: string, line: number, linesAbove: string[]) => {
+    description = linesAbove;
+    sections.push({ id: descriptionId(title || file), scope: `${file} (description)`, file, line, text: "", lines: description });
+  };
+  if (!lines.some((line) => KEYWORD.exec(line)?.[1] === "Feature")) openDescription("", 1, description);
+
   for (const [i, line] of lines.entries()) {
-    const quote = /^\s*("""|```)/.exec(line)?.[1];
+    const quote = target === description ? undefined : /^\s*("""|```)/.exec(line)?.[1];
     if (docString || quote) {
       if (!docString) docString = quote!;
       else if (quote === docString) docString = null;
-      target?.push(line);
+      target.push(line);
       continue;
     }
     if (/^\s*@/.test(line)) {
@@ -96,16 +112,18 @@ function scenarioSections(file: string, lines: string[]): Section[] {
     }
     const [, keyword, title] = KEYWORD.exec(line) ?? [];
     if (!keyword) {
-      target?.push(line);
+      if (target !== description || !(isSourceLine(line) || isLanguageLine(line))) target.push(line);
       continue;
     }
     if (keyword === "Feature") {
       feature = container(title, tags);
       rule = container("", []);
-      target = null;
+      openDescription(title, i + 1, sections.length ? [] : description);
+      target = description;
     } else if (keyword === "Rule") {
       rule = container(title, tags);
-      target = null;
+      description.push(line);
+      target = description;
     } else if (keyword === "Background") {
       target = rule.title ? rule.background : feature.background;
       target.push(line);
@@ -113,9 +131,10 @@ function scenarioSections(file: string, lines: string[]): Section[] {
       target = [...feature.tags, ...rule.tags, ...feature.background, ...rule.background, ...tags, line];
       sections.push({ id: `${feature.title} > ${title}`, scope: "scenario", file, line: i + 1, text: "", lines: target });
     } else {
-      target?.push(...tags, line);
+      target.push(...tags, line);
     }
     tags = [];
   }
-  return sections.map(({ lines: body, ...section }) => ({ ...section, text: body.join("\n").trim() }));
+  description.push(...tags);
+  return sections.map(({ lines: body, ...section }) => ({ ...section, text: body.join("\n").trim() })).filter((section) => section.text);
 }

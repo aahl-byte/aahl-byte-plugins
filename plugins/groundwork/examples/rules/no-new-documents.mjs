@@ -2,7 +2,7 @@ const DOCUMENTS = "*.{[mM][dD],[mM][dD][xX],[tT][xX][tT],[rR][sS][tT],[aA][dD][o
 const FOLDERS = ["**/", "**/.*/**/", "**/.*/**/.*/**/", "**/.*/**/.*/**/.*/**/"];
 
 const AGENT_INSTRUCTIONS = ["**/{CLAUDE,CLAUDE.local,AGENTS}.md", "**/SKILL.md", "**/.claude/{skills,commands,agents,rules,workflows}/**", "**/.agents/skills/**"];
-const INTENT = ["**/INTENT.md"];
+const INTENT = ["**/INTENT.md", "**/INTENT_*.md"];
 const LICENSES = ["**/{LICENSE,LICENCE,COPYING,NOTICE,THIRD_PARTY_NOTICES}.{md,txt,rst}"];
 const TEXT_TOOLS_READ = ["**/{requirements,constraints}{,-dev,-test,-prod,-docs}.txt", "**/{robots,llms,ads,security}.txt", "**/CMakeLists.txt"];
 const SPECS = ["specs/**"];
@@ -31,7 +31,7 @@ export const rules = [
       passes: [
         { added: ["CLAUDE.md", "apps/web/AGENTS.md"] },
         { added: [".claude/skills/save/SKILL.md", ".claude/skills/save/reference.md", ".claude/commands/save.md"] },
-        { added: [".agents/skills/save/reference.md", "INTENT.md", "docs/INTENT.md"] },
+        { added: [".agents/skills/save/reference.md", "INTENT.md", "docs/INTENT.md", "docs/INTENT_PARTS.md"] },
         { added: ["LICENSE", "NOTICE.txt", "requirements.txt", "requirements-dev.txt", "public/robots.txt"] },
         { added: ["specs/save/SAVE.md"] },
         { added: ["src/save.ts"] },

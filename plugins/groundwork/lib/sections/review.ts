@@ -65,7 +65,7 @@ export function propose(checkout: string, cfg: Config, specs: Tree, { proposal, 
   const drafted = sectionsOf(file, text);
   if (!drafted.length) throw new Error(`the draft for ${file} holds no section; send a Feature with its scenarios, or the whole markdown file`);
   const repeated = drafted.find((section, i) => drafted.findIndex((other) => other.id === section.id) !== i);
-  if (repeated) throw new Error(`the draft holds "${repeated.id}" twice; give each scenario its own title`);
+  if (repeated) throw new Error(`the draft holds "${repeated.id}" twice; give each feature and scenario its own title`);
   const inSpecs = new Map(lockedSections(checkout, cfg, specs).map((s) => [s.id, s.text]));
   const added = drafted.filter((s) => !inSpecs.has(s.id));
   if (replaces && !inSpecs.has(replaces)) throw new Error(`"${replaces}" is not a section in the specs, so nothing can replace it`);

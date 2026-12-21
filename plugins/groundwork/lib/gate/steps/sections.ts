@@ -16,7 +16,7 @@ export async function sectionsAgainst(source: VerdictSource, { checkout, cfg, ch
   const before = lockedSections(checkout, cfg, { commit: change.base });
   const after = lockedSections(checkout, cfg, opts.staged ? "index" : "working tree");
   const { added, removed } = withoutMoves(missingFrom(before, after), missingFrom(after, before));
-  const duplicates = newDuplicates(before, after).map((section) => refusal(section, "is the name of two scenarios; give each its own title"));
+  const duplicates = newDuplicates(before, after).map((section) => refusal(section, "is the name of two sections; give each feature and scenario its own title"));
   if (!added.length && !removed.length) return duplicates;
 
   const answer = await readWithin(source, answerWithinMs);
