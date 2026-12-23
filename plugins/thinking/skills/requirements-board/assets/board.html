@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{title}}</title>
+<meta name="claude:search" content="{{title}}: a requirements board. Every category is a column on one screen, split into domains and use cases, beside columns for milestones, vocabulary and decisions. Each requirement is a card with its full, coloured Given/When/Then and small accept, deny and request-changes icons beside its title. The owner's answers and notes are saved. Also called a spec board, kanban of requirements or acceptance criteria page.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dcdcda,#1a1a1a);--col:light-dark(#ebebe9,#242424);--card:light-dark(#fff,#2f2f2f);--ink:light-dark(#1c1c1c,#ededed);--sub:light-dark(#595959,#adadad);--ln:light-dark(#c3c3c0,#424242);
+--key:light-dark(#0b62a8,#7cc4ff);--noun:light-dark(#8a4b00,#f0bd79);--type:light-dark(#77706a,#a2978c);--str:light-dark(#2e6b34,#9fd3a2);--num:light-dark(#8b2f63,#eaa0c8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.4 Barlow,"Segoe UI",sans-serif;overflow:hidden}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:10px 16px}
+h1{font-size:22px;margin:0;line-height:1.1}header span{color:var(--sub)}.sizes{margin-left:auto;display:flex;gap:6px}
+button{font:inherit;color:inherit;background:var(--col);border:1px solid var(--ln);border-radius:6px;padding:8px 14px;min-height:40px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--key);box-shadow:inset 0 0 0 1px var(--key)}
+:focus-visible{outline:2px solid var(--key);outline-offset:2px}
+main{flex:1;min-height:0;overflow:auto hidden}
+#board{display:flex;gap:10px;padding:0 16px 14px;width:max-content}
+.col{width:330px;flex:none;background:var(--col);border-radius:8px;overflow-y:auto;padding:0 10px 12px;height:100%}
+.col>h2{position:sticky;top:0;z-index:1;background:var(--col);margin:0 -10px;padding:11px 12px 8px;font-size:18px;line-height:1.15;border-bottom:2px solid var(--ink)}
+.col>h2 small{font-weight:400;font-size:13px;color:var(--sub);margin-left:6px}
+h3{font-size:17px;margin:16px 2px 4px}.use{margin:16px 2px 0;font-size:15px;font-weight:600;color:var(--key);border-bottom:1px solid var(--ln);padding-bottom:3px}.about{margin:8px 2px;color:var(--sub);font-size:14px}
+a{color:var(--key)}.col>a{display:inline-block;margin:2px;font-weight:600}
+.card{background:var(--card);border-radius:6px;padding:9px 10px;margin-top:8px}
+.card h4{margin:0 0 6px;font-size:15px;line-height:1.2}.card p{margin:3px 0 0;color:var(--sub);font-size:14px}.card p.main{color:var(--ink);margin:0;font-size:15px}
+.ask{outline:2px solid var(--key)}
+.gk{font:12.5px/1.5 "JetBrains Mono",ui-monospace,monospace;overflow-wrap:break-word}
+.gk div{padding-left:6ch;text-indent:-6ch}.gk .and{color:inherit}
+.k{color:var(--key);font-weight:700}.and .k{font-weight:400}.t{color:var(--type)}.n{color:var(--noun)}.s{color:var(--str)}.d{color:var(--num)}
+.gk pre{margin:4px 0 0;font:inherit;overflow-x:auto}
+dl{margin:6px 2px}dt{font:700 13px "JetBrains Mono",monospace;margin-top:9px;color:var(--noun)}dl.v dt{color:var(--key)}dd{margin:0;font-size:14px}
+.top{display:flex;align-items:flex-start;gap:8px;margin-bottom:6px}.top>:first-child{flex:1;margin:0}.top h3{margin:0}
+.acts{display:flex;flex:none;gap:3px}.icon{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:24px;height:24px;min-height:0;padding:0 4px;border-radius:5px;background:none;border-color:transparent;color:var(--sub);font-size:12px}
+.icon svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.icon:hover:enabled{background:var(--bg);color:var(--ink)}.icon:disabled{opacity:.4;cursor:default}.domain{margin:16px 2px 4px}
+@media(pointer:coarse){.icon{min-width:36px;height:36px}.top .acts,.domain .icon{margin-block:-8px}}
+.rv .acts{gap:6px}.rv button{background:var(--col);font-size:14px;padding:5px 10px;min-height:34px}.rv button:disabled{opacity:.45}
+.icon[data-v=accept][aria-pressed=true]{--key:light-dark(#2b7a35,#8ed694)}.icon[data-v=deny][aria-pressed=true]{--key:light-dark(#b3261e,#ff9a90)}.icon[data-v=changes][aria-pressed=true]{--key:light-dark(#8a5a00,#ffce73)}
+.icon[aria-pressed=true],.icon[aria-pressed=true]:hover{background:var(--key);border-color:var(--key);color:var(--card);box-shadow:none}
+.said{font-size:14px;margin-top:6px;overflow-wrap:anywhere;white-space:pre-wrap}.said:empty{display:none}.bad{color:light-dark(#b3261e,#ff9a90)}
+.rv form{margin-top:8px}.rv form[hidden]{display:none}.rv label{font-size:14px}.rv textarea{display:block;width:100%;min-height:76px;margin:4px 0 6px;font:16px/1.4 Barlow,sans-serif;color:inherit;background:var(--bg);border:1px solid var(--ln);border-radius:6px;padding:7px 9px;resize:vertical}
+.card.done{opacity:.72}.card.done:hover,.card.done:focus-within{opacity:1}.hide-answered .card.done{display:none}
+.gk .new{background:light-dark(#ffe9a8,#57491d)}
+</style></head><body>
+<header><h1 id="title">{{title}}</h1><span id="count">Loading</span><span id="progress" role="status"></span><div class="sizes" role="group" aria-label="View"><button id="hide" aria-pressed="false">Hide answered</button><button data-size="fit">Fit all</button><button data-size="0.8">Small</button><button data-size="1">Full size</button></div></header>
+<main tabindex="0" aria-label="Requirement columns"><div id="board"></div></main>
+<script>
+{
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TOKEN=/("[^"]*")|\b([a-z]+:)([A-Za-z0-9_\-/]+(?:\.[A-Za-z0-9]+)*|(?="))|(<[a-z ]+>)|(\b\d+(?:\.\d+)?\s?(?:s\b|K\b)?)/g;
+const colour=text=>{let out='',at=0;for(const m of text.matchAll(TOKEN)){out+=esc(text.slice(at,m.index));
+  out+=m[1]?`<span class="s">${esc(m[1])}</span>`:m[2]?`<span class="t">${esc(m[2])}</span><span class="n">${esc(m[3])}</span>`:m[4]?`<span class="s">${esc(m[4])}</span>`:`<span class="d">${esc(m[5])}</span>`;
+  at=m.index+m[0].length}return out+esc(text.slice(at))};
+const gherkin=text=>text.split('\n').slice(1).map(l=>l.trim()).filter(Boolean).map(l=>{
+  const m=l.match(/^(Given|When|Then|And|But) (.*)$/);
+  if(m)return `<div data-line="${esc(l)}" class="${/And|But/.test(m[1])?'and':''}"><span class="k">${m[1].padEnd(5).replace(/ /g,'&nbsp;')}</span>&nbsp;${colour(m[2])}</div>`;
+  return l.startsWith('|')?`<pre data-line="${esc(l)}">${colour(l)}</pre>`:/^(Examples|Scenarios):/.test(l)?`<div data-line="${esc(l)}"><span class="k">${esc(l)}</span></div>`:`<div data-line="${esc(l)}">${colour(l)}</div>`}).join('');
+const column=(name,note,body)=>`<section class="col" tabindex="0" aria-label="${esc(name)}"><h2>${esc(name)}<small>${esc(note)}</small></h2>${body}</section>`;
+const items=new Map();
+const REQUIREMENT={accept:'Accept',deny:'Deny',changes:'Request changes'},QUESTION={accept:'Use the suggestion',changes:'Different answer'},DECISION={accept:'Accept',changes:'Request changes'};
+const ICONS={accept:'<path d="M4 12.5l5 5L20 6.5"/>',deny:'<path d="M6 6l12 12M18 6L6 18"/>',changes:'<path d="M4 20l1-5L16 4l4 4L9 19z"/>',all:'<path d="M2 12.5l5 5L17 7M12 16l1.5 1.5L23 8"/>'};
+const icon=name=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+const topLine=(title,labels)=>`<div class="top">${title}<div class="acts">${Object.entries(labels).map(([v,l])=>`<button class="icon" data-v="${v}" title="${l}" aria-label="${l}" aria-pressed="false" disabled>${icon(v)}</button>`).join('')}</div></div>`;
+const reviewable=(id,name,text,labels,group='')=>{items.set(id,{id,name,text,labels,group});return `<div class="rv"><div class="said" role="status"></div><form hidden><label for="note-${id}"></label><textarea id="note-${id}"></textarea><div class="acts"><button type="submit">Save</button><button type="button" data-cancel>Cancel</button></div></form></div>`};
+const card=(id,cls,html)=>`<article class="card ${cls}" data-item="${id}">${html}</article>`;
+const scenario=(s,file)=>card(s.id,'',`${topLine(`<h4>${esc(s.title)}</h4>`,REQUIREMENT)}<div class="gk">${gherkin(s.text)}</div>${reviewable(s.id,s.title,s.text,REQUIREMENT,file)}`);
+const useCase=file=>u=>`${u.title?`<h4 class="use">${esc(u.title)}</h4>`:""}${u.scenarios.map(s=>scenario(s,file)).join('')}`;
+const about=f=>{const {id,text}=f.description;return text?card(id,'',`${topLine("<h4>What it is</h4>",REQUIREMENT)}<p class="main">${esc(text)}</p>${reviewable(id,f.title+' (description)',text,REQUIREMENT,f.file)}`):''};
+const background=f=>b=>card(b.id,'',`${topLine(`<h4>True before every requirement ${b.rule?`in “${esc(b.rule)}”`:'here'}</h4>`,REQUIREMENT)}<div class="gk">${gherkin(b.text)}</div>${reviewable(b.id,f.title+' (background)',b.text,REQUIREMENT,f.file)}`);
+const feature=f=>`<div class="top domain"><h3>${esc(f.title)}</h3><button class="icon" data-all="${esc(f.file)}" disabled>${icon('all')}<span></span></button></div>${about(f)}${f.backgrounds.map(background(f)).join('')}${f.groups.map(useCase(f.file)).join('')}`;
+const category=c=>column(c.name,`${c.features.flatMap(f=>f.groups.flatMap(g=>g.scenarios)).length} requirements`,c.features.map(feature).join(''));
+const milestones=d=>column('Milestones','in build order',d.milestones.map(m=>`<article class="card"><p class="main">You can ${esc(m.can)}</p><p>${esc([m.stage,m.importance,m.status].filter(Boolean).join(', '))}</p></article>`).join(''));
+const defined=(title,cls,rows)=>rows.length?`<h3>${title}</h3><dl class="${cls}">${rows.map(([word,means])=>`<dt>${esc(word)}</dt><dd>${esc(means)}</dd>`).join('')}</dl>`:'';
+const words=d=>column('Vocabulary','',defined('Things','',d.legend.terms.map(t=>[t.term,t.means]))+defined('Verbs','v',d.legend.verbs.map(v=>[v.verb,v.means])));
+const decision=x=>{const labels=x.question?QUESTION:DECISION,shown=`<p class="main">${esc(x.shown)}</p>`;return card(x.id,x.question?'ask':'',`${x.question?topLine(`<h4>Question ${esc(x.question)}</h4>`,labels)+shown:topLine(shown,labels)}${x.why?`<p>${esc(x.why)}</p>`:''}${reviewable(x.id,x.text,x.text,labels)}`)};
+const decisions=d=>column('Decisions','questions first',[...d.decisions].sort((a,b)=>!a.question-!b.question).map(decision).join(''));
+const columns=d=>[d.milestones.length?milestones(d):'',d.legend.terms.length+d.legend.verbs.length?words(d):'',...d.categories.map(category),d.decisions.length?decisions(d):''].join('');
+let store=null,ready=false,verdicts=new Map();
+const drafts={},busy=new Set(),failures=new Map();
+const cardOf=id=>board.querySelector(`[data-item="${id}"]`);
+const current=item=>{const v=verdicts.get(item.id);return v&&v.text===item.text?v:null};
+const markNewLines=(el,old)=>{const known=old&&new Set(old.split('\n').map(l=>l.trim()));for(const l of el.querySelectorAll('[data-line]'))l.classList.toggle('new',!!known&&!known.has(l.dataset.line))};
+const said=item=>{const v=verdicts.get(item.id);
+  if(failures.has(item.id))return failures.get(item.id);
+  if(!v)return '';
+  const answer=item.labels[v.verdict]+(v.note?': '+v.note:'');
+  return v.text===item.text?(v.note?v.note:''):`Changed since you answered "${answer}". Please answer again.`};
+const paint=id=>{const item=items.get(id),el=cardOf(id),now=current(item),old=verdicts.get(id),draft=drafts[id];
+  el.classList.toggle('done',!!now);
+  for(const b of el.querySelectorAll('[data-v]')){b.setAttribute('aria-pressed',String(now?.verdict===b.dataset.v));b.disabled=!ready||busy.has(id)}
+  const note=el.querySelector('.said');note.textContent=said(item);note.classList.toggle('bad',failures.has(id));
+  markNewLines(el,old&&!now?old.text:null);
+  const form=el.querySelector('form'),box=form.querySelector('textarea');form.hidden=!draft;
+  if(draft){form.querySelector('label').textContent=draft.verdict==='deny'?'Why not? (optional)':item.labels===QUESTION?'Your answer':'What should change?';if(box.value!==draft.note)box.value=draft.note;form.querySelector('[type=submit]').disabled=busy.has(id)}
+  paintTotals()};
+const waitingIn=file=>[...items.values()].filter(i=>i.group===file&&!verdicts.has(i.id));
+const paintTotals=()=>{const all=[...items.values()],n=all.filter(current).length;
+  if(ready)document.getElementById('progress').textContent=n===all.length?'All answered. Tell Claude you are done.':`${n} of ${all.length} answered`;
+  for(const b of board.querySelectorAll('[data-all]')){const k=waitingIn(b.dataset.all).length;b.hidden=!k;b.disabled=!ready||busy.size>0;b.title=`Accept all ${k} unanswered`;b.setAttribute("aria-label",b.title);b.querySelector("span").textContent=k}};
+const reason=e=>({invalid_argument:"This account can't save answers here.",quota_exceeded:'Storage for this page is full.',revoked:'This page lost its connection. Reload it.'})[e?.code]||'Check your connection and try again.';
+const write=async(id,change)=>{if(!ready||busy.has(id))return false;busy.add(id);failures.delete(id);paint(id);
+  try{try{await change()}catch(e){if(e?.code!=='unavailable')throw e;await new Promise(r=>setTimeout(r,400+Math.random()*600));await change()}return true}
+  catch(e){failures.set(id,'Not saved. '+reason(e));return false}
+  finally{busy.delete(id);paint(id)}};
+const answer=async(id,verdict,note='')=>{const item=items.get(id),body={requirement:item.name,file:item.group,verdict,note,text:item.text,at:new Date().toISOString()};
+  const saved=await write(id,()=>store.doc('verdicts/'+id).set(body));if(saved){verdicts.set(id,body);delete drafts[id];paint(id)}return saved};
+const clear=async id=>{if(await write(id,()=>store.doc('verdicts/'+id).delete())){verdicts.delete(id);paint(id)}};
+const acceptAll=async file=>{for(const item of waitingIn(file))if(!await answer(item.id,'accept'))break};
+const choose=(id,verdict)=>{const now=current(items.get(id));
+  if(verdict==='accept')return now?.verdict==='accept'?clear(id):answer(id,'accept');
+  drafts[id]={verdict,note:drafts[id]?.note??now?.note??''};paint(id);cardOf(id).querySelector('textarea').focus()};
+const connect=async()=>{const status=document.getElementById('progress');
+  status.textContent='Loading your answers';
+  store=await (window.claude?.use?.('db')??null);
+  if(!store){status.textContent="Answers can't be saved in this view. Open the page on claude.ai, signed in.";return}
+  const slow=setTimeout(()=>{status.textContent="Your saved answers can't be reached yet."},10000);
+  store.collection('verdicts').onSnapshot(snap=>{
+    if(snap.metadata.fromCache)return;
+    clearTimeout(slow);ready=true;verdicts=new Map(snap.docs.map(d=>[d.id,d.data()]));for(const id of items.keys())paint(id)},
+    e=>{clearTimeout(slow);ready=false;for(const id of items.keys())paint(id);status.textContent='Answers are not saving. '+reason(e)})};
+const listen=()=>{
+  board.addEventListener('click',e=>{const id=e.target.closest('[data-item]')?.dataset.item,b=e.target.closest('button');if(!b)return;
+    if(b.dataset.all)acceptAll(b.dataset.all);else if(b.dataset.v)choose(id,b.dataset.v);else if('cancel' in b.dataset){delete drafts[id];paint(id)}});
+  board.addEventListener('input',e=>{const id=e.target.closest('[data-item]')?.dataset.item;if(!drafts[id])return;drafts[id].note=e.target.value;if(failures.delete(id))paint(id)});
+  board.addEventListener('submit',e=>{e.preventDefault();const id=e.target.closest('[data-item]').dataset.item,{verdict,note}=drafts[id];
+    if(verdict==='changes'&&!note.trim()){failures.set(id,'Write what you want first.');paint(id);return}
+    answer(id,verdict,note.trim())});
+  const hide=document.getElementById('hide');hide.addEventListener('click',()=>{const on=board.classList.toggle('hide-answered');hide.setAttribute('aria-pressed',String(on))})};
+const board=document.getElementById('board'),main=document.querySelector('main');let size=innerWidth>=1500?'fit':'0.8';
+try{size=localStorage.getItem('board-size')||size}catch{}
+const resize=()=>{board.style.zoom=1;board.style.height='auto';const scale=size==='fit'?Math.min(1,main.clientWidth/board.offsetWidth):+size;
+  board.style.zoom=scale;board.style.height=main.clientHeight/scale+'px';
+  for(const b of document.querySelectorAll('[data-size]'))b.setAttribute('aria-pressed',b.dataset.size===size)};
+document.querySelector('.sizes').addEventListener('click',e=>{const b=e.target.closest('[data-size]');if(!b)return;size=b.dataset.size;try{localStorage.setItem('board-size',size)}catch{}resize()});
+addEventListener('resize',resize);
+window.claude?.hot?.snapshot?.(()=>({drafts}));
+const start=kept=>fetch('specs.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(d=>{
+  document.getElementById('title').textContent=d.title;document.getElementById('count').textContent=`${d.total} requirements, read ${d.read}`;
+  board.innerHTML=columns(d);resize();
+  for(const [id,draft] of Object.entries(kept?.drafts??{}))if(items.has(id))drafts[id]=draft;
+  for(const id of items.keys())paint(id);
+  listen();connect();
+}).catch(e=>{document.getElementById('count').textContent=`The specs could not be loaded (${e.message}). Reload the page.`});
+if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data);
+}
+</script></body></html>

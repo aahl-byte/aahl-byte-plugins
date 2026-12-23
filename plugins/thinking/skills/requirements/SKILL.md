@@ -7,6 +7,8 @@ description: Load before writing or reviewing requirements, acceptance criteria,
 
 Write requirements as Gherkin-style scenarios. Every `Then` must be an outcome that someone who has never seen the code can check by using the system. The rules below go beyond common Gherkin practice; follow each one.
 
+When the requirements are ready for the user to read, load `requirements-board` and show them there. It is the default place to review and refine them.
+
 ## Ownership
 
 Decide which thing owns each property before writing any step. Every scenario inherits that model, so one wrong owner makes every scenario built on it wrong, while each still reads as plausible.
@@ -36,7 +38,7 @@ Decide which thing owns each property before writing any step. Every scenario in
 
 ## The glossary
 
-- **Put a glossary at the top of the requirements.** Every feature relies on it.
+- **Put a glossary at the top of the requirements.** Every feature relies on it. For a folder of `.feature` files, that is the `legend` in `board.yaml`.
 - **List every prefix in it with what it names.** "acct: a bank account".
 - **Define in it every verb a reader could misread.** "close: an account stops taking transactions but keeps its history".
 
