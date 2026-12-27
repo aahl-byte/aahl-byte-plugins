@@ -82,7 +82,7 @@ class BoardTest(unittest.TestCase):
         self.assertTrue(close["text"].endswith("| acct:savings |"))
 
     def test_scenarios_and_files_left_out_of_board_yaml_still_show_with_a_warning(self):
-        self.write("cards/cards.feature", "Feature: Cards\n  Scenario: Add a card\n    Given a")
+        self.write("cards/cards.feature", "Feature: Cards\n  Scenario: Add a card\n    Then a")
         self.write("board.yaml", "categories:\n- name: Money\n  features:\n  - file: accounts.feature\n    use_cases:\n      Spend: [Withdraw money]\n")
         data, warnings = self.read()
         self.assertEqual(["Money", "Not placed yet"], [c["name"] for c in data["categories"]])
@@ -106,6 +106,118 @@ class BoardTest(unittest.TestCase):
         self.assertIn("waiting again: 1\n  Accounts > Close an account (was deny): why", printed)
         self.assertIn("No answer yet: 2", printed)
         self.assertIn("renamed or removed: 1\n  R (was accept): why", printed)
+
+
+MOVE_MONEY = """Feature: Transfers
+  Background:
+    Given bank:main is open
+
+  Scenario: Move money
+    Given cust:ana holds exactly these accounts:
+      | account      | bal      |
+      | acct:savings | bal:$100 |
+      | acct:bills   | bal:$25  |
+    And cust:ben holds exactly these accounts:
+      | account  | bal     |
+      | acct:ben | bal:$10 |
+    When cust:ana moves amt:$40 from acct:savings to acct:bills
+    Then cust:ana holds exactly these accounts:
+      | account      | bal     |
+      | acct:savings | bal:$60 |
+      | acct:bills   | bal:$65 |
+    And cust:ben still holds exactly these accounts:
+      | account | bal |
+      | acct:ben | bal:$10 |
+    And page:transfer shows msg:"They sent it: ref:9 is still on its way"
+    But bank:main still is open
+
+  Scenario Outline: Refuse a transfer
+    Given acct:savings has bal:<start>
+    When cust:ana moves <amount> from acct:savings to acct:bills
+    Then page:transfer shows "<reason>"
+    And acct:savings still has bal:<start>
+
+    Examples:
+      | start    | amount   | reason           |
+      | bal:$100 | amt:$140 | Not enough money |
+"""
+PREFIXES = ["cust:", "acct:", "bal:", "amt:", "page:", "msg:", "bank:<bank> is open"]
+
+
+class FaultTest(unittest.TestCase):
+    def faults(self, text, terms=()):
+        return board.find_faults([board.parse_feature(text, "a.feature")], [{"term": t, "means": "m"} for t in terms])
+
+    def faults_in_steps(self, *steps):
+        return self.faults("Feature: A\n  Scenario: S\n" + "\n".join(f"    {step}" for step in steps))
+
+    def assert_one_fault(self, expected, faults):
+        self.assertEqual(1, len(faults), faults)
+        self.assertRegex(faults[0], expected)
+
+    def test_sound_scenarios_have_no_faults(self):
+        self.assertEqual([], self.faults(MOVE_MONEY, PREFIXES))
+
+    def test_a_scenario_needs_a_then_that_is_a_change(self):
+        self.assert_one_fault("'S' .*no Then", self.faults_in_steps("Given door b", "When c", "Then door still b"))
+        self.assert_one_fault("'S' .*no Then", self.faults_in_steps("Given door b", "When c"))
+
+    def test_a_still_line_repeats_a_given(self):
+        self.assert_one_fault("'door still c'", self.faults_in_steps("Given door b", "When x", "Then y", "And door still c"))
+
+    def test_a_still_line_repeats_the_table_of_its_given(self):
+        self.assert_one_fault("'ben still has:'", self.faults(MOVE_MONEY.replace("cust:ben still holds exactly these accounts", "ben still has").replace(
+            "cust:ben holds exactly these accounts", "ben has").replace("| acct:ben | bal:$10 |\n    And", "| acct:ben | bal:$11 |\n    And")))
+
+    def test_a_still_line_can_repeat_the_background_of_its_own_rule_only(self):
+        text = """Feature: A
+  Rule: One
+    Background:
+      Given door b
+    Scenario: S
+      When x
+      Then y
+      And door still b
+  Rule: Two
+    Scenario: Other
+      When x
+      Then y
+      And door still b
+"""
+        self.assert_one_fault("'Other'", self.faults(text))
+
+    def test_still_as_a_name_or_an_adjective_is_not_a_still_line(self):
+        self.assertEqual([], self.faults_in_steps("When x", "Then page:a shows image:still", "And page:a shows a still picture"))
+
+    def test_a_then_that_repeats_a_given_needs_still(self):
+        self.assert_one_fault("'door b' .*still", self.faults_in_steps("Given door b", "When x", "Then y", "And door b"))
+
+    def test_a_scenario_has_one_when(self):
+        self.assert_one_fault("2 When steps", self.faults_in_steps("When x", "And y", "Then z"))
+
+    def test_steps_have_no_pronouns(self):
+        self.assert_one_fault("'its' .*'a has its b'", self.faults_in_steps("When x", "Then a has its b", "And c has its d"))
+        self.assertEqual([], self.faults_in_steps("When x opens team:it", 'Then a shows "it"', "And a has <their name> and an it-list"))
+        self.assertEqual([], self.faults_in_steps("When x", "Then a reads", '"""', "Given it is theirs", '"""'))
+
+    def test_each_prefix_missing_from_the_legend_is_named_once(self):
+        faults = self.faults(MOVE_MONEY, [t for t in PREFIXES if t not in ("amt:", "acct:")])
+        self.assertEqual(2, len(faults), faults)
+        self.assertRegex(faults[0], "'Move money' uses 'acct:'")
+
+    def test_web_addresses_and_boards_without_terms_need_no_prefix(self):
+        steps = "Feature: A\n  Scenario: S\n    When cust:ana opens https://a.b/c:d\n    Then x\n"
+        self.assertEqual([], self.faults(steps))
+        self.assertEqual([], self.faults(steps, ["cust:"]))
+
+    def test_building_a_board_prints_the_faults(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            (folder / "a.feature").write_text("Feature: A\n  Scenario: S\n    When x\n")
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                self.assertEqual(1, board.build(folder, folder / "out"))
+            self.assertIn("warning: a.feature: 'S' has no Then", printed.getvalue())
 
 
 if __name__ == "__main__":

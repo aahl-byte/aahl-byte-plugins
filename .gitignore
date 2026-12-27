@@ -5,3 +5,4 @@ tmp
 TODO.yaml
 .TODO
 .scratch/
+__pycache__/

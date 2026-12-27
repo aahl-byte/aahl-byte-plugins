@@ -18,11 +18,12 @@ try:
 except ImportError:
     sys.exit("board.py needs PyYAML: python3 -m pip install pyyaml")
 
+from spec_faults import DOC_STRING, find_faults
+
 PAGE = Path(__file__).resolve().parent.parent / "assets" / "board.html"
 OWNER_TIME = ZoneInfo("America/Boise")
 KEYWORD = re.compile(r"^\s*(Feature|Background|Rule|Scenario Outline|Scenario Template|Scenario|Example):\s*(.*?)\s*$")
 SCENARIO_WORDS = {"Scenario", "Scenario Outline", "Scenario Template", "Example"}
-DOC_STRING = re.compile(r'^\s*("""|```)')
 QUESTION = re.compile(r"^QUESTION (\d+)\.\s*")
 LONGEST_SLUG = 120
 UNGROUPED = "Not grouped yet"
@@ -147,18 +148,21 @@ def answerable(board: dict) -> dict[str, dict]:
     return by_id
 
 
-def read_board(folder: Path) -> tuple[dict, list[str]]:
-    files = sorted(folder.rglob("*.feature"))
+def read_features(folder: Path) -> dict[str, dict]:
+    files = {path.relative_to(folder).as_posix(): path for path in sorted(folder.rglob("*.feature"))}
     if not files:
         raise SpecError(f"{folder}: no .feature files")
-    features = {}
-    for path in files:
-        file = path.relative_to(folder).as_posix()
-        features[file] = parse_feature(path.read_text(encoding="utf-8"), file)
+    return {file: parse_feature(path.read_text(encoding="utf-8"), file) for file, path in files.items()}
+
+
+def read_board(folder: Path) -> tuple[dict, list[str]]:
+    features = read_features(folder)
 
     config_file = folder / "board.yaml"
     config = (yaml.safe_load(config_file.read_text(encoding="utf-8")) or {}) if config_file.exists() else {}
-    warnings, placed, categories = [], set(), []
+    legend = config.get("legend") or {}
+    warnings = find_faults(list(features.values()), legend.get("terms") or [])
+    placed, categories = set(), []
     for category in config.get("categories") or categories_from_folders(features):
         shown = []
         for entry in category["features"]:
@@ -176,7 +180,6 @@ def read_board(folder: Path) -> tuple[dict, list[str]]:
         categories.append({"name": "Not placed yet", "features": [features[f] for f in unplaced]})
         warnings += [f"{f} is in no category of board.yaml" for f in unplaced]
 
-    legend = config.get("legend") or {}
     now = dt.datetime.now(OWNER_TIME)
     board = {
         "title": config.get("title") or f"{folder.resolve().name.replace('-', ' ').capitalize()} requirements",

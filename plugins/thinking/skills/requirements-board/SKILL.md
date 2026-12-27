@@ -50,7 +50,9 @@ categories:
 python3 <this skill's folder>/scripts/board.py build <spec folder> --out <build folder>
 ```
 
-It writes `index.html` and `specs.json`. Use a build folder git ignores. It exits 1 with warnings when `board.yaml` and the files disagree: everything still shows, but fix them before publishing. It exits 2 when nothing could be built.
+It writes `index.html` and `specs.json`. Use a build folder git ignores. It exits 1 with warnings when `board.yaml` and the files disagree, or a scenario breaks a rule of `thinking:requirements` that a script can check: everything still shows, but fix them before publishing. It exits 2 when nothing could be built.
+
+The scenario warnings name a scenario with no `Then` that is a change, a `still` line that repeats no Given, a Given repeated in a `Then` without `still`, several Whens, a pronoun, or a prefix missing from `terms`. They can't tell whether a scenario is right, so a quiet build still needs that skill's self-check.
 
 **First publish:**
 

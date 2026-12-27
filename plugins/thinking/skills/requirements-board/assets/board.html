@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{title}}</title>
 <meta name="claude:search" content="{{title}}: a requirements board. Every category is a column on one screen, split into domains and use cases, beside columns for milestones, vocabulary and decisions. Each requirement is a card with its full, coloured Given/When/Then and small accept, deny and request-changes icons beside its title. The owner's answers and notes are saved. Also called a spec board, kanban of requirements or acceptance criteria page.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=Barlow+Condensed:wght@500;700&family=JetBrains+Mono:wght@400;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#dcdcda,#1a1a1a);--col:light-dark(#ebebe9,#242424);--card:light-dark(#fff,#2f2f2f);--ink:light-dark(#1c1c1c,#ededed);--sub:light-dark(#595959,#adadad);--ln:light-dark(#c3c3c0,#424242);
 --key:light-dark(#0b62a8,#7cc4ff);--noun:light-dark(#8a4b00,#f0bd79);--type:light-dark(#77706a,#a2978c);--str:light-dark(#2e6b34,#9fd3a2);--num:light-dark(#8b2f63,#eaa0c8)}
@@ -27,7 +27,9 @@ a{color:var(--key)}.col>a{display:inline-block;margin:2px;font-weight:600}
 .gk{font:12.5px/1.5 "JetBrains Mono",ui-monospace,monospace;overflow-wrap:break-word}
 .gk div{padding-left:6ch;text-indent:-6ch}.gk .and{color:inherit}
 .k{color:var(--key);font-weight:700}.and .k{font-weight:400}.t{color:var(--type)}.n{color:var(--noun)}.s{color:var(--str)}.d{color:var(--num)}
-.gk pre{margin:4px 0 0;font:inherit;overflow-x:auto}
+.gk table{width:100%;margin:5px 0 7px;border-collapse:collapse;font:500 14px/1.35 "Barlow Condensed","Arial Narrow",sans-serif}
+.gk :is(th,td){padding:3px 7px 3px 0;text-align:left;vertical-align:top;border-bottom:1px solid var(--ln)}.gk :is(th,td):last-child{padding-right:0}.gk th{font-weight:700;border-bottom-color:var(--sub)}
+.gk table .n{white-space:nowrap}.gk table.compact{font-size:13px}.gk .compact :is(th,td){padding-right:5px}.gk .break-after-type .t::after{content:"\200b"}.gk .break-at-hyphens .n{white-space:normal}.gk .break-anywhere{overflow-wrap:anywhere}
 dl{margin:6px 2px}dt{font:700 13px "JetBrains Mono",monospace;margin-top:9px;color:var(--noun)}dl.v dt{color:var(--key)}dd{margin:0;font-size:14px}
 .top{display:flex;align-items:flex-start;gap:8px;margin-bottom:6px}.top>:first-child{flex:1;margin:0}.top h3{margin:0}
 .acts{display:flex;flex:none;gap:3px}.icon{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:24px;height:24px;min-height:0;padding:0 4px;border-radius:5px;background:none;border-color:transparent;color:var(--sub);font-size:12px}
@@ -51,10 +53,16 @@ const TOKEN=/("[^"]*")|\b([a-z]+:)([A-Za-z0-9_\-/]+(?:\.[A-Za-z0-9]+)*|(?="))|(<
 const colour=text=>{let out='',at=0;for(const m of text.matchAll(TOKEN)){out+=esc(text.slice(at,m.index));
   out+=m[1]?`<span class="s">${esc(m[1])}</span>`:m[2]?`<span class="t">${esc(m[2])}</span><span class="n">${esc(m[3])}</span>`:m[4]?`<span class="s">${esc(m[4])}</span>`:`<span class="d">${esc(m[5])}</span>`;
   at=m.index+m[0].length}return out+esc(text.slice(at))};
-const gherkin=text=>text.split('\n').slice(1).map(l=>l.trim()).filter(Boolean).map(l=>{
+const cellsOf=row=>row.replace(/^\||\|$/g,'').split(/(?<!\\)\|/).map(c=>c.trim().replaceAll('\\|','|').replace(/,(?=[^\s\d])/g,',\u200b'));
+const tableRow=tag=>row=>`<tr data-line="${esc(row)}">${cellsOf(row).map(c=>`<${tag}>${colour(c)}</${tag}>`).join('')}</tr>`;
+const table=([head,...rows])=>`<table><thead>${tableRow('th')(head)}</thead><tbody>${rows.map(tableRow('td')).join('')}</tbody></table>`;
+const isRow=line=>line.startsWith('|');
+const withTablesGrouped=lines=>lines.reduce((blocks,line)=>{const last=blocks.at(-1);if(isRow(line)&&Array.isArray(last))last.push(line);else blocks.push(isRow(line)?[line]:line);return blocks},[]);
+const gherkin=text=>withTablesGrouped(text.split('\n').slice(1).map(l=>l.trim()).filter(Boolean)).map(l=>{
+  if(Array.isArray(l))return table(l);
   const m=l.match(/^(Given|When|Then|And|But) (.*)$/);
   if(m)return `<div data-line="${esc(l)}" class="${/And|But/.test(m[1])?'and':''}"><span class="k">${m[1].padEnd(5).replace(/ /g,'&nbsp;')}</span>&nbsp;${colour(m[2])}</div>`;
-  return l.startsWith('|')?`<pre data-line="${esc(l)}">${colour(l)}</pre>`:/^(Examples|Scenarios):/.test(l)?`<div data-line="${esc(l)}"><span class="k">${esc(l)}</span></div>`:`<div data-line="${esc(l)}">${colour(l)}</div>`}).join('');
+  return /^(Examples|Scenarios):/.test(l)?`<div data-line="${esc(l)}"><span class="k">${esc(l)}</span></div>`:`<div data-line="${esc(l)}">${colour(l)}</div>`}).join('');
 const column=(name,note,body)=>`<section class="col" tabindex="0" aria-label="${esc(name)}"><h2>${esc(name)}<small>${esc(note)}</small></h2>${body}</section>`;
 const items=new Map();
 const REQUIREMENT={accept:'Accept',deny:'Deny',changes:'Request changes'},QUESTION={accept:'Use the suggestion',changes:'Different answer'},DECISION={accept:'Accept',changes:'Request changes'};
@@ -128,6 +136,9 @@ const listen=()=>{
   const hide=document.getElementById('hide');hide.addEventListener('click',()=>{const on=board.classList.toggle('hide-answered');hide.setAttribute('aria-pressed',String(on))})};
 const board=document.getElementById('board'),main=document.querySelector('main');let size=innerWidth>=1500?'fit':'0.8';
 try{size=localStorage.getItem('board-size')||size}catch{}
+const SQUEEZES=['compact','break-after-type','break-at-hyphens','break-anywhere'];
+const tooWide=table=>table.offsetWidth>table.parentElement.clientWidth;
+const fitTables=()=>{for(const t of board.querySelectorAll('.gk table')){t.className='';for(const squeeze of SQUEEZES)if(tooWide(t))t.classList.add(squeeze)}};
 const resize=()=>{board.style.zoom=1;board.style.height='auto';const scale=size==='fit'?Math.min(1,main.clientWidth/board.offsetWidth):+size;
   board.style.zoom=scale;board.style.height=main.clientHeight/scale+'px';
   for(const b of document.querySelectorAll('[data-size]'))b.setAttribute('aria-pressed',b.dataset.size===size)};
@@ -136,7 +147,7 @@ addEventListener('resize',resize);
 window.claude?.hot?.snapshot?.(()=>({drafts}));
 const start=kept=>fetch('specs.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(d=>{
   document.getElementById('title').textContent=d.title;document.getElementById('count').textContent=`${d.total} requirements, read ${d.read}`;
-  board.innerHTML=columns(d);resize();
+  board.innerHTML=columns(d);fitTables();document.fonts.ready.then(fitTables);resize();
   for(const [id,draft] of Object.entries(kept?.drafts??{}))if(items.has(id))drafts[id]=draft;
   for(const id of items.keys())paint(id);
   listen();connect();
