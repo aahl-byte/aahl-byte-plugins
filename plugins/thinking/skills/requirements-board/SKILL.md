@@ -41,7 +41,7 @@ categories:
 
 - **Every part is optional.** A part left out has no column. Without `categories`, each subfolder is one; without `use_cases`, the file's `Rule` titles group its scenarios.
 - **Name categories by domain and use cases by what the user is trying to do.** Order both so that a thing appears before whatever depends on it.
-- **Put every prefix and every easily misread verb in the legend.** It is the glossary `thinking:requirements` asks for.
+- **Put every prefix, every easily misread verb and every Given/Then sentence in the legend.** It is the glossary `thinking:requirements` asks for. Sentences go under `terms`, after the prefixes: `{term: 'cut:<cut> plays <shots>', means: every shot seen when the cut is played, in order}`.
 - **Write an open question as `QUESTION <n>.` with a suggestion in it.** Its tick means "use the suggestion". Any other entry is a decision you made for the user, which they can accept or change.
 
 ## 2. Build and publish
@@ -85,6 +85,6 @@ After revising, rebuild, republish, and tell the user in one line which cards ne
 ## Self-check
 
 - Did the build finish with no warnings?
-- Is every prefix and easily misread verb in the legend?
+- Is every prefix, easily misread verb and Given/Then sentence in the legend?
 - Did you publish to the board's existing artifact?
 - Is everything you are about to build in the Accepted list?
