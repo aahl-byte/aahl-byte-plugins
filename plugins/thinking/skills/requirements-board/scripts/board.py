@@ -161,7 +161,8 @@ def read_board(folder: Path) -> tuple[dict, list[str]]:
     config_file = folder / "board.yaml"
     config = (yaml.safe_load(config_file.read_text(encoding="utf-8")) or {}) if config_file.exists() else {}
     legend = config.get("legend") or {}
-    warnings = find_faults(list(features.values()), legend.get("terms") or [])
+    warnings = find_faults(list(features.values()), legend.get("terms") or [], legend.get("modes") or [],
+                           legend.get("verbs") or [])
     placed, categories = set(), []
     for category in config.get("categories") or categories_from_folders(features):
         shown = []
@@ -186,7 +187,7 @@ def read_board(folder: Path) -> tuple[dict, list[str]]:
         "read": f"{now:%b} {now.day}, {now.year}, {now:%-I:%M %p %Z}",
         "total": sum(len(scenarios_of(f)) for f in features.values()),
         "milestones": config.get("milestones") or [],
-        "legend": {"terms": legend.get("terms") or [], "verbs": legend.get("verbs") or []},
+        "legend": {part: legend.get(part) or [] for part in ("modes", "terms", "verbs")},
         "categories": categories,
         "decisions": [read_decision(d) for d in config.get("decisions") or []],
     }

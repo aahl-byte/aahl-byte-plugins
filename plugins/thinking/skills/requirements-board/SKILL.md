@@ -14,34 +14,43 @@ The page and its generator are finished. Publish what `board.py` writes, and lea
 A folder of `.feature` files is enough to build from. Add a `board.yaml` beside them to give the user the columns that make a board readable:
 
 ```yaml
-title: Movie editor, phase 1
+title: Online bank, phase 1
 milestones:                       # in build order
-- can: export the rough cut as a video file to send to someone   # shown as "You can export…"
+- can: move money between your own accounts   # shown as "You can move…"
   stage: phase 1
   importance: essential
   status: planned
 legend:
+  modes:
+  - {mode: no mode, means: 'these are there, and others may be too'}
+  - {mode: '{only}', means: 'these and no others of the same kinds, in any order'}
+  - {mode: '{ordered}', means: 'exactly these, in this order'}
+  - {mode: '{none}', means: none of these are there}
   terms:
-  - {term: 'cut:', means: one version of the whole film}
+  - {term: What a test starts with, means: nothing except what its Givens make}
+  - {term: 'acct:', means: a bank account}
   verbs:
-  - {verb: fork, means: copy a cut so the copy can change on its own}
+  - {verb: has, means: read what is saved}
+  - {verb: shows, means: 'read the screen, within 2 s'}
+  - {verb: closes, means: 'an account stops taking transactions but keeps its history'}
 decisions:
-- text: 'QUESTION 1. What size is the exported film? Suggested: 1080p.'
-  why: your recordings are 4K, but most AI takes will be smaller
-- text: Every change saves by itself.
-  why: undo covers mistakes
+- text: 'QUESTION 1. How far back does the history go? Suggested: 7 years.'
+  why: people look up old payments at tax time
+- text: A closed account can't be opened again.
+  why: opening a new one takes a minute
 categories:
-- name: Cutting
+- name: Accounts
   features:
-  - file: cutting.feature
+  - file: accounts.feature
     use_cases:
-      Build the order: [Create a cut, Place a shot in a cut]
-      Keep work safe: [Undo a change]
+      Start and stop: [Open an account, Close an account]
+      Use the money: [Move money between accounts]
 ```
 
 - **Every part is optional.** A part left out has no column. Without `categories`, each subfolder is one; without `use_cases`, the file's `Rule` titles group its scenarios.
 - **Name categories by domain and use cases by what the user is trying to do.** Order both so that a thing appears before whatever depends on it.
-- **Put every prefix, every easily misread verb and every Given/Then sentence in the legend.** It is the glossary `thinking:requirements` asks for. Sentences go under `terms`, after the prefixes: `{term: 'cut:<cut> plays <shots>', means: every shot seen when the cut is played, in order}`.
+- **Put every mode, prefix and verb in the legend.** It is the glossary `thinking:requirements` asks for. List only the modes this project uses, and add its own beside them.
+- **Listing `modes` turns on the checks for `thing verb{mode} [list]` steps.** A board without them keeps the older checks, which want `still` on a Then that repeats a Given. Convert the `.feature` files and add `modes` together. Reworded cards ask the user again, so say so before converting a board with answers.
 - **Write an open question as `QUESTION <n>.` with a suggestion in it.** Its tick means "use the suggestion". Any other entry is a decision you made for the user, which they can accept or change.
 
 ## 2. Build and publish
@@ -52,7 +61,15 @@ python3 <this skill's folder>/scripts/board.py build <spec folder> --out <build 
 
 It writes `index.html` and `specs.json`. Use a build folder git ignores. It exits 1 with warnings when `board.yaml` and the files disagree, or a scenario breaks a rule of `thinking:requirements` that a script can check: everything still shows, but fix them before publishing. It exits 2 when nothing could be built.
 
-The scenario warnings name a scenario with no `Then` that is a change, a `still` line that repeats no Given, a Given repeated in a `Then` without `still`, several Whens, a pronoun, or a prefix missing from `terms`. They can't tell whether a scenario is right, so a quiet build still needs that skill's self-check.
+The scenario warnings name:
+
+- a scenario with no `Then` that is a change, or with several Whens
+- a page that a `Then` reads with `shows` before a Given or When `opens` it, and the same for any other type the spec opens
+- "exactly" or a pronoun in a step
+- a mode, verb or prefix missing from the legend
+- a word used as both a type and a verb
+
+They can't tell whether a scenario is right, so a quiet build still needs that skill's self-check.
 
 **First publish:**
 
@@ -87,6 +104,6 @@ After revising, rebuild, republish, and tell the user in one line which cards ne
 ## Self-check
 
 - Did the build finish with no warnings?
-- Is every prefix, easily misread verb and Given/Then sentence in the legend?
+- Is every mode, prefix and verb in the legend?
 - Did you publish to the board's existing artifact?
 - Is everything you are about to build in the Accepted list?

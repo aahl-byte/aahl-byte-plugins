@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=Barlow+Condensed:wght@500;700&family=JetBrains+Mono:wght@400;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#dcdcda,#1a1a1a);--col:light-dark(#ebebe9,#242424);--card:light-dark(#fff,#2f2f2f);--ink:light-dark(#1c1c1c,#ededed);--sub:light-dark(#595959,#adadad);--ln:light-dark(#c3c3c0,#424242);
---key:light-dark(#0b62a8,#7cc4ff);--noun:light-dark(#8a4b00,#f0bd79);--type:light-dark(#77706a,#a2978c);--str:light-dark(#2e6b34,#9fd3a2);--num:light-dark(#8b2f63,#eaa0c8)}
+--key:light-dark(#0b62a8,#7cc4ff);--noun:light-dark(#8a4b00,#f0bd79);--type:light-dark(#77706a,#a2978c);--str:light-dark(#2e6b34,#9fd3a2);--num:light-dark(#8b2f63,#eaa0c8);--mode:light-dark(#6a35b5,#c9a8ff)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.4 Barlow,"Segoe UI",sans-serif;overflow:hidden}
@@ -26,11 +26,11 @@ a{color:var(--key)}.col>a{display:inline-block;margin:2px;font-weight:600}
 .ask{outline:2px solid var(--key)}
 .gk{font:12.5px/1.5 "JetBrains Mono",ui-monospace,monospace;overflow-wrap:break-word}
 .gk div{padding-left:6ch;text-indent:-6ch}.gk .and{color:inherit}
-.k{color:var(--key);font-weight:700}.and .k{font-weight:400}.t{color:var(--type)}.n{color:var(--noun)}.s{color:var(--str)}.d{color:var(--num)}
+.k{color:var(--key);font-weight:700}.and .k{font-weight:400}.t{color:var(--type)}.n{color:var(--noun)}.s{color:var(--str)}.d{color:var(--num)}.m{color:var(--mode);font-weight:700}.b{color:var(--mode)}
 .gk table{width:100%;margin:5px 0 7px;border-collapse:collapse;font:500 14px/1.35 "Barlow Condensed","Arial Narrow",sans-serif}
 .gk :is(th,td){padding:3px 7px 3px 0;text-align:left;vertical-align:top;border-bottom:1px solid var(--ln)}.gk :is(th,td):last-child{padding-right:0}.gk th{font-weight:700;border-bottom-color:var(--sub)}
 .gk table .n{white-space:nowrap}.gk table.compact{font-size:13px}.gk .compact :is(th,td){padding-right:5px}.gk .break-after-type .t::after{content:"\200b"}.gk .break-at-hyphens .n{white-space:normal}.gk .break-anywhere{overflow-wrap:anywhere}
-dl{margin:6px 2px}dt{font:700 13px "JetBrains Mono",monospace;margin-top:9px;color:var(--noun)}dl.v dt{color:var(--key)}dd{margin:0;font-size:14px}
+dl{margin:6px 2px}dt{font:700 13px "JetBrains Mono",monospace;margin-top:9px;color:var(--noun)}dl.v dt{color:var(--key)}dl.mode dt{color:var(--mode)}dd{margin:0;font-size:14px}
 .top{display:flex;align-items:flex-start;gap:8px;margin-bottom:6px}.top>:first-child{flex:1;margin:0}.top h3{margin:0}
 .acts{display:flex;flex:none;gap:3px}.icon{display:inline-flex;align-items:center;justify-content:center;gap:3px;min-width:24px;height:24px;min-height:0;padding:0 4px;border-radius:5px;background:none;border-color:transparent;color:var(--sub);font-size:12px}
 .icon svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
@@ -54,9 +54,9 @@ dialog::backdrop{background:rgb(0 0 0/.55)}.pop-top{display:flex;align-items:cen
 <script>
 {
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const TOKEN=/("[^"]*")|\b([a-z]+:)([A-Za-z0-9_\-/]+(?:\.[A-Za-z0-9]+)*|(?="))|(<[a-z ]+>)|(\b\d+(?:\.\d+)?\s?(?:s\b|K\b)?)/g;
+const TOKEN=/("[^"]*")|(?<![\w:-])([a-z][a-z0-9-]*:)([^\s,"\[\]<]+(?:,\d[^\s,\[\]]*)*|(?=["<]))|(<[a-z ]+>)|(\{[a-z-]+\})|([\[\]])|(\b\d+(?:\.\d+)?\s?(?:s\b|K\b)?)/g;
 const colour=text=>{let out='',at=0;for(const m of text.matchAll(TOKEN)){out+=esc(text.slice(at,m.index));
-  out+=m[1]?`<span class="s">${esc(m[1])}</span>`:m[2]?`<span class="t">${esc(m[2])}</span><span class="n">${esc(m[3])}</span>`:m[4]?`<span class="s">${esc(m[4])}</span>`:`<span class="d">${esc(m[5])}</span>`;
+  out+=m[1]?`<span class="s">${esc(m[1])}</span>`:m[2]?`<span class="t">${esc(m[2])}</span><span class="n">${esc(m[3])}</span>`:m[4]?`<span class="s">${esc(m[4])}</span>`:m[5]?`<span class="m">${esc(m[5])}</span>`:m[6]?`<span class="b">${esc(m[6])}</span>`:`<span class="d">${esc(m[7])}</span>`;
   at=m.index+m[0].length}return out+esc(text.slice(at))};
 const cellsOf=row=>row.replace(/^\||\|$/g,'').split(/(?<!\\)\|/).map(c=>c.trim().replaceAll('\\|','|').replace(/,(?=[^\s\d])/g,',\u200b'));
 const tableRow=tag=>row=>`<tr data-line="${esc(row)}">${cellsOf(row).map(c=>`<${tag}>${colour(c)}</${tag}>`).join('')}</tr>`;
@@ -84,10 +84,10 @@ const feature=f=>`<div class="top domain"><h3>${esc(f.title)}</h3><button class=
 const category=c=>column(c.name,`${c.features.flatMap(f=>f.groups.flatMap(g=>g.scenarios)).length} requirements`,c.features.map(feature).join(''));
 const milestones=d=>column('Milestones','in build order',d.milestones.map(m=>`<article class="card"><p class="main">You can ${esc(m.can)}</p><p>${esc([m.stage,m.importance,m.status].filter(Boolean).join(', '))}</p></article>`).join(''));
 const defined=(title,cls,rows)=>rows.length?`<h3>${title}</h3><dl class="${cls}">${rows.map(([word,means])=>`<dt>${esc(word)}</dt><dd>${esc(means)}</dd>`).join('')}</dl>`:'';
-const words=d=>column('Vocabulary','',defined('Things','',d.legend.terms.map(t=>[t.term,t.means]))+defined('Verbs','v',d.legend.verbs.map(v=>[v.verb,v.means])));
+const words=d=>column('Vocabulary','',defined('Modes','mode',d.legend.modes.map(m=>[m.mode,m.means]))+defined('Things','',d.legend.terms.map(t=>[t.term,t.means]))+defined('Verbs','v',d.legend.verbs.map(v=>[v.verb,v.means])));
 const decision=x=>{const labels=x.question?QUESTION:DECISION,shown=`<p class="main">${esc(x.shown)}</p>`;return card(x.id,x.question?'ask':'',`${x.question?topLine(`<h4>Question ${esc(x.question)}</h4>`,labels)+shown:topLine(shown,labels)}${x.why?`<p>${esc(x.why)}</p>`:''}${reviewable(x.id,x.text,x.text,labels)}`)};
 const decisions=d=>column('Decisions','questions first',[...d.decisions].sort((a,b)=>!a.question-!b.question).map(decision).join(''));
-const columns=d=>[d.milestones.length?milestones(d):'',d.legend.terms.length+d.legend.verbs.length?words(d):'',...d.categories.map(category),d.decisions.length?decisions(d):''].join('');
+const columns=d=>[d.milestones.length?milestones(d):'',d.legend.modes.length+d.legend.terms.length+d.legend.verbs.length?words(d):'',...d.categories.map(category),d.decisions.length?decisions(d):''].join('');
 let store=null,ready=false,verdicts=new Map();
 const drafts={},busy=new Set(),failures=new Map();
 const cardOf=id=>board.querySelector(`[data-item="${id}"]`);

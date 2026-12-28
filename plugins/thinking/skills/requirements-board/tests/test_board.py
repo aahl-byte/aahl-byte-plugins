@@ -210,6 +210,11 @@ class FaultTest(unittest.TestCase):
         self.assertEqual([], self.faults(steps))
         self.assertEqual([], self.faults(steps, ["cust:"]))
 
+    def test_a_board_without_modes_keeps_the_still_rules(self):
+        text = "Feature: A\n  Scenario: S\n    Given acct:a has exactly bal:$5\n    When cust:ana pokes acct:a\n    Then page:a shows{odd} msg:b\n"
+        self.assertEqual([], self.faults(text))
+        self.assert_one_fault("mark the Then 'still'", self.faults(text + "    And acct:a has exactly bal:$5\n"))
+
     def test_building_a_board_prints_the_faults(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
@@ -218,6 +223,93 @@ class FaultTest(unittest.TestCase):
             with contextlib.redirect_stdout(printed):
                 self.assertEqual(1, board.build(folder, folder / "out"))
             self.assertIn("warning: a.feature: 'S' has no Then", printed.getvalue())
+
+    def test_a_legend_with_modes_turns_its_checks_on_and_reaches_the_page(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            (folder / "a.feature").write_text(MOVE_WITH_MODES.replace("has{only}", "has{all}"))
+            (folder / "board.yaml").write_text(json.dumps({"legend": LEGEND}))
+            data, warnings = board.read_board(folder)
+        self.assertEqual(LEGEND["modes"], data["legend"]["modes"])
+        self.assert_one_fault("'{all}', which is not in the legend's modes", warnings)
+
+
+MOVE_WITH_MODES = """Feature: Transfers
+  Background:
+    Given cust:ana opens page:transfer
+
+  Scenario: Move money
+    Given cust:ana has accounts:
+      | account      | bal      |
+      | acct:savings | bal:$100 |
+      | acct:bills   | bal:$25  |
+    And cust:ben has [acct:ben]
+    When cust:ana moves amt:$40 from acct:savings to acct:bills
+    Then cust:ana has{only} accounts:
+      | account      | bal     |
+      | acct:savings | bal:$60 |
+      | acct:bills   | bal:$65 |
+    And cust:ben has [acct:ben]
+    And page:transfer shows [msg:"Moved exactly {what} you asked"]
+"""
+LEGEND = {"terms": [{"term": "cust:, acct:, bal:, amt:, page:, msg:", "means": "m"}],
+          "modes": [{"mode": "no mode", "means": "m"}, {"mode": "{only}", "means": "m"}, {"mode": "{ordered}", "means": "m"},
+                    {"mode": "{none}", "means": "m"}],
+          "verbs": [{"verb": "has, shows", "means": "m"}, {"verb": "open", "means": "m"}, {"verb": "moves", "means": "m"}]}
+
+
+class ModeTest(unittest.TestCase):
+    assert_one_fault = FaultTest.assert_one_fault
+
+    def faults(self, text, **legend):
+        legend = {**LEGEND, **legend}
+        return board.find_faults([board.parse_feature(text, "a.feature")], legend["terms"], legend["modes"], legend["verbs"])
+
+    def faults_in_steps(self, *steps):
+        return self.faults("Feature: A\n  Scenario: S\n" + "\n".join(f"    {step}" for step in steps))
+
+    def test_sound_steps_have_no_faults(self):
+        self.assertEqual([], self.faults(MOVE_WITH_MODES))
+
+    def test_a_page_is_opened_before_a_then_reads_it(self):
+        self.assert_one_fault("'Move money' reads 'page:transfer'", self.faults(MOVE_WITH_MODES.replace("opens page:transfer", "opens page:home")))
+        self.assertEqual([], self.faults_in_steps("When cust:ana opens page:home", "Then page:home shows [acct:a]"))
+        self.assertEqual([], self.faults_in_steps("When cust:ana opens <page>", "Then page:home shows [acct:a]"))
+
+    def test_whatever_a_spec_opens_is_opened_before_a_then_reads_the_screen(self):
+        text = MOVE_WITH_MODES.replace("page:", "tab:")
+        terms = [{"term": "cust:, acct:, bal:, amt:, tab:, msg:", "means": "m"}]
+        self.assertEqual([], self.faults(text, terms=terms))
+        self.assert_one_fault("reads 'tab:transfer'", self.faults(text.replace("opens tab:transfer", "opens tab:home"), terms=terms))
+
+    def test_exactly_in_a_step_is_a_mode_in_disguise(self):
+        self.assert_one_fault("says 'exactly'", self.faults(MOVE_WITH_MODES.replace("ana has accounts", "ana has exactly these accounts")))
+
+    def test_each_mode_missing_from_the_legend_is_named_once(self):
+        self.assert_one_fault("'{only}', which is not in the legend's modes", self.faults(MOVE_WITH_MODES, modes=[{"mode": "{none}", "means": "m"}]))
+
+    def test_braces_in_names_and_quotes_are_not_modes(self):
+        self.assertEqual([], self.faults_in_steps("When cust:ana opens page:/accounts/{id}", 'Then page:/accounts/{id} shows [msg:"a{b}"]'))
+
+    def test_each_verb_missing_from_the_legend_is_named_once(self):
+        self.assert_one_fault("'moves', which is not in the legend's verbs", self.faults(MOVE_WITH_MODES, verbs=LEGEND["verbs"][:2]))
+
+    def test_the_verb_is_found_after_a_subject_of_several_things(self):
+        self.assertEqual([], self.faults_in_steps("When cust:ana moves acct:a", "Then acct:a of cust:ana has [bal:$5]", "And acct:a and acct:b have [bal:$5]"))
+        self.assert_one_fault("'keeps'", self.faults_in_steps("When cust:ana moves acct:a", "Then acct:a of cust:ana keeps [bal:$5]"))
+
+    def test_no_word_is_both_a_type_and_a_verb(self):
+        self.assert_one_fault("'move' is both a type and a verb", self.faults(MOVE_WITH_MODES, terms=[*LEGEND["terms"], {"term": "move:", "means": "m"}]))
+
+    def test_a_scenario_whose_thens_all_repeat_givens_has_no_change(self):
+        given, when = "Given cust:ana has [acct:a, acct:b]", "When cust:ana moves acct:a"
+        self.assert_one_fault("no Then that is a change", self.faults_in_steps(given, when, "Then cust:ana has [acct:a, acct:b]"))
+        self.assert_one_fault("no Then that is a change", self.faults_in_steps(given, when, "Then cust:ana has{only} [acct:a, acct:b]"))
+        self.assertEqual([], self.faults_in_steps(given, when, "Then cust:ana has{none} [acct:a, acct:b]"))
+        self.assert_one_fault("no Then$", self.faults_in_steps(given, when))
+
+    def test_undoing_an_action_in_the_givens_is_a_change(self):
+        self.assertEqual([], self.faults_in_steps("Given cust:ana has [acct:a]", "And cust:ana moves acct:a", "When cust:ana opens acct:a", "Then cust:ana has [acct:a]"))
 
 
 if __name__ == "__main__":
